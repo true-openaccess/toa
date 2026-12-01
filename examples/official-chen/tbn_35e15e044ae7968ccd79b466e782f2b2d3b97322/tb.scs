@@ -1,0 +1,11 @@
+// Input-referred offset: a slow differential ramp, the comparator clocked at 100 MHz
+simulator lang=spectre
+vsup (vdd 0) vsource dc=vdd
+vclk (clk 0) vsource type=pulse val0=0 val1=vdd period=10n width=5n rise=50p fall=50p
+vcm (cm 0) vsource dc=vdd/2
+vip (inp cm) vsource type=pwl wave=[0 -5m 1u 5m]
+vin (inn cm) vsource dc=0
+I0 (inp inn clk outp outn vdd 0) strongarm_comp
+accuracy options reltol=1.0e-4
+tran tran stop=1u
+save outp outn inp inn

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOA 0.2 type adp: adapter",
+  "description": "The fields of the type file adp.yaml of an object of type adp (3.5), checked strictly when it is sealed; readers ignore fields they do not know. Text: chapter 17 of the standard. Rules that JSON Schema cannot express are in the text. The places that name objects carry the marks toaName, toaDependency and toaPrefix (chapter 9). Once sealed, an object holds no draft name (2.4); validating against this definition alone does not catch every one. The patterns of the places marked toaName object accept draft names too, so that drafts pass.",
+  "type": "object",
+  "required": [
+    "kind"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_\\-]*$",
+      "description": "ifc in 0.2. An adapter of a kind a tool does not know is kept as it is (17.2)."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "ifc"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "ifc"
+          },
+          "ifc": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "string",
+              "pattern": "^ifc_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+              "toaName": "object",
+              "toaDependency": true,
+              "toaPrefix": "ifc",
+              "maxLength": 64
+            },
+            "uniqueItems": true
+          },
+          "pins": {
+            "anyOf": [
+              {
+                "const": "same"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+                },
+                "minProperties": 1
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "ifc",
+          "pins"
+        ]
+      }
+    }
+  ]
+}

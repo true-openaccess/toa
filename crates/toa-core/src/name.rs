@@ -2,7 +2,7 @@
 //!
 //! Every test is on the whole string: nothing may come before or after the name, not even a line end.
 
-/// Number of hexadecimal digits of the hash in an object name of TOA 0.1.
+/// Number of hexadecimal digits of the hash in an object name (2.1).
 pub const HASH_LEN: usize = 40;
 /// Number of hexadecimal digits of the form reserved for a later hash algorithm.
 pub const RESERVED_HASH_LEN: usize = 64;
@@ -14,7 +14,7 @@ pub const MAX_NAME_LEN: usize = 8 + 1 + HASH_LEN;
 pub enum Form {
     /// `prefix_` and 40 lowercase hexadecimal digits (2.1).
     Object,
-    /// `prefix_` and 64 lowercase hexadecimal digits: not an object name in 0.1 (2.1).
+    /// `prefix_` and 64 lowercase hexadecimal digits: not an object name in 0.2 (2.1).
     Reserved,
     /// `prefix_draft-tag` (2.4).
     Draft,
@@ -34,10 +34,12 @@ fn is_lower_hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
-/// A draft tag: 1 to 40 lowercase letters, digits or hyphens, starting with a letter or digit (2.4).
+/// A draft tag: one or more lowercase letters, digits or hyphens, starting with a letter or digit
+/// (2.4). The whole draft name has at most 64 characters, like any name (3.1), which `form` checks.
 pub fn is_tag(s: &str) -> bool {
     let b = s.as_bytes();
-    (1..=40).contains(&b.len())
+    !b.is_empty()
+        && b.len() <= 64
         && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
         && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
@@ -54,7 +56,7 @@ pub fn form(s: &str) -> Form {
         Form::Object
     } else if is_lower_hex(rest, RESERVED_HASH_LEN) {
         Form::Reserved
-    } else if rest.strip_prefix("draft-").is_some_and(is_tag) {
+    } else if s.len() <= crate::tree::MAX_COMPONENT && rest.strip_prefix("draft-").is_some_and(is_tag) {
         Form::Draft
     } else {
         Form::Other

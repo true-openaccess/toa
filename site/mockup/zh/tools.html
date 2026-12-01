@@ -1,13 +1,14 @@
 <!doctype html>
-<!-- The page of the reference tool, toa. The commands, their options and the exit codes follow the
-     output of toa --help (toa 0.1.0); commands not in the tool yet are listed apart as planned.
-     Section numbers link to the standard. The same conventions as index.html. -->
+<!-- The page of the reference tool, toa 0.2.0, and its eight type tools. Commands, options, and
+     exit codes match docs/toa-commands.md (fifth draft) and `toa --help`. Section numbers link to
+     the TOA 0.2 standard. Keep ids #timestamps (linked from Gazettoa) and #options (linked from
+     agents.html). The same conventions as index.html. -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>toa 工具 · True-OpenAccess</title>
-<meta name="description" content="TOA 0.1 参考工具 toa 的编译与命令说明。">
+<meta name="description" content="下载、编译与使用 TOA 0.2 参考工具 toa 0.2.0 及各类型工具。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap">
@@ -16,7 +17,7 @@
 <script src="../assets/site.js"></script>
 </head>
 <body>
-<div class="preview-bar"><div class="wrap">Mockup of the site, phase 2: the home page, the standard, the tool, agents, translation status. The standard&#x27;s downloads are left out of the mockup. Preview of Chinese (Simplified), a language not yet published: the published site offers it in no menu.</div></div>
+<div class="preview-bar"><div class="wrap">Mockup of the site for TOA 0.2 and toa 0.2.0. The standard&#x27;s downloads are left out of the mockup. Preview of Chinese (Simplified), a language not yet published: the published site offers it in no menu.</div></div>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html" aria-label="TOA 首页">
@@ -25,7 +26,7 @@
     </a>
     <nav class="nav" aria-label="页面">
       <a href="index.html">概览</a>
-      <a href="spec/0.1/">标准</a>
+      <a href="spec/0.2/">标准</a>
       <a class="on" href="tools.html" aria-current="page">工具</a>
       <a href="agents.html">Agent</a>
       <a href="https://true-openaccess.github.io/gazettoa/">Gazettoa</a>
@@ -56,13 +57,14 @@
       <div class="card-head"><h3>本页内容</h3></div>
       <div class="card-body">
         <ol>
-          <li><a href="#build"><span class="n">1</span>从源码编译</a></li>
-          <li><a href="#git"><span class="n">2</span>Git 使用方式</a></li>
-          <li><a href="#library"><span class="n">3</span>发布库</a></li>
-          <li><a href="#timestamps"><span class="n">4</span>给对象盖时间戳（建议）</a></li>
-          <li><a href="#commands"><span class="n">5</span>命令</a></li>
-          <li><a href="#options"><span class="n">6</span>选项和退出码</a></li>
-          <li><a href="#planned"><span class="n">7</span>计划中的命令</a></li>
+          <li><a href="#install"><span class="n">1</span>下载与安装</a></li>
+          <li><a href="#build"><span class="n">2</span>从源码编译</a></li>
+          <li><a href="#git"><span class="n">3</span>Git 使用方式</a></li>
+          <li><a href="#library"><span class="n">4</span>发布库</a></li>
+          <li><a href="#timestamps"><span class="n">5</span>给对象盖时间戳（建议）</a></li>
+          <li><a href="#commands"><span class="n">6</span>核心命令</a></li>
+          <li><a href="#type-tools"><span class="n">7</span>类型工具</a></li>
+          <li><a href="#options"><span class="n">8</span>选项和退出码</a></li>
         </ol>
       </div>
     </nav>
@@ -72,134 +74,169 @@
         <div class="card-body">
           <div class="kicker" style="margin:0">参考工具</div>
           <h1>参考工具 <code>toa</code></h1>
-          <p>跨平台单文件工具（Windows / Linux / macOS），实现 TOA 0.1 哈希、核对、定稿、发布与取对象（MIT 许可）。</p>
+          <p>核心工具 <code>toa</code> 与八个类型工具（<code>toa-ifc</code> … <code>toa-lib</code>），支持 Windows / Linux / macOS，实现 TOA 0.2 的组织、核对、定稿、取对象、检查与组装，不运行仿真（MIT 许可）。</p>
           <div class="rev">
-            <span class="pill draft">尚未发布</span>
-            <span class="mono">toa 0.1.0 (TOA 0.1)</span>
-          </div>
-          <div class="notice">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l6.8 12H1.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.2v3.6M8 11.6v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            <p>暂未发布预编译包，请按以下步骤从源码编译（需数分钟）。</p>
+            <span class="pill ok">v0.2.0</span>
+            <span class="mono">toa 0.2.0 (TOA 0.2)</span>
+            <a class="btn small primary" href="https://github.com/true-openaccess/toa/releases/tag/v0.2.0">下载 v0.2.0</a>
           </div>
         </div>
       </div>
 
       <article class="card prose">
-        <h2 id="build"><span class="sec">1</span>从源码编译</h2>
-        <p>需 Rust 1.85+ 与 cargo（可通过 <a href="https://rustup.rs">rustup</a> 安装）：</p>
+        <h2 id="install"><span class="sec">1</span>下载与安装</h2>
+        <p>预编译压缩包发布在 <a href="https://github.com/true-openaccess/toa/releases/tag/v0.2.0">GitHub Releases（<code>v0.2.0</code>）</a>。每个包内含 <code>toa</code>、全部八个类型工具（<code>toa-ifc</code>、<code>toa-ckt</code>、<code>toa-tbn</code>、<code>toa-tpl</code>、<code>toa-evd</code>、<code>toa-adp</code>、<code>toa-doc</code>、<code>toa-lib</code>）及 <code>LICENSE</code>、<code>README.md</code>、<code>CHANGELOG.md</code>、<code>THIRD-PARTY-LICENSES.txt</code>。</p>
+        <table>
+          <thead><tr><th>平台</th><th>发布包</th></tr></thead>
+          <tbody>
+            <tr><td>Linux（x86_64，静态 musl）</td><td><code>toa-v0.2.0-x86_64-unknown-linux-musl.tar.gz</code></td></tr>
+            <tr><td>Linux（aarch64，静态 musl）</td><td><code>toa-v0.2.0-aarch64-unknown-linux-musl.tar.gz</code></td></tr>
+            <tr><td>Windows（x86_64，静态 MSVC）</td><td><code>toa-v0.2.0-x86_64-pc-windows-msvc.zip</code></td></tr>
+            <tr><td>macOS（Apple Silicon）</td><td><code>toa-v0.2.0-aarch64-apple-darwin.tar.gz</code></td></tr>
+            <tr><td>macOS（Intel）</td><td><code>toa-v0.2.0-x86_64-apple-darwin.tar.gz</code></td></tr>
+          </tbody>
+        </table>
+        <p>用发布页上的 <code>SHA256SUMS</code> 核对校验和后解压，将 <code>toa</code> 与全部 <code>toa-&lt;prefix&gt;</code> 放在同一个 <code>PATH</code> 目录中（<code>toa</code> 只在自身目录和 <code>PATH</code> 绝对路径中查找类型工具）。运行以下命令确认：</p>
+<pre><code>$ toa --version
+toa 0.2.0 (TOA 0.2)
+git: git version 2.50.0
+toa-adp 0.2.0 (TOA 0.2): /usr/local/bin/toa-adp
+toa-ckt 0.2.0 (TOA 0.2): /usr/local/bin/toa-ckt
+…</code></pre>
+
+        <h2 id="build"><span class="sec">2</span>从源码编译</h2>
+        <p>需 Rust 1.89 及以上版本与 cargo（可通过 <a href="https://rustup.rs">rustup</a> 安装）：</p>
 <pre><code>git clone https://github.com/true-openaccess/toa.git
 cd toa
-cargo build --release -p toa-cli</code></pre>
-        <p>产物为单文件 <code>target/release/toa</code>（Windows 为 <code>toa.exe</code>），或用 cargo 安装至 PATH：</p>
-<pre><code>cargo install --path crates/toa-cli</code></pre>
-        <p>验证安装：</p>
-<pre><code>$ toa --version
-toa 0.1.0 (TOA 0.1)</code></pre>
+cargo build --release --locked -p toa-cli</code></pre>
+        <p>产物为 <code>target/release/</code> 下的 <code>toa</code> 和全部八个 <code>toa-&lt;prefix&gt;</code>（Windows 带 <code>.exe</code>），也可用 cargo 一并安装至 bin 目录：</p>
+<pre><code>cargo install --path crates/toa-cli --locked</code></pre>
 
-        <h2 id="git"><span class="sec">2</span>Git 使用方式</h2>
-        <p>TOA 不依赖 git：<code>toa</code> 自己计算兼容 git 的树哈希。本地库可以是任意目录；公开分享时用 git 仓库最方便。</p>
+        <h2 id="git"><span class="sec">3</span>Git 使用方式</h2>
+        <p>TOA 对象不依赖 git：<code>toa</code> 自行计算兼容 git 的树哈希，本地对象可放在任意目录。<code>toa</code> 仅在两处使用 git：在 git 仓库内定稿或冻结时做第二遍哈希核对（需本机 git 2.24+），以及按仓库地址下载对象和清单（系统 git 2.29+ 或内置 git）。提交、分支与推送均由使用者直接调用 <code>git</code> 完成。</p>
         <table>
           <thead><tr><th><code>--git=</code></th><th>行为</th></tr></thead>
           <tbody>
-            <tr><td><code>auto</code></td><td>默认：优先用系统 git（2.25+），否则用内置 git。</td></tr>
-            <tr><td><code>system</code></td><td>PATH 中的系统 git。</td></tr>
-            <tr><td><code>builtin</code></td><td><code>toa</code> 内置 git，支持读库与取对象；定稿仅算文件哈希，提交需系统 git。</td></tr>
+            <tr><td><code>auto</code></td><td>默认：下载时优先使用系统 git（2.29+），不可用时退回内置 git 并提示。</td></tr>
+            <tr><td><code>system</code></td><td>下载时强制使用 PATH 中的系统 git（2.29+）。</td></tr>
+            <tr><td><code>builtin</code></td><td>取对象与建索引使用内置 git（gitoxide）；注意内置 git 不支持部分克隆，首次远程建索引会获取整个快照。在 git 仓库内定稿仍需系统 git。</td></tr>
           </tbody>
         </table>
 
-        <h2 id="library"><span class="sec">3</span>发布库</h2>
-        <p>公开库为 git 仓库，发布分支（默认 <code>main</code>）存对象与库的清单。根目录须置 <code>.gitattributes</code> 按字节原样存储，否则报 <code>E_LIB_ATTRIBUTES</code>：</p>
+        <h2 id="library"><span class="sec">4</span>发布库</h2>
+        <p>公开库是 git 仓库，在发布分支（默认 <code>main</code>）存放对象与 <code>library.source.jsonl</code>。根目录须放置 <code>.gitattributes</code> 按字节原样存储，否则报 <code>E_LIB_ATTRIBUTES</code>：</p>
 <pre><code>* -text</code></pre>
-        <p>含草稿与 <code>.gitattributes</code> 的目录首次发布：</p>
-<pre><code>git init -b main
-toa seal             # 将草稿定稿为哈希命名对象
-toa publish --commit  # 整理清单、提交并做库的检查
-git push              # 手动推送（toa 不推送）</code></pre>
-        <p><code>toa seal</code> 前可用 <code>toa status</code> 查草稿，<code>--dry-run</code> 预览变更。</p>
+        <p>从库目录整理并发布更新（<code>toa</code> 不提交也不推送）：</p>
+<pre><code>toa seal ./                                                        # 将草稿定稿为哈希命名对象
+git worktree add --detach ../published origin/main                 # 检出已公开版本作为基准
+toa source . --publish --to https://github.com/example/lib.git --base ../published --latest -n
+toa source . --publish --to https://github.com/example/lib.git --base ../published --latest
+git add -A &amp;&amp; git commit -m "Publish updates"
+git worktree add --detach ../check HEAD
+toa check ../check --base ../published --types                     # 推送前做库的检查
+git push</code></pre>
+        <p><code>toa check</code> 可用 <code>--rules FILE</code> 叠加更严格的平台规则表；CI 中在 <code>toa check</code> 之外运行 <code>tests/ci/library-ci.sh</code> 检查仓库部分（第一父链、SHA-1 格式、git 树哈希）。</p>
 
-        <h2 id="timestamps"><span class="sec">4</span>给对象盖时间戳（建议）</h2>
+        <h2 id="timestamps"><span class="sec">5</span>给对象盖时间戳（建议）</h2>
         <p>时间戳证明能说明一个对象名最晚在某个时间已经存在，可以用来说明谁先公开。盖章时只发出哈希，所以对象公开之前就可以盖。<code>toa</code> 不做证明；建议用 OpenTimestamps 和它的客户端 <code>ots</code>（<code>pip3 install opentimestamps-client</code>），在库外面操作：</p>
-<pre><code>n=ckt_876f99c0ddb9fae4aabf6b8b3b7fd59de24e7e2b
-s=my-library/ckt/strongarm-comp/sky130-razavi.g1/$n.stamps
+<pre><code>n=ckt_2aed8d24c82b6fba5ae70c1569b84b42f3bc342e
+s=my-library/$n.stamps
 # 对象名，不带换行
 printf '%s' "$n" &gt; name
 # 只发出哈希，写出 name.ots
 ots stamp name
 # 放在对象旁边，和对象一起发布
-mkdir -p "$s" &amp;&amp; cp name.ots "$s/20261125-btc.ots"
+mkdir -p "$s" &amp;&amp; cp name.ots "$s/20261201-btc.ots"
 # 几小时后：补全 name.ots
 ots upgrade name.ots
 # 换掉原来那份，再发布一次
-cp name.ots "$s/20261125-btc.ots"
+cp name.ots "$s/20261201-btc.ots"
 # 谁都能核对
-ots verify -f name "$s/20261125-btc.ots"</code></pre>
+ots verify -f name "$s/20261201-btc.ots"</code></pre>
         <p>不要钱，也不用注册。哈希进了比特币区块，证明才完整，要等几个小时；证明给出的时间精度也是几个小时。核对时用 <code>ots verify</code>，它从你自己的 Bitcoin Core 节点读区块（裁剪节点就够）；也可以用 <a href="https://opentimestamps.org">opentimestamps.org</a> 上的浏览器内核对，那就要信任这个网站。证明只说明名字那时已经存在，不说明对象是谁做的。</p>
-        <p>用别的证明也行，例如 RFC 3161 时间戳：标准不限制时间戳目录里放什么 (<a class="ref" href="spec/0.1/#4.3">4.3</a>).</p>
+        <p>用别的证明也行，例如 RFC 3161 时间戳：标准不限制时间戳目录里放什么 (<a class="ref" href="spec/0.2/#4.3">4.3</a>).</p>
 
-        <h2 id="commands"><span class="sec">5</span>命令</h2>
-        <p>同 <code>toa --help</code>；编号对应<a href="spec/0.1/">标准</a>章节。</p>
+        <h2 id="commands"><span class="sec">6</span>核心命令</h2>
+        <p>八条核心命令同 <code>toa --help</code>，对应第 1 至 11 章；编号链到<a href="spec/0.2/">标准</a>对应章节。<code>toa</code> 无缓存、无配置文件、不记录状态。</p>
 
-        <h3>对象</h3>
+        <h3>对象与草稿</h3>
         <table class="cmds">
           <tbody>
-            <tr><td><code>toa hash <span class="nw">[--sha256]</span> DIR...</code></td><td>输出目录树哈希（非合法的对象树无哈希）。 <a class="ref" href="spec/0.1/#2.2">2.2</a></td></tr>
-            <tr><td><code>toa verify <span class="nw">[--types]</span> DIR...</code></td><td>读文件核对对象树、入口文件、类型前缀与哈希；<code>--types</code> 附加单对象类型规格检查。 <a class="ref" href="spec/0.1/#7.4">7.4</a></td></tr>
-            <tr><td><code>toa seal <span class="nw">[DIR]</span> <span class="nw">[--dry-run]</span> <span class="nw">[--workspace FILE]</span></code></td><td>原子定稿 DIR 下全部草稿：按内容命名，写好来历和来源表；失败则不改文件。 <a class="ref" href="spec/0.1/#7.1">7.1</a></td></tr>
-            <tr><td><code>toa derive NAME|DIR <span class="nw">[--tag TAG]</span> <span class="nw">[--into DIR]</span> <span class="nw">[--dry-run]</span> <span class="nw">[--workspace FILE]</span> <span class="nw">[--offline]</span> <span class="nw">[--allow-host HOST]...</span> <span class="nw">[--yes]</span></code></td><td>把对象复制成新草稿，<code>base</code> 指回它。对象按 <code>toa fetch</code> 的方式查找并核对，或直接取自对象目录；除 <code>history.json</code> 外的文件都复制。草稿名为 <code>&lt;prefix&gt;_draft-&lt;tag&gt;</code>，标签取 <code>--tag</code>，否则取入口文件的 name。不需要 git。 <a class="ref" href="spec/0.1/#3.4">3.4</a></td></tr>
-            <tr><td><code>toa unseal NAME <span class="nw">[--branch B]</span></code></td><td>将未发布对象及其未发布引用方还原为草稿。 <a class="ref" href="spec/0.1/#7.1">7.1</a></td></tr>
-            <tr><td><code>toa status <span class="nw">[--branch B]</span></code></td><td>只读列出草稿、哈希错配、未发布及缺失对象。 <a class="ref" href="spec/0.1/#7.1">7.1</a></td></tr>
+            <tr><td><code>toa new TYPE <span class="nw">[TARGET...]</span> <span class="nw">[-o DIR]</span> <span class="nw">[--name NAME]</span></code></td><td>新建 TYPE 的空草稿（<code>&lt;prefix&gt;_draft-new</code> 或 <code>NAME</code>），必填项写 <code>TOA-FILL-IN</code>；传入的对象自动填入 <code>dependencies.toa</code> 及类型文件中匹配的单前缀字段。</td></tr>
+            <tr><td><code>toa new removal TARGET... <span class="nw">[--reason TEXT]</span> <span class="nw">[--commit COMMIT]</span> <span class="nw">[--to ADDRESS]</span></code></td><td>先核对库中对象，再在旁写出删除记录，抄录字段与 git 来源（可排除 <code>ADDRESS</code>）。 <a class="ref" href="spec/0.2/#4.2">4.2</a></td></tr>
+            <tr><td><code>toa draft TARGET... <span class="nw">[-r]</span> <span class="nw">[--replace]</span> <span class="nw">[-o DIR]</span> <span class="nw">[--name NAME]</span> <span class="nw">[-n]</span></code></td><td>从对象复制出草稿，原对象不变。默认做下一代（<code>base</code> 指原对象）；<code>--replace</code> 沿用原对象的 <code>base</code>；<code>-r</code> 将整棵依赖树平铺复制到一个目录。 <a class="ref" href="spec/0.2/#7.1">7.1</a></td></tr>
+            <tr><td><code>toa seal TARGET... <span class="nw">[-k]</span> <span class="nw">[-f]</span> <span class="nw">[-n]</span></code></td><td>原子定稿草稿（或某目录如 <code>./</code> 下直接放置的草稿）：在标记位置替换草稿名、照字段定义与类型工具检查、在 git 仓库内算两遍哈希并写 <code>history.json</code> 与旁挂来源表。未改动草稿回到原对象；<code>-k</code> 冻结并保留草稿；<code>-f</code> 放行内容检查错误。 <a class="ref" href="spec/0.2/#7.1">7.1</a></td></tr>
+            <tr><td><code>toa verify TARGET... <span class="nw">[--types]</span> <span class="nw">[--sha256]</span></code></td><td>只读核对对象、草稿（给出此刻定稿名）、目录（列出无人点名对象与 <code>.toa-tmp-*</code> 残留）及本机来源表。<code>--types</code> 附加字段定义与类型工具检查；<code>--sha256</code> 输出对照值。 <a class="ref" href="spec/0.2/#7.4">7.4</a></td></tr>
           </tbody>
         </table>
 
-        <h3>库</h3>
+        <h3>来源、获取、检查与索引</h3>
         <table class="cmds">
           <tbody>
-            <tr><td><code>toa publish <span class="nw">[--to ADDRESS]</span> <span class="nw">[--branch B]</span> <span class="nw">[--commit [--sign] | --dry-run]</span> <span class="nw">[--workspace FILE]</span> <span class="nw">[--volumes]</span> <span class="nw">[--keep-latest]</span></code></td><td>核对新对象、整理来源表并重建库的清单（无草稿）；<code>--commit</code> 提交并做库的检查（不推送）。最新标记移到新的一代，新的一支也标上；<code>--keep-latest</code> 则保持不变。 <a class="ref" href="spec/0.1/#7.2">7.2</a></td></tr>
-            <tr><td><code>toa latest <span class="nw">NAME|PATH... | --all</span> <span class="nw">[--off]</span> <span class="nw">[--branch B]</span> <span class="nw">[--commit [--sign] | --dry-run]</span></code></td><td>在库的清单里把对象标为最新，同一来历中同一支其他代的标记随之去掉；<code>--off</code> 清除标记。<code>--all</code> 给每个还没有标记的一支标上最新的一代，用于 <code>toa publish</code> 开始给标记之前发布的对象。 <a class="ref" href="spec/0.1/#5.2">5.2</a></td></tr>
-            <tr><td><code>toa check <span class="nw">[--rev R]</span> <span class="nw">[--base B | --no-base]</span> <span class="nw">[--branch NAME]</span> <span class="nw">[--workspace FILE]</span></code></td><td>以发布分支最新提交为基准，对提交（默认 HEAD）做库的检查。 <a class="ref" href="spec/0.1/#6.4">6.4</a></td></tr>
-            <tr><td><code>toa remove NAME|PATH <span class="nw">[--record]</span> <span class="nw">[--reason TEXT]</span> <span class="nw">[--to ADDRESS]</span> <span class="nw">[--keep-notes]</span> <span class="nw">[--branch B]</span> <span class="nw">[--dry-run]</span></code></td><td>删除对象副本及旁挂文件；<code>--record</code> 留删除记录，指明其他来源。 <a class="ref" href="spec/0.1/#6.5">6.5</a></td></tr>
-            <tr><td><code>toa source check FILE...</code></td><td>按发布分支严格规则检查来源表。 <a class="ref" href="spec/0.1/#5.1">5.1</a></td></tr>
+            <tr><td><code>toa source TARGET... <span class="nw">[-d]</span> <span class="nw">[-r]</span> <span class="nw">[-c]</span> <span class="nw">[-u]</span> <span class="nw">[-o FILE]</span></code></td><td>列出各对象位置（本机、远程来源或缺失）。<code>-d</code> 含对象与文件依赖；<code>-r</code> 遍历依赖树；<code>-c</code> 缺项时以 1 退出；<code>-u</code> 查标了 <code>latest</code> 的新版；<code>-o FILE</code> 写入或补全本机来源表。 <a class="ref" href="spec/0.2/#5.1">5.1</a> <a class="ref" href="spec/0.2/#7.5">7.5</a></td></tr>
+            <tr><td><code>toa source LIBDIR --publish --to ADDRESS <span class="nw">[--new-address]</span> <span class="nw">[--base DIR]</span> <span class="nw">[--latest]</span> <span class="nw">[--mark NAME]...</span> <span class="nw">[--unmark NAME]...</span> <span class="nw">[-n]</span></code></td><td>提交前整理库：清理旁挂来源表、重建 <code>library.source.jsonl</code>、更新 <code>latest</code> 标记，并列出即将公开的内容（对象、文件依赖、<code>toaDisclose</code> 字段、地址、相对 <code>--base</code> 的改动）。不提交也不推送。 <a class="ref" href="spec/0.2/#5.3">5.3</a> <a class="ref" href="spec/0.2/#7.2">7.2</a></td></tr>
+            <tr><td><code>toa fetch TARGET... <span class="nw">[-r]</span> <span class="nw">[-o DIR]</span> <span class="nw">[-p FILE]</span> <span class="nw">[-n]</span></code></td><td>按工作区来源取对象，核对后落盘。<code>-r</code> 取整棵依赖树；<code>-o DIR</code> 写入 <code>DIR</code>；<code>-p FILE</code> 将核对后的单个文件输出到标准输出。 <a class="ref" href="spec/0.2/#7.3">7.3</a></td></tr>
+            <tr><td><code>toa check LIBDIR <span class="nw">[--base DIR]</span> <span class="nw">[--types]</span> <span class="nw">[--rules FILE]...</span></code></td><td>对检出目录做库的检查（不读 git）。<code>--base</code> 对照已发布基准核对说明、删除记录与变更；<code>--types</code> 加做类型检查；<code>--rules</code> 叠加更严格的规则表。 <a class="ref" href="spec/0.2/#6.4">6.4</a></td></tr>
+            <tr><td><code>toa index <span class="nw">[-o DIR]</span> <span class="nw">[--full]</span> <span class="nw">[--follow-includes]</span></code></td><td>为工作区包含的各库构建分片 JSON 索引，记录反查关系、来历与首次出现时间 <code>first_seen</code>，不读 git 提交。 <a class="ref" href="spec/0.2/#8.2">8.2</a> <a class="ref" href="spec/0.2/#8.3">8.3</a></td></tr>
           </tbody>
         </table>
 
-        <h3>获取与索引</h3>
+        <h2 id="type-tools"><span class="sec">7</span>类型工具</h2>
+        <p>八种标准类型各有对应工具：<code>toa-ifc</code>、<code>toa-ckt</code>、<code>toa-tbn</code>、<code>toa-tpl</code>、<code>toa-evd</code>、<code>toa-adp</code>、<code>toa-doc</code>、<code>toa-lib</code>，可直接调用或写作 <code>toa &lt;prefix&gt; ...</code>（如 <code>toa ckt check X</code>）。它们均不运行仿真或分析脚本；组装只写出交接文件 <code>toa-run.json</code> 交由跑仿真的人或 Agent 使用。</p>
         <table class="cmds">
           <tbody>
-            <tr><td><code>toa fetch NAME... <span class="nw">[--into DIR]</span> <span class="nw">[--workspace FILE]</span> <span class="nw">[--offline]</span> <span class="nw">[--allow-host HOST]...</span> <span class="nw">[--yes]</span></code></td><td>依次从本机与工作区清单按名取对象，核对后落盘；清单外主机需确认或 <code>--allow-host</code>。 <a class="ref" href="spec/0.1/#7.3">7.3</a></td></tr>
-            <tr><td><code>toa cat NAME PATH <span class="nw">[--workspace FILE]</span> <span class="nw">[--offline]</span> <span class="nw">[--allow-host HOST]...</span></code></td><td>同 <code>toa fetch</code> 定位核对后，输出指定文件至标准输出。</td></tr>
-            <tr><td><code>toa index <span class="nw">[--workspace FILE]</span> <span class="nw">[--out DIR]</span> <span class="nw">[--full]</span> <span class="nw">[--follow-includes]</span> <span class="nw">[--offline]</span> <span class="nw">[--allow-host HOST]...</span></code></td><td>扫描工作区清单所含库并建索引（非交互）。 <a class="ref" href="spec/0.1/#8.2">8.2</a></td></tr>
+            <tr><td><code>toa-&lt;prefix&gt; check TARGET...</code></td><td>按对应章节做类型检查：正文硬规则（<code>forceable: false</code>）与内容检查（<code>forceable: true</code>），独立运行时一并查字段定义；装有 <code>rnl</code> 时调用它检查 RNL 符号与网表。 <a class="ref" href="spec/0.2/#3.5">3.5</a></td></tr>
+            <tr><td><code>toa-&lt;prefix&gt; label TARGET...</code></td><td>按类型规格为每个对象或草稿给出建议的可读名。 <a class="ref" href="spec/0.2/#6.2">6.2</a></td></tr>
+            <tr><td><code>toa-&lt;prefix&gt; schema</code>, <code>template</code></td><td>将类型的 JSON Schema 字段定义或空草稿模板输出至标准输出。 <a class="ref" href="spec/0.2/#9">9</a></td></tr>
+            <tr><td><code>toa-ckt assemble CKT <span class="nw">[-o DIR]</span> <span class="nw">[-n]</span></code></td><td>将电路网表的整棵依赖树按规则改名写成一套网表及 <code>toa-run.json</code>（<code>kind: circuit</code>），供 LVS、原理图或其他工具使用。 <a class="ref" href="spec/0.2/#7.6">7.6</a> <a class="ref" href="spec/0.2/#13">13</a></td></tr>
+            <tr><td><code>toa-tpl tests PLAN</code></td><td>列出测试计划展开后的全部测试名与拼好的输入，并标明各项取自哪个 config。 <a class="ref" href="spec/0.2/#15">15</a></td></tr>
+            <tr><td><code>toa-tpl assemble PLAN <span class="nw">[-t TEST]...</span> <span class="nw">[-k [-f] [--no-plan]]</span> <span class="nw">[-o DIR]</span> <span class="nw">[-n]</span> <span class="nw">[--sample K]</span> <span class="nw">[--mode each|batch]</span> <span class="nw">[--lang-switch]</span></code></td><td>为每个测试写出运行目录及 <code>toa-run.json</code>（改名网表、包装子电路、探针、模型与条件）。<code>-k</code> 先冻结草稿以便产出验证记录；支持 Monte Carlo 的 <code>each</code>/<code>batch</code> 模式与 Spectre/SPICE 的 <code>--lang-switch</code>。 <a class="ref" href="spec/0.2/#7.6">7.6</a> <a class="ref" href="spec/0.2/#15">15</a></td></tr>
+            <tr><td><code>toa-evd check --fix DRAFT...</code></td><td>按 IEEE 754 binary64 从 <code>evidence/samples.csv</code> 重算 Monte Carlo 统计量（<code>n</code>、<code>failed</code>、<code>mean</code>、<code>sigma</code>、<code>min</code>、<code>max</code>），就地写入 <code>evd.yaml</code> 并执行完整检查。 <a class="ref" href="spec/0.2/#16.3">16.3</a></td></tr>
+            <tr><td><code>toa-evd new RUNDIR <span class="nw">[-o DIR]</span></code></td><td>按 <code>toa-run.json</code> 核对正式运行目录（<code>kind: run</code>），生成已填好输入、结果标为 <code>TOA-FILL-IN</code> 的验证记录草稿。 <a class="ref" href="spec/0.2/#16">16</a></td></tr>
+            <tr><td><code>toa-evd assemble RECORD <span class="nw">[-o DIR]</span> <span class="nw">[-n]</span> <span class="nw">[--sample K]</span> <span class="nw">[--mode each|batch]</span> <span class="nw">[--lang-switch]</span></code></td><td>将一条验证记录的输入重新组装到新的正式运行目录，以便复现。 <a class="ref" href="spec/0.2/#7.6">7.6</a> <a class="ref" href="spec/0.2/#16">16</a></td></tr>
+            <tr><td><code>toa-evd compare A B</code></td><td>比较同一测试用例下的两条验证记录：给出一致（<code>same</code>）、不一致（<code>different</code>）、证据不足（<code>insufficient</code>），或输入不同的 Monte Carlo 统计量对比（<code>statistics</code>）。 <a class="ref" href="spec/0.2/#16.4">16.4</a></td></tr>
           </tbody>
         </table>
 
-        <h2 id="options"><span class="sec">6</span>选项和退出码</h2>
+        <h2 id="options"><span class="sec">8</span>选项和退出码</h2>
+        <p>全局选项适用于 <code>toa</code> 及全部类型工具，写在子命令前后均可。短选项可连写（<code>-drc</code>），在所有命令中含义一致。</p>
         <table>
+          <thead><tr><th>选项</th><th>含义</th></tr></thead>
           <tbody>
-            <tr><td><code>--json</code></td><td>标准输出打印 JSON Lines，供脚本与 Agent 用。</td></tr>
-            <tr><td><code>-C DIR</code></td><td>以 DIR 为工作目录运行。</td></tr>
-            <tr><td><code>--git=auto|system|builtin</code></td><td>选择 git 实现，见<a href="#git">上文</a>。</td></tr>
-            <tr><td><code>--version</code>, <code>--help</code></td><td>输出版本或帮助。</td></tr>
+            <tr><td><code>-C DIR</code></td><td>视作在 <code>DIR</code> 中启动。</td></tr>
+            <tr><td><code>-w, --workspace W</code></td><td>追加来源表（<code>*.source.jsonl</code>）、本机目录或库地址（<code>https://</code>、<code>ssh://</code>），可重复；叠加在当前目录默认 <code>workspace.source.jsonl</code> 之上。</td></tr>
+            <tr><td><code>--no-workspace</code></td><td>不读当前目录默认的 <code>workspace.source.jsonl</code>。</td></tr>
+            <tr><td><code>--offline</code></td><td>不连接任何远程主机。</td></tr>
+            <tr><td><code>--allow-host HOST</code>, <code>-y, --yes</code></td><td>仅本次允许连接 <code>HOST</code>（可重复）或全部主机，不持久化记忆。</td></tr>
+            <tr><td><code>--tool-timeout SECONDS</code></td><td>单次调用类型工具或 <code>rnl</code> 超过 <code>SECONDS</code> 秒（≥ 1）即中止，该步记为未完成（<code>incomplete</code>）。</td></tr>
+            <tr><td><code>--json</code></td><td>标准输出仅写 JSON Lines，末行为 <code>result</code> 对象，含 <code>status</code>、<code>ok</code>、计数、<code>unchecked</code> 与 <code>why</code>。</td></tr>
+            <tr><td><code>--git=auto|system|builtin</code></td><td>选择下载用的 git 后端，见<a href="#git">上文</a>。</td></tr>
+            <tr><td><code>-V, --version</code>, <code>-h, --help</code></td><td>输出版本（含实现的 TOA 版本、git 与找到的类型工具）或帮助。</td></tr>
+          </tbody>
+        </table>
+        <table>
+          <thead><tr><th>短选项</th><th>含义</th></tr></thead>
+          <tbody>
+            <tr><td><code>-r</code> / <code>--recursive</code></td><td>沿 <code>dependencies.toa</code> 递归整棵依赖树。</td></tr>
+            <tr><td><code>-d</code> / <code>--deps</code></td><td>包含对象与文件依赖。</td></tr>
+            <tr><td><code>-c</code> / <code>--check</code></td><td>仅检查，通过退出码报告是否齐备。</td></tr>
+            <tr><td><code>-o</code> / <code>--out PATH</code></td><td>指定输出文件或目录。</td></tr>
+            <tr><td><code>-n</code> / <code>--dry-run</code></td><td>仅演示操作与问题，不修改文件。</td></tr>
+            <tr><td><code>-f</code> / <code>--force</code></td><td>定稿或冻结时放行可放行的内容检查错误。</td></tr>
+            <tr><td><code>-k</code> / <code>--keep</code></td><td>冻结出对象副本并保留草稿继续编辑。</td></tr>
+            <tr><td><code>-p</code> / <code>--print FILE</code></td><td>将对象中核对后的单个文件写到标准输出。</td></tr>
+            <tr><td><code>-u</code> / <code>--updates</code></td><td>列出标了 <code>latest</code> 的新版。</td></tr>
+            <tr><td><code>-t</code> / <code>--test NAME</code></td><td>在 <code>toa-tpl assemble</code> 中指定要组装的测试。</td></tr>
           </tbody>
         </table>
         <table>
           <thead><tr><th>退出码</th><th>含义</th></tr></thead>
           <tbody>
-            <tr><td><code>0</code></td><td>成功。</td></tr>
-            <tr><td><code>1</code></td><td>发现问题。</td></tr>
-            <tr><td><code>2</code></td><td>用法错误。</td></tr>
-            <tr><td><code>3</code></td><td>运行失败（缺 git 或文件不可读）。</td></tr>
-            <tr><td><code>4</code></td><td>取对象失败（未找到、离线或主机未授权）。</td></tr>
-          </tbody>
-        </table>
-
-        <h2 id="planned"><span class="sec">7</span>计划中的命令</h2>
-        <p>尚未实现。<code>toa new</code> 实现之前，新草稿目录手工编写；要从已有对象出发，用 <code>toa derive</code>。</p>
-        <table class="cmds">
-          <tbody>
-            <tr><td><code>toa new</code> <span class="pill plain">计划中</span></td><td>按类型生成含入口文件模板的草稿。</td></tr>
-            <tr><td><code>toa show</code>, <code>toa tree</code> <span class="pill plain">计划中</span></td><td>查看字段、引用与旁挂文件；显示依赖展开树。</td></tr>
-            <tr><td><code>toa where</code>, <code>toa used-by</code>, <code>toa updates</code> <span class="pill plain">计划中</span></td><td>查找来源；反查引用方；检查新版。</td></tr>
-            <tr><td><code>toa catalog</code>, <code>toa note</code>, <code>toa source expand</code> <span class="pill plain">计划中</span></td><td>单独重建库的清单；添加说明；展开来源表包含行。</td></tr>
-            <tr><td><code>toa hook install</code> <span class="pill plain">计划中</span></td><td>安装可选的只读检查提交钩子。</td></tr>
+            <tr><td><code>0</code></td><td>执行完成且无错误（允许有警告）。</td></tr>
+            <tr><td><code>1</code></td><td>查出问题或未能做完（以 <code>--json</code> 末行 <code>status</code> 区分）。</td></tr>
+            <tr><td><code>2</code></td><td>用法错误、规则表不可读或 <code>-w FILE</code> 指定的清单不可读。</td></tr>
+            <tr><td><code>130</code></td><td>被 Ctrl-C 中断；写文件命令会回退原样。</td></tr>
+            <tr><td><code>141</code></td><td>下游提前关闭标准输出（如 <code>| head -1</code>）；命令照常做完退出，不报错。</td></tr>
           </tbody>
         </table>
       </article>
@@ -211,7 +248,7 @@ ots verify -f name "$s/20261125-btc.ots"</code></pre>
   <div class="wrap">
     <div>TOA（True-OpenAccess）· 代码 MIT · 文本 CC-BY-4.0 · 数据 CC0-1.0 · 标准以英文为准。</div>
     <nav aria-label="页脚">
-      <a href="spec/0.1/">标准</a>
+      <a href="spec/0.2/">标准</a>
       <a href="tools.html">工具</a>
       <a href="agents.html">Agent</a>
       <a href="../llms.txt">llms.txt</a>

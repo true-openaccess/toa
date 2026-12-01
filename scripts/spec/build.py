@@ -7,6 +7,7 @@
     python scripts/spec/build.py --combine     # write the combined texts again
     python scripts/spec/build.py --site DIR    # also write the web pages into the built site DIR
     python scripts/spec/build.py --no-pdf      # skip the PDFs
+    python scripts/spec/build.py --unreleased  # also build the versions not released yet, for a local preview
 """
 from __future__ import annotations
 
@@ -104,7 +105,7 @@ def git(*args) -> str:
 
 def label(version: str) -> dict:
     """The revision label of a version, from git: revision n, later changes, or not released."""
-    paths = [f"spec/{version}", "spec/types"]
+    paths = st.version_paths(version)
     tags = [t for t in git("tag", "--list", f"spec-{version}-r*", "--sort=-v:refname").split("\n") if t]
     last = git("log", "-1", "--format=%h %cs", "--", *paths)
     dirty = bool(git("status", "--porcelain", "--", *paths))
@@ -141,7 +142,7 @@ def pandoc(args: list[str], data: str) -> str:
 def full_text(version: str, lang: str) -> str:
     """The text of a version with its type specifications appended, as the web page and PDF show it."""
     text = st.combined(st.parts(version, lang))
-    types = st.type_parts(lang)
+    types = st.type_parts(lang, version)
     if types:
         heading = "Type specifications" if lang == "en" else "类型规格"
         text += f"\n## {heading} {{#types .unnumbered}}\n\n" + "\n".join(
@@ -223,9 +224,8 @@ def build(version: str, lang: str, lab: dict, pdf: bool) -> dict[str, Path]:
 
 def write_zip(path: Path, version: str, lang: str):
     entries = [(f"{version}/{lang}/{p.name}", p.read_bytes()) for p in st.parts(version, lang)]
-    entries += [(f"types/{lang}/{p.name}", p.read_bytes()) for p in st.type_parts(lang)]
-    entries += [(f"types/{t}.schema.json", (st.SPEC / "types" / f"{t}.schema.json").read_bytes())
-                for t in st.TYPES if (st.SPEC / "types" / f"{t}.schema.json").exists()]
+    entries += [(f"types/{lang}/{p.name}", p.read_bytes()) for p in st.type_parts(lang, version)]
+    entries += [(f"types/{p.name}", p.read_bytes()) for p in st.schemas(version)]
     sums = "".join(f"{hashlib.sha256(d).hexdigest()}  {n}\n" for n, d in entries)
     entries.append(("SHA256SUMS", sums.encode()))
     stamp = (1980, 1, 1, 0, 0, 0)
@@ -305,6 +305,8 @@ def main() -> int:
     ap.add_argument("--version", help="only this version")
     ap.add_argument("--site", type=Path, help="also write the web pages into this built site")
     ap.add_argument("--no-pdf", action="store_true", help="skip the PDFs")
+    ap.add_argument("--unreleased", action="store_true",
+                    help="also build the versions whose version.json says they are not released")
     args = ap.parse_args()
     vs = [args.version] if args.version else st.versions()
     if args.stamp:
@@ -319,6 +321,11 @@ def main() -> int:
     print(f"checks: ok ({', '.join(vs)})")
     if args.check or args.stamp or args.combine:
         return 0
+    if not (args.version or args.unreleased):
+        skipped = [v for v in vs if not st.released(v)]
+        vs = [v for v in vs if st.released(v)]
+        if skipped:
+            print(f"not built, not released: {', '.join(skipped)} (use --unreleased or --version)")
     need("pandoc")
     if not args.no_pdf:
         need("typst")

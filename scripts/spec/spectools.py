@@ -5,6 +5,7 @@ Used by build.py. Python 3.10 or later, standard library only.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -16,13 +17,35 @@ SOURCE = "en"  # the normative language
 LANGS = ("en", "zh")
 VERSION_RE = re.compile(r"\d+\.\d+")
 STAMP_RE = re.compile(r"<!-- translated from (\S+) sha256:([0-9a-f]{12}) -->\n")
-TYPES = ("ifc", "ckt", "tb", "evd", "doc", "lib")
+TYPES = ("ifc", "ckt", "tb", "evd", "doc", "lib")  # the type specifications of 0.1, in spec/types/
 
 
 def versions() -> list[str]:
     """The versions of the standard: folders such as 0.1/ that hold en/."""
     found = [p.name for p in SPEC.iterdir() if p.is_dir() and VERSION_RE.fullmatch(p.name) and (p / SOURCE).is_dir()]
     return sorted(found, key=lambda v: tuple(int(x) for x in v.split(".")))
+
+
+def config(version: str) -> dict | None:
+    """The settings of a version from spec/<version>/version.json, or None for the layout of 0.1.
+
+    0.1 keeps its combined texts in spec/ and its type specifications in spec/types/. A version with
+    version.json keeps everything in its own folder: the type specifications are chapters of the text,
+    the field definitions are spec/<version>/types/<prefix>.schema.json.
+    """
+    path = SPEC / version / "version.json"
+    return json.loads(path.read_bytes()) if path.exists() else None
+
+
+def released(version: str) -> bool:
+    """Whether a version is built by default. An unreleased one is only checked, unless asked for."""
+    cfg = config(version)
+    return True if cfg is None else bool(cfg.get("released"))
+
+
+def version_paths(version: str) -> list[str]:
+    """The paths, relative to toa/, whose changes are changes of a version."""
+    return [f"spec/{version}"] if config(version) is not None else [f"spec/{version}", "spec/types"]
 
 
 def part_order(name: str) -> tuple:
@@ -40,9 +63,23 @@ def parts(version: str, lang: str) -> list[Path]:
     return sorted((p for p in folder.iterdir() if p.suffix == ".md"), key=lambda p: part_order(p.name))
 
 
-def type_parts(lang: str) -> list[Path]:
+def type_parts(lang: str, version: str | None = None) -> list[Path]:
+    """The type specifications appended to a version's text; none for a version whose chapters hold them."""
+    if version is not None and config(version) is not None:
+        return []
     folder = SPEC / "types" / lang
     return [folder / f"{t}.md" for t in TYPES if (folder / f"{t}.md").exists()]
+
+
+def schemas(version: str) -> list[Path]:
+    """The field definitions of a version's types."""
+    cfg = config(version)
+    if cfg is None:
+        paths = [SPEC / "types" / f"{t}.schema.json" for t in TYPES]
+    else:
+        names = ["manifest"] + list(cfg.get("types", []))  # the manifest's fields, then each type file's
+        paths = [SPEC / version / "types" / f"{t}.schema.json" for t in names]
+    return [p for p in paths if p.exists()]
 
 
 def read(path: Path) -> str:
@@ -213,4 +250,5 @@ def combined(paths: list[Path]) -> str:
 
 
 def combined_path(version: str, lang: str) -> Path:
-    return SPEC / (f"toa-{version}.md" if lang == SOURCE else f"toa-{version}.{lang}.md")
+    name = f"toa-{version}.md" if lang == SOURCE else f"toa-{version}.{lang}.md"
+    return SPEC / version / name if config(version) is not None else SPEC / name

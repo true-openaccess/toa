@@ -14,18 +14,26 @@ on:
       - "crates/**"
       - "tests/**"
       - "examples/**"
-      - "spec/vectors/**"
+      - "spec/0.2/vectors/**"
+      - "spec/0.2/types/**"
+      - "scripts/spec/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "rustfmt.toml"
+      - "spec/0.2/**"
       - ".github/workflows/tools-ci.yml"
   pull_request:
     paths:
       - "crates/**"
       - "tests/**"
       - "examples/**"
-      - "spec/vectors/**"
+      - "spec/0.2/vectors/**"
+      - "spec/0.2/types/**"
+      - "scripts/spec/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "rustfmt.toml"
+      - "spec/0.2/**"
       - ".github/workflows/tools-ci.yml"
   workflow_dispatch:
 
@@ -60,11 +68,23 @@ jobs:
       - name: Without the built-in git (approach A) it still builds
         if: matrix.git == 'system'
         run: cargo clippy -p toa-cli --no-default-features --locked -- -D warnings
-      # spec/vectors/ and tests/ are stored byte for byte (`* -text`); a checkout that converted
+      # spec/0.2/vectors/ and tests/ are stored byte for byte (`* -text`); a checkout that converted
       # line ends would make the vectors fail, so say so plainly.
       - name: The vectors are checked out byte for byte
         shell: bash
-        run: test "$(od -An -c spec/vectors/hash/bytes/crlf.txt | tr -d ' ')" = 'x\r\n'
+        run: test "$(od -An -c spec/0.2/vectors/hash/bytes/crlf.txt | tr -d ' ')" = 'x\r\n'
+      # the scripts of the standard check the vectors as committed, every hash cross-checked with
+      # git, and the text (build.py --check); yamlsub.py is also run by the test
+      # the_subset_as_yamlsub_reads_it, against the tool's reader (review 8, section 6; S13)
+      - name: Install the conformance check dependencies
+        # only where the scripts run: the Python of macOS refuses a plain pip install (PEP 668)
+        if: matrix.os == 'ubuntu-24.04' && matrix.git == 'system'
+        run: python3 -m pip install jsonschema PyYAML
+      - name: The vectors and the text as the scripts of the standard check them
+        if: matrix.os == 'ubuntu-24.04' && matrix.git == 'system'
+        run: |
+          python3 scripts/spec/vectors.py --git
+          python3 scripts/spec/build.py --check
 
   # git made unavailable after the example libraries are built: the built-in git stands in
   no-git:
@@ -86,7 +106,8 @@ jobs:
       - name: toa without git
         run: bash tests/net/no-git.sh target/debug/toa "$RUNNER_TEMP/libs"
 
-  # a git older than toa accepts (2.30): the built-in git stands in, --git=system says why not
+  # a git too old to download (2.25, older than 2.29) but not to seal (2.24): sealing in a
+  # repository works; the built-in git downloads, --git=system says why not
   old-git:
     runs-on: ubuntu-24.04
     container: ubuntu:20.04
@@ -102,7 +123,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Build toa
         run: cargo build --locked -p toa-cli
-      - name: toa with a git too old
+      - name: toa with a git too old to download
         run: |
           git --version
           toa="$PWD/target/debug/toa"
@@ -111,13 +132,22 @@ jobs:
           git symbolic-ref HEAD refs/heads/main
           git -c user.name=T -c user.email=t@example.org add -A
           git -c user.name=T -c user.email=t@example.org commit -qm one
-          # print what toa said whatever its exit code
-          set +e; "$toa" check 2> err.txt; code=$?; set -e; cat err.txt
-          test "$code" = 0
+          # git 2.25 seals in a repository: the second computation of the hash needs 2.24, by the
+          # commands it uses (7.1 step 3.4; review 8, summary 3 item 7)
+          mkdir doc_draft-x && printf 'toa: 1\ntype: doc\ntitle: X\nlicense: MIT\n' > doc_draft-x/toa.yaml
+          echo x > doc_draft-x/README.md
+          "$toa" seal ./
+          "$toa" --git=system check .
+          test ! -d doc_draft-x && ls -d doc_* | grep -v -- -draft
+          # it does not download as toa asks (2.29): --git=system stops and says why; auto
+          # downloads with the built-in git, and says so. Print what toa said whatever its exit code
+          w=$(mktemp -d) && N=doc_0123456789abcdef0123456789abcdef01234567
+          printf '{"toa": "source/2"}\n{"object": "%s", "sources": [{"git": "https://127.0.0.1:9/none.git", "path": "doc/%s"}]}\n' "$N" "$N" > "$w/ws.source.jsonl"
+          set +e; "$toa" --git=system fetch "$N" -w "$w/ws.source.jsonl" -o "$w/out" 2> err.txt; code=$?; set -e; cat err.txt
+          test "$code" = 1
+          grep -q "too old: downloading needs git 2.29" err.txt
+          set +e; "$toa" fetch "$N" -w "$w/ws.source.jsonl" -o "$w/out" 2> err.txt; set -e; cat err.txt
           grep -q "using the built-in git" err.txt
-          set +e; "$toa" --git=system check 2> err.txt; code=$?; set -e; cat err.txt
-          test "$code" = 3
-          grep -q "too old" err.txt
 
   # fetching over the network, both gits: https through a proxy with a certificate of a test CA
   # from the user's git configuration, and ssh with ssh-agent (tests/net/fetch.sh)

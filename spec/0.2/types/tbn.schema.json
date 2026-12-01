@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOA 0.2 type tbn: testbench",
+  "description": "The fields of the type file tbn.yaml of an object of type tbn (3.5), checked strictly when it is sealed; readers ignore fields they do not know. Text: chapter 14 of the standard. Rules that JSON Schema cannot express are in the text. The places that name objects carry the marks toaName, toaDependency and toaPrefix (chapter 9). Once sealed, an object holds no draft name (2.4); validating against this definition alone does not catch every one. The patterns of the places marked toaName object accept draft names too, so that drafts pass.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ifc",
+    "socket",
+    "files",
+    "analyze",
+    "metrics"
+  ],
+  "properties": {
+    "ifc": {
+      "type": "string",
+      "pattern": "^ifc_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+      "toaName": "object",
+      "toaDependency": true,
+      "toaPrefix": "ifc",
+      "maxLength": 64
+    },
+    "socket": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "probes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ]
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "netlist": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?(/[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?)*$",
+            "description": "A path inside the object, with / between levels (3.1)."
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "netlist"
+      ]
+    },
+    "analyze": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entry": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?(/[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?)*$",
+          "description": "A path inside the object, with / between levels (3.1)."
+        },
+        "python": {
+          "type": "string",
+          "minLength": 1
+        },
+        "results": {
+          "enum": [
+            "psfascii",
+            "nutascii"
+          ]
+        },
+        "packages": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?(/[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?)*$",
+          "description": "A path inside the object, with / between levels (3.1)."
+        }
+      },
+      "required": [
+        "entry",
+        "python",
+        "results"
+      ]
+    },
+    "metrics": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "better": {
+            "enum": [
+              "lower",
+              "higher",
+              "none"
+            ]
+          },
+          "tolerance": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "abs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "rel": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "minProperties": 1
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "unit",
+          "better",
+          "tolerance"
+        ]
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": {
+            "type": [
+              "number",
+              "string",
+              "boolean"
+            ],
+            "pattern": "^[^\\u0000-\\u0020\\u007f-\\u009f\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff\"]+$",
+            "not": {
+              "type": "string",
+              "anyOf": [
+                {"pattern": "^[\\u0000-􏿿]*(//|/\\*)[\\u0000-􏿿]*$"},
+                {"pattern": "^[\\u0000-􏿿]*\\\\$"}
+              ]
+            },
+            "minLength": 1
+          }
+        },
+        "required": [
+          "description"
+        ]
+      },
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      }
+    },
+    "options": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": {
+            "type": [
+              "number",
+              "string",
+              "boolean"
+            ],
+            "pattern": "^[^\\u0000-\\u0020\\u007f-\\u009f\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff\"]+$",
+            "not": {
+              "type": "string",
+              "anyOf": [
+                {"pattern": "^[\\u0000-􏿿]*(//|/\\*)[\\u0000-􏿿]*$"},
+                {"pattern": "^[\\u0000-􏿿]*\\\\$"}
+              ]
+            },
+            "minLength": 1
+          }
+        },
+        "required": [
+          "description"
+        ]
+      }
+    },
+    "simulators": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string"
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  }
+}

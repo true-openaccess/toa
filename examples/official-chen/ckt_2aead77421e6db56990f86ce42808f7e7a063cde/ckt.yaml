@@ -1,0 +1,6 @@
+ifc: ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb
+subckt: strongarm_comp
+form: transistor
+process: example
+files:
+  netlist: [strongarm_comp.scs]

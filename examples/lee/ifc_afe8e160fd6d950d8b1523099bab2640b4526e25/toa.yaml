@@ -1,0 +1,5 @@
+toa: 1
+type: ifc
+title: Dynamic latch comparator
+license: CC0-1.0
+description: A comparator of one dynamic latch stage.

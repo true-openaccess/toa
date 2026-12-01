@@ -3,20 +3,19 @@
 
 #![allow(dead_code)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use toa_repo::builtin::BuiltinGit;
 use toa_repo::git::{Git, SystemGit};
 
+#[path = "scratch.rs"]
+mod scratch;
+pub use scratch::Scratch;
+
 /// A fresh, empty directory under the system's temporary directory.
-pub fn temp(label: &str) -> PathBuf {
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let d = std::env::temp_dir().join("toa-tests").join(format!("{label}-{}-{n}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+pub fn temp(label: &str) -> Scratch {
+    Scratch::new("toa-tests", label)
 }
 
 /// The environment that keeps the user's and the system's git settings out of a test.
@@ -42,6 +41,10 @@ pub fn env(home: &Path) -> Vec<(String, String)> {
 
 /// The system git as the tool runs it, with the test's environment.
 pub fn system_git(home: &Path) -> SystemGit {
+    // a git too old for the tests says so, rather than failing somewhere in a fixture
+    if let Err(e) = SystemGit::new().version() {
+        panic!("these tests need git {}.{} or later: {e}", toa_repo::git::MIN_VERSION.0, toa_repo::git::MIN_VERSION.1);
+    }
     let mut g = SystemGit::new();
     g.env = env(home).into_iter().map(|(k, v)| (k.into(), v.into())).collect();
     g
@@ -105,4 +108,47 @@ pub fn commit_all(home: &Path, dir: &Path, msg: &str) -> String {
     git(home, dir, &["add", "--all"], None);
     git(home, dir, &["commit", "--quiet", "-m", msg], None);
     git(home, dir, &["rev-parse", "HEAD"], None)
+}
+
+/// A module definition draft of TOA 0.2 (chapter 12) in `dir`: its manifest and `ifc.yaml`.
+pub fn ifc_draft(dir: &Path, module: &str) {
+    write(&dir.join("toa.yaml"), format!("toa: 1\ntype: ifc\ntitle: {module}\nlicense: MIT\n").as_bytes());
+    write(&dir.join("ifc.yaml"), format!("module: {module}\npins:\n- {{name: a}}\n").as_bytes());
+}
+
+/// A circuit netlist draft of TOA 0.2 (chapter 13) in `dir`, implementing `ifc` (a draft name or an
+/// object name), with `base` when given, and its netlist `n.scs`.
+pub fn ckt_draft(dir: &Path, ifc: &str, base: Option<&str>) {
+    let base = base.map(|b| format!("base: {b}\n")).unwrap_or_default();
+    write(
+        &dir.join("toa.yaml"),
+        format!("toa: 1\ntype: ckt\ntitle: S\nlicense: MIT\n{base}dependencies:\n  toa: [{ifc}]\n").as_bytes(),
+    );
+    write(
+        &dir.join("ckt.yaml"),
+        format!("ifc: {ifc}\nsubckt: x\nform: ideal\nfiles:\n  netlist: [n.scs]\n").as_bytes(),
+    );
+    write(&dir.join("n.scs"), b"subckt x a\nends x\n");
+}
+
+/// The type tools as built for these tests: the nearest directory above the test program that
+/// holds them, whatever the layout of the target directory (`cargo test --workspace` builds them);
+/// each must answer `-V --json`, or the tests stop saying so.
+#[allow(dead_code)]
+pub fn tools() -> std::rc::Rc<toa_repo::tools::Tools> {
+    let exe = std::env::current_exe().unwrap();
+    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
+    let dir = exe.ancestors().skip(1).find(|d| d.join(&ifc).is_file()).unwrap_or_else(|| {
+        panic!(
+            "the type tools are not built above {}: run cargo test --workspace, or cargo build -p toa-cli, first",
+            exe.display()
+        )
+    });
+    let tools = toa_repo::tools::Tools::in_dirs(vec![dir.to_path_buf()]);
+    for p in ["ifc", "ckt", "tbn", "tpl", "evd", "adp", "doc", "lib"] {
+        if let Err(why) = tools.find(p) {
+            panic!("toa-{p} in {}: {why}", dir.display());
+        }
+    }
+    std::rc::Rc::new(tools)
 }

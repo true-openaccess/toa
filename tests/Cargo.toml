@@ -12,6 +12,12 @@ autotests = false
 [lib]
 path = "src/lib.rs"
 
+# a type tool that does not keep its protocol, for the tests (sealing.rs)
+[[bin]]
+name = "toa-fake-tool"
+path = "src/bin/fake_tool.rs"
+test = false
+
 [[test]]
 name = "vectors"
 path = "vectors.rs"
@@ -29,10 +35,6 @@ name = "indexing"
 path = "indexing.rs"
 
 [[test]]
-name = "publishing"
-path = "publishing.rs"
-
-[[test]]
 name = "examples"
 path = "examples.rs"
 
@@ -41,18 +43,24 @@ name = "backends"
 path = "backends.rs"
 
 [[test]]
-name = "removing"
-path = "removing.rs"
-
-[[test]]
 name = "deriving"
 path = "deriving.rs"
 
 [[test]]
-name = "assembling"
-path = "assembling.rs"
+name = "streaming"
+path = "streaming.rs"
+
+[[test]]
+name = "codes"
+path = "codes.rs"
+
+[[test]]
+name = "fetching"
+path = "fetching.rs"
 
 [dev-dependencies]
 toa-core.workspace = true
+toa-types.workspace = true
 toa-repo = { workspace = true, features = ["builtin-git"] }
 serde_json.workspace = true
+regex.workspace = true

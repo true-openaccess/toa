@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOA 0.2 type ckt: circuit",
+  "description": "The fields of the type file ckt.yaml of an object of type ckt (3.5), checked strictly when it is sealed; readers ignore fields they do not know. Text: chapter 13 of the standard. Rules that JSON Schema cannot express are in the text. The places that name objects carry the marks toaName, toaDependency and toaPrefix (chapter 9). Once sealed, an object holds no draft name (2.4); validating against this definition alone does not catch every one. The patterns of the places marked toaName object accept draft names too, so that drafts pass.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ifc",
+    "subckt",
+    "form",
+    "files"
+  ],
+  "properties": {
+    "ifc": {
+      "type": "string",
+      "pattern": "^ifc_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+      "toaName": "object",
+      "toaDependency": true,
+      "toaPrefix": "ifc",
+      "maxLength": 64
+    },
+    "subckt": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "form": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_\\-]*$",
+      "description": "ideal, va, transistor, passive, gates, composition, mixed, or another word."
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "netlist": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?(/[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?)*$",
+            "description": "A path inside the object, with / between levels (3.1)."
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "netlist"
+      ]
+    },
+    "uses": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^ckt_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+        "toaName": "object",
+        "toaDependency": true,
+        "toaPrefix": "ckt",
+        "maxLength": 64
+      }
+    },
+    "process": {
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+toa: 1
+type: tpl
+title: StrongARM comparator offset over corners
+license: CC0-1.0
+dependencies:
+  toa:
+  - tbn_35e15e044ae7968ccd79b466e782f2b2d3b97322
+  - ckt_2aed8d24c82b6fba5ae70c1569b84b42f3bc342e
+  file:
+  - {file: models.lib, match: ['example models 1.0']}

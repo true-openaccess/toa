@@ -1,35 +1,24 @@
-//! `toa run`: an assembled run simulated, its results analysed, and an evidence record drafted
-//! (7.6; `tb`; `evd`; chapter 11).
+//! What a run needs to be written down (7.6, chapter 16): the simulator and its `flags`, and the
+//! draft of the evidence record. No tool of TOA runs a simulator or an analysis script
+//! (docs/toa-commands.md 4.5): `toa-tpl assemble` and `toa-evd assemble` write a run directory and
+//! its handoff, whoever runs reads that, and `toa-evd new` writes the record's draft from it.
 //!
-//! - **The simulator** is called with the command of the testbench's `run`, which is only a
-//!   reference: the tool writes the entry file in place of the netlist it names, and makes the
-//!   simulator write its results in the format of `analyze.results` into `results/` (Spectre:
-//!   `-format psfascii -raw results`, or `-format nutascii -raw results/results.raw`; ngspice:
-//!   `-b -r results/results.raw` with ASCII raw files). The program must be a simulator this tool
-//!   knows; otherwise the user gives the whole command. No shell is used.
-//! - **`conditions.json`** is written into `results/` before the analysis: the conditions of the
-//!   record, with its probes when it has any.
-//! - **The analysis script is someone else's code** (chapter 11): it runs only with the user's
-//!   agreement to that version (by the SHA-256 of its file), given once and remembered in the
-//!   cache, after the tool has shown it and its difference from the version agreed to before for
-//!   a testbench of the same name. It runs as `<python> <entry> <results> <output>` in a process
-//!   and a directory of its own (`analysis/`). Nothing it needs is installed.
-//! - **The draft** of the evidence record holds the conditions, the probes, the environment, the
-//!   metrics of `metrics.json` by full name, the files of `evidence/` and the `lock.json` of the
-//!   assembly. It is checked as `evd` asks before it is written; sealing it is left to the user.
+//! - **The command** a run would use: `spectre input.scs <flags> -format psfascii -raw results`, or
+//!   `ngspice -b <flags> -r results/results.raw input.sp` with ASCII raw files. `<flags>` are
+//!   those the testbench's `simulators` gives for that simulator. The switches for the results
+//!   are the only ones added; `flags` that would change the format or place of the results
+//!   conflict with them (7.6).
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use toa_core::hash;
 use toa_core::manifest::{self, Node};
 use toa_types::mc::Stats;
-use toa_types::reading::Lang;
+use toa_types::netlist::Lang;
 
 use crate::assemble::Assembled;
 
-/// The simulators whose command this tool knows how to point at the entry file and results.
+/// The simulators this tool knows how to run (Annex D).
 pub const SIMULATORS: &[&str] = &["spectre", "ngspice"];
 
 /// Split a command line into words: white space separates, double or single quotes hold
@@ -62,316 +51,30 @@ pub fn words(s: &str) -> Vec<String> {
     out
 }
 
-/// The name of a program without directory and `.exe`, in lower case.
-pub fn program(w: &str) -> String {
-    let leaf = w.rsplit(['/', '\\']).next().unwrap_or(w);
-    leaf.strip_suffix(".exe").unwrap_or(leaf).to_ascii_lowercase()
-}
-
-/// A command: its words, and the environment to add.
-pub type Command = (Vec<String>, Vec<(String, String)>);
-
-/// The command that runs the simulator in the directory of the run, from the testbench's `run`:
-/// its words, with the entry file in place of the netlist it names and the results written in
-/// `format` into `results/`; and the environment to add. `Err` when the program is not a
-/// simulator this tool knows, or cannot write that format.
-pub fn simulator_command(run: &str, entry: &str, format: &str) -> Result<Command, String> {
-    let w = words(run);
-    let Some(first) = w.first() else { return Err("run is empty".into()) };
-    let prog = program(first);
-    match prog.as_str() {
-        "spectre" => {
-            let mut out = vec![first.clone()];
-            let mut i = 1;
-            let mut input_done = false;
-            while i < w.len() {
-                let a = &w[i];
-                if a == "-format" || a == "-raw" || a == "=log" || a == "+log" || a == "-log" || a == "-outdir" {
-                    i += 2;
-                    continue;
-                }
-                if a.starts_with("-format=") || a.starts_with("-raw=") {
-                    i += 1;
-                    continue;
-                }
-                let low = a.to_ascii_lowercase();
-                if !a.starts_with(['-', '+', '=']) && (low.ends_with(".scs") || low.ends_with(".sp") || low.ends_with(".net")) {
-                    if !input_done {
-                        out.push(entry.to_string());
-                        input_done = true;
-                    }
-                    i += 1;
-                    continue;
-                }
-                out.push(a.clone());
-                i += 1;
-            }
-            if !input_done {
-                out.insert(1, entry.to_string());
-            }
-            match format {
-                "psfascii" => out.extend(["-format", "psfascii", "-raw", "results"].map(String::from)),
-                "nutascii" => out.extend(["-format", "nutascii", "-raw", "results/results.raw"].map(String::from)),
-                f => return Err(format!("this tool cannot make Spectre write {f}")),
-            }
-            Ok((out, Vec::new()))
-        }
-        "ngspice" => {
-            if format != "nutascii" {
-                return Err(format!("ngspice writes nutascii, not {format}"));
-            }
-            let out = vec![first.clone(), "-b".into(), "-r".into(), "results/results.raw".into(), entry.to_string()];
-            Ok((out, vec![("SPICE_ASCIIRAWFILE".into(), "1".into())]))
-        }
-        other => Err(format!(
-            "the command of run starts with {other}, not a simulator this tool knows ({}); give the whole command with --command",
-            SIMULATORS.join(", ")
-        )),
+/// The simulator of a run's language (Annex D.2, D.3).
+pub fn simulator_of(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Spectre => "spectre",
+        _ => "ngspice",
     }
 }
 
-/// The version of the simulator, as its log says it.
-pub fn simulator_version(log: &str) -> Option<String> {
-    for l in log.lines().take(200) {
-        let t = l.trim();
-        // Spectre: "Version 21.1.0.509.isr12 64bit -- 25 Jan 2024", or "spectre (ver. 21.1…)"
-        if let Some(rest) = t.strip_prefix("Version ") {
-            if let Some(v) = rest.split_whitespace().next() {
-                return Some(v.to_string());
-            }
-        }
-        if let Some(i) = t.find("(ver. ") {
-            if let Some(v) = t[i + 6..].split([' ', ')']).next() {
-                return Some(v.to_string());
-            }
-        }
-        // ngspice: "******  ngspice-42 : Circuit level simulation program"
-        if let Some(i) = t.find("ngspice-") {
-            if let Some(v) = t[i + 8..].split_whitespace().next() {
-                return Some(v.to_string());
-            }
-        }
-    }
-    None
-}
-
-/// `conditions.json`: the conditions of the record, with its probes when it has any (`tb`).
-pub fn conditions_json(conditions: &Value, probes: &BTreeMap<String, String>) -> Value {
-    let mut v = conditions.clone();
-    if !v.is_object() {
-        v = json!({});
-    }
-    if !probes.is_empty() {
-        v["probes"] = json!(probes);
-    }
-    v
-}
-
-// ------------------------------------------------------------------ agreeing to an analysis script
-
-/// What the user agreed to run, kept in the cache: the SHA-256 of a script's file, with the
-/// testbench name and a copy of the script, so the next version can be shown as a difference.
-#[derive(Debug, Default)]
-pub struct Agreements {
-    dir: PathBuf,
-    list: Vec<Value>,
-}
-
-impl Agreements {
-    /// Read them from `<cache>/analysis/`.
-    pub fn open(cache: &Path) -> Agreements {
-        let dir = cache.join("analysis");
-        let list = std::fs::read(dir.join("agreed.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .and_then(|v| v.get("agreed").and_then(Value::as_array).cloned())
-            .unwrap_or_default();
-        Agreements { dir, list }
-    }
-
-    pub fn agreed(&self, sha256: &str) -> bool {
-        self.list.iter().any(|a| a.get("sha256").and_then(Value::as_str) == Some(sha256))
-    }
-
-    /// The script agreed to last for a testbench of this name, if any: (its SHA-256, its text).
-    pub fn previous(&self, tb_name: &str) -> Option<(String, String)> {
-        let a = self.list.iter().rev().find(|a| a.get("tb").and_then(Value::as_str) == Some(tb_name))?;
-        let h = a.get("sha256")?.as_str()?.to_string();
-        let text = std::fs::read_to_string(self.dir.join(&h)).ok()?;
-        Some((h, text))
-    }
-
-    /// Remember an agreement.
-    pub fn agree(&mut self, sha256: &str, tb_name: &str, script: &[u8]) -> std::io::Result<()> {
-        std::fs::create_dir_all(&self.dir)?;
-        std::fs::write(self.dir.join(sha256), script)?;
-        if !self.agreed(sha256) {
-            self.list.push(json!({"sha256": sha256, "tb": tb_name}));
-        }
-        let text = serde_json::to_string_pretty(&json!({"agreed": self.list})).unwrap_or_default() + "\n";
-        std::fs::write(self.dir.join("agreed.json"), text)
-    }
-}
-
-/// A difference of two texts by lines, as `diff -u` shows it without hunk headers: lines only
-/// in `a` start with `-`, only in `b` with `+`, and up to 2 lines of context around them.
-pub fn diff(a: &str, b: &str) -> String {
-    let x: Vec<&str> = a.lines().collect();
-    let y: Vec<&str> = b.lines().collect();
-    // the longest common subsequence, by a table of lengths
-    let (n, m) = (x.len(), y.len());
-    let mut t = vec![vec![0u32; m + 1]; n + 1];
-    for i in (0..n).rev() {
-        for j in (0..m).rev() {
-            t[i][j] = if x[i] == y[j] { t[i + 1][j + 1] + 1 } else { t[i + 1][j].max(t[i][j + 1]) };
-        }
-    }
-    let mut ops: Vec<(char, &str)> = Vec::new();
-    let (mut i, mut j) = (0, 0);
-    while i < n || j < m {
-        if i < n && j < m && x[i] == y[j] {
-            ops.push((' ', x[i]));
-            i += 1;
-            j += 1;
-        } else if i < n && (j == m || t[i + 1][j] >= t[i][j + 1]) {
-            ops.push(('-', x[i]));
-            i += 1;
-        } else {
-            ops.push(('+', y[j]));
-            j += 1;
-        }
-    }
-    let near = |k: usize| ops[k.saturating_sub(2)..(k + 3).min(ops.len())].iter().any(|o| o.0 != ' ');
-    let mut out = String::new();
-    let mut skipped = false;
-    for (k, (c, l)) in ops.iter().enumerate() {
-        if *c != ' ' || near(k) {
-            if skipped {
-                out.push_str("…\n");
-                skipped = false;
-            }
-            out.push(*c);
-            out.push_str(l);
-            out.push('\n');
-        } else {
-            skipped = true;
-        }
-    }
-    if !ops.iter().any(|o| o.0 != ' ') {
-        return String::new();
-    }
-    if skipped {
-        out.push_str("…\n");
-    }
-    out
-}
-
-pub fn sha256(b: &[u8]) -> String {
-    hash::hex(&hash::digest(hash::Algorithm::Sha256, b).unwrap_or_default())
-}
-
-// ------------------------------------------------------------------ the evidence record
-
-/// What the evidence record is made of, besides the assembly.
-#[derive(Debug, Clone, Default)]
-pub struct Record {
-    pub license: String,
-    pub author: Option<String>,
-    /// The short name of the record label, such as `nom` or `vcm-3`.
-    pub short: String,
-    /// `YYYYMMDDTHHMMZ`, the UTC time of its creation.
-    pub stamp: String,
-    pub simulator: String,
-    pub simulator_version: Option<String>,
-    /// The words of the command that ran it, relative paths only.
-    pub command: Vec<String>,
-    pub python: Option<String>,
-    pub system: Option<System>,
-    pub metrics: BTreeMap<String, f64>,
-    /// Metrics that were not obtained, and why.
-    pub missing: Vec<(String, String)>,
-    /// Files under `evidence/`: path, kind, label.
-    pub evidence: Vec<(String, String, Option<String>)>,
-    pub description: Option<String>,
-    /// For a Monte Carlo simulation: a record of the kind `mc`.
-    pub mc: Option<McRecord>,
-}
-
-/// What a record of the kind `mc` holds besides those of `sim`.
-#[derive(Debug, Clone, Default)]
-pub struct McRecord {
-    /// `statistics` as run, with `run`.
-    pub statistics: Value,
-    /// The statistics of each metric, by its full name, in the order of `samples.csv`.
-    pub stats: Vec<(String, Stats)>,
-}
-
-/// `statistics` as a record writes it: its fields in the order of `evd`, `first` only when
-/// it is not 1, and `run`.
-pub fn statistics_as_run(statistics: &Value, run: &str) -> Value {
-    let mut m = serde_json::Map::new();
-    for k in ["method", "points", "sampling", "seed", "first"] {
-        if let Some(v) = statistics.get(k) {
-            if k == "first" && v.as_i64() == Some(1) {
-                continue;
-            }
-            m.insert(k.into(), v.clone());
-        }
-    }
-    m.insert("run".into(), json!(run));
-    Value::Object(m)
-}
-
-/// The statistics of a metric as `metrics` of a record of the kind `mc` writes them.
-pub fn stats_json(s: &Stats) -> Value {
-    let mut m = serde_json::Map::new();
-    m.insert("n".into(), json!(s.n));
-    m.insert("failed".into(), json!(s.failed));
-    for (k, v) in [("mean", s.mean), ("sigma", s.sigma), ("min", s.min), ("max", s.max)] {
-        if let Some(v) = v {
-            m.insert(k.into(), json!(v));
-        }
-    }
-    Value::Object(m)
-}
-
-/// The results of each sample of a Monte Carlo simulation in a directory of results (7.6): the
-/// files Spectre names `toaMonteCarlo-<k>_<name>`, each with `<name>`. With `single`, a
-/// simulation of that one sample, whose files may be numbered 1, or not at all.
-pub fn split_samples(results: &Path, single: Option<i64>) -> BTreeMap<i64, Vec<(PathBuf, String)>> {
-    let prefix = format!("{}-", crate::assemble::MC_STATEMENT);
-    let mut found: BTreeMap<i64, Vec<(PathBuf, String)>> = BTreeMap::new();
-    let mut plain: Vec<(PathBuf, String)> = Vec::new();
-    let mut names: Vec<_> = std::fs::read_dir(results).map(|r| r.filter_map(Result::ok).collect()).unwrap_or_default();
-    names.sort_by_key(|e: &std::fs::DirEntry| e.file_name());
-    for e in names {
-        if !e.file_type().is_ok_and(|t| t.is_file()) {
-            continue;
-        }
-        let n = e.file_name().to_string_lossy().to_string();
-        let numbered = n.strip_prefix(&prefix).and_then(|rest| {
-            let (k, name) = rest.split_once('_')?;
-            let k: i64 = k.parse().ok().filter(|_| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))?;
-            (!name.is_empty()).then(|| (k, name.to_string()))
-        });
-        match numbered {
-            Some((k, name)) => found.entry(k).or_default().push((e.path(), name)),
-            None if !n.starts_with(crate::assemble::MC_STATEMENT) && n != "conditions.json" => {
-                plain.push((e.path(), n))
-            }
-            None => {}
-        }
-    }
-    if let Some(k) = single {
-        if found.is_empty() && !plain.is_empty() {
-            found.insert(k, plain);
-        } else if found.len() == 1 && found.contains_key(&1) && k != 1 {
-            let v = found.remove(&1).unwrap_or_default();
-            found.insert(k, v);
-        }
-        found.retain(|x, _| *x == k);
-    }
-    found
+/// The `flags` of the testbench's `simulators` entry for a simulator, if it has one.
+pub fn flags_of(tbn_yaml: &Node, simulator: &str) -> Option<Vec<String>> {
+    let e = tbn_yaml
+        .get("simulators")
+        .and_then(Node::as_seq)
+        .unwrap_or(&[])
+        .iter()
+        .find(|s| s.get("name").and_then(Node::as_str).is_some_and(|n| n.eq_ignore_ascii_case(simulator)))?;
+    Some(
+        e.get("flags")
+            .and_then(Node::as_seq)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|f| f.as_str().map(str::to_string))
+            .collect(),
+    )
 }
 
 /// `environment.system` of a record: what this tool can tell, each left out when it cannot.
@@ -400,7 +103,7 @@ impl System {
         }
     }
 
-    fn json(&self) -> Option<Value> {
+    pub fn json(&self) -> Option<Value> {
         let mut m = serde_json::Map::new();
         if let Some(o) = self.os.as_ref().filter(|o| !o.is_empty()) {
             m.insert("os".into(), json!(o));
@@ -415,6 +118,8 @@ impl System {
     }
 }
 
+// ------------------------------------------------------------------ writing YAML
+
 /// A string as TOA YAML writes it: plain when it reads back as itself, else double-quoted.
 pub fn yaml_str(s: &str) -> String {
     let plain_ok = !s.is_empty()
@@ -422,14 +127,63 @@ pub fn yaml_str(s: &str) -> String {
             ' ', '-', '?', ':', ',', '[', ']', '{', '}', '#', '&', '*', '!', '|', '>', '\'', '"', '%', '@', '`',
         ])
         && !s.ends_with(' ')
+        && !s.ends_with(':')
         && !s.contains(": ")
         && !s.contains(" #")
         && !s.contains(['\n', '\t', ',', '[', ']', '{', '}'])
+        && s.chars().all(|c| !needs_escape(c))
         && matches!(manifest::plain_value(s), Ok(manifest::Value::Str(ref v)) if v == s);
     if plain_ok {
         s.to_string()
     } else {
-        serde_json::to_string(s).unwrap_or_default()
+        double_quoted(s)
+    }
+}
+
+/// A character 3.2.3 rule 1 does not let stand in a file, or that some readers take for a line
+/// break or leave out: written as an escape in double quotes (rule 12).
+fn needs_escape(c: char) -> bool {
+    let o = c as u32;
+    o < 0x20
+        || (0x7f..=0x9f).contains(&o)
+        || matches!(c, '\u{2028}' | '\u{2029}' | '\u{feff}' | '\u{fffe}' | '\u{ffff}')
+}
+
+/// A string in double quotes, with the escapes of rule 12 of 3.2.3: so every string reads back.
+fn double_quoted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            c if needs_escape(c) && (c as u32) <= 0xff => out.push_str(&format!("\\x{:02x}", c as u32)),
+            c if needs_escape(c) => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A string as the value of a block mapping writes it: as [`yaml_str`], but `,`, `[`, `]`, `{`
+/// and `}` inside are plain there (3.2.3 rule 8 is for flow collections).
+pub fn yaml_block(s: &str) -> String {
+    let flowless: String = s.chars().map(|c| if matches!(c, ',' | '[' | ']' | '{' | '}') { 'x' } else { c }).collect();
+    if !s.starts_with(['[', ']', '{', '}', ',']) && yaml_str(&flowless) == flowless {
+        s.to_string()
+    } else {
+        yaml_str(s)
+    }
+}
+
+/// A number as TOA YAML writes it: a float with a dot and a signed exponent (3.2.3).
+fn yaml_number(n: &serde_json::Number) -> String {
+    match n.as_f64() {
+        Some(f) if n.is_f64() => toa_core::manifest::float_text(f),
+        _ => n.to_string(),
     }
 }
 
@@ -438,102 +192,179 @@ pub fn yaml_flow(v: &Value) -> String {
     match v {
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) => match n.as_f64() {
-            Some(f) if n.is_f64() => {
-                let s = format!("{f:?}");
-                if s.contains('e') {
-                    // TOA YAML floats: a dot before the exponent, a sign in it
-                    let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
-                    let m = if m.contains('.') { m.to_string() } else { format!("{m}.0") };
-                    let e = if e.starts_with('-') { e.to_string() } else { format!("+{e}") };
-                    format!("{m}e{e}")
-                } else {
-                    s
-                }
-            }
-            _ => n.to_string(),
-        },
+        Value::Number(n) => yaml_number(n),
         Value::String(s) => yaml_str(s),
         Value::Array(a) => format!("[{}]", a.iter().map(yaml_flow).collect::<Vec<_>>().join(", ")),
-        Value::Object(o) => {
-            format!(
-                "{{{}}}",
-                o.iter().map(|(k, x)| format!("{}: {}", yaml_str(k), yaml_flow(x))).collect::<Vec<_>>().join(", ")
-            )
-        }
+        Value::Object(o) => format!(
+            "{{{}}}",
+            o.iter().map(|(k, x)| format!("{}: {}", yaml_str(k), yaml_flow(x))).collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 
-/// The manifest of the record (`evd`, kind `sim`).
-pub fn evd_manifest(a: &Assembled, r: &Record) -> String {
-    let dut = a.tree.first().map(|t| t.1.clone()).unwrap_or_default();
-    let tb_name = a.tb.manifest.get("name").and_then(Node::as_str).unwrap_or("tb");
-    let mut y = String::new();
-    y.push_str("type: evd\n");
-    y.push_str(&format!("license: {}\n", yaml_str(&r.license)));
-    y.push_str(if r.mc.is_some() { "kind: mc\n" } else { "kind: sim\n" });
+/// A mapping of names to values written as they were written (`Scalar::yaml`), in flow.
+fn flow_written(m: &BTreeMap<String, crate::assemble::Scalar>) -> String {
+    format!("{{{}}}", m.iter().map(|(k, v)| format!("{}: {}", yaml_str(k), v.yaml)).collect::<Vec<_>>().join(", "))
+}
+
+/// The statistics of a metric as `metrics` of a record of the kind `mc` writes them (16.3).
+pub fn stats_json(s: &Stats) -> Value {
+    let mut m = serde_json::Map::new();
+    m.insert("n".into(), json!(s.n));
+    m.insert("failed".into(), json!(s.failed));
+    for (k, v) in [("mean", s.mean), ("sigma", s.sigma), ("min", s.min), ("max", s.max)] {
+        if let Some(v) = v {
+            m.insert(k.into(), json!(v));
+        }
+    }
+    Value::Object(m)
+}
+
+// ------------------------------------------------------------------ the record
+
+/// What the evidence record holds besides the assembly (16.1, 16.2).
+#[derive(Debug, Clone, Default)]
+pub struct Record {
+    pub title: String,
+    pub license: Option<String>,
+    pub author: Option<String>,
+    pub description: Option<String>,
+    /// The test of the plan it ran, and the plan.
+    pub test: Option<String>,
+    pub plan: Option<String>,
+    /// `each` or `batch`, for the kind `mc`.
+    pub mode: Option<String>,
+    /// The samples this run made, when not those of the input (`--sample K`): first and last.
+    pub range: Option<(i64, i64)>,
+    pub simulator: String,
+    pub version: String,
+    pub command: String,
+    pub python: Option<String>,
+    pub system: Option<System>,
+    pub note: Option<String>,
+    /// For the kind `sim`: each metric obtained.
+    pub metrics: BTreeMap<String, f64>,
+    /// For the kind `mc`: the statistics of each metric, in the testbench's order.
+    pub stats: Vec<(String, Stats)>,
+    /// Files under `evidence/`: path, format, label.
+    pub evidence: Vec<(String, String, Option<String>)>,
+}
+
+/// The manifest of the record (16.1).
+pub fn record_manifest(a: &Assembled, r: &Record) -> String {
+    let mut y = String::from("toa: 1\ntype: evd\n");
+    if let Some(l) = &r.license {
+        y.push_str(&format!("license: {}\n", yaml_block(l)));
+    }
     if let Some(au) = &r.author {
-        y.push_str(&format!("author: {}\n", yaml_str(au)));
+        y.push_str(&format!("author: {}\n", yaml_block(au)));
     }
-    y.push_str(&format!("dut: {dut}\ntbs: [{}]\n", a.tb.name));
+    y.push_str(&format!("title: {}\n", yaml_block(&r.title)));
     if let Some(d) = &r.description {
-        y.push_str(&format!("description: {}\n", yaml_str(d)));
+        y.push_str(&format!("description: {}\n", yaml_block(d)));
     }
-    if !a.probes.is_empty() {
-        y.push_str(&format!("probes: {}\n", yaml_flow(&json!(a.probes))));
+    y.push_str("dependencies:\n  toa:\n");
+    y.push_str(&format!("  - {}\n  - {}\n", a.dut.hashed, a.tbn.hashed));
+    if let Some(x) = &a.adp {
+        y.push_str(&format!("  - {}\n", x.hashed));
     }
-    // the conditions as run; each model with the process it was matched under
-    y.push_str("conditions:\n");
-    let c = &a.conditions;
-    for k in ["parameters", "options"] {
-        if let Some(v) = c.get(k).filter(|v| v.as_object().is_some_and(|o| !o.is_empty())) {
-            y.push_str(&format!("  {k}: {}\n", yaml_flow(v)));
-        }
-    }
-    if !a.models.is_empty() {
-        y.push_str("  models:\n");
-        for m in &a.models {
-            let mut item = m.item.clone();
-            if item.get("process").is_none() {
-                item["process"] = json!(m.process);
+    if !a.file_items.is_empty() {
+        y.push_str("  file:\n");
+        for f in &a.file_items {
+            let mut m = serde_json::Map::new();
+            m.insert("file".into(), json!(f.file));
+            if !f.matches.is_empty() {
+                m.insert("match".into(), json!(f.matches));
             }
-            y.push_str(&format!("  - {}\n", yaml_flow(&item)));
+            if let Some(s) = &f.sha256 {
+                m.insert("sha256".into(), json!(s));
+            }
+            y.push_str(&format!("  - {}\n", yaml_flow(&Value::Object(m))));
         }
     }
-    if let Some(mc) = &r.mc {
-        y.push_str(&format!("  statistics: {}\n", yaml_flow(&mc.statistics)));
+    if let Some(p) = &r.plan {
+        y.push_str(&format!("references:\n  toa:\n  - {p}\n"));
+    }
+    y
+}
+
+/// The type file of the record (16.2, 16.3).
+pub fn record_type_file(a: &Assembled, r: &Record) -> String {
+    let mc = a.statistics.is_some();
+    let mut y = format!("kind: {}\n", if mc { "mc" } else { "sim" });
+    y.push_str(&format!("dut: {}\ntbn: {}\n", a.dut.hashed, a.tbn.hashed));
+    if let Some(x) = &a.adp {
+        y.push_str(&format!("adp: {}\n", x.hashed));
+    }
+    if let Some(t) = &r.test {
+        y.push_str(&format!("test: {}\n", yaml_block(t)));
+    }
+    // the probes as the input gives them: the probe and its net
+    let probes = a.probe_nets();
+    if !probes.is_empty() {
+        y.push_str(&format!("probes: {}\n", yaml_flow(&json!(probes))));
+    }
+    let c = a.conditions(r.mode.as_deref());
+    // parameters, options and models are always written, empty too (16.2)
+    y.push_str("conditions:\n");
+    if a.parameters.is_empty() {
+        y.push_str("  parameters: {}\n");
+    } else {
+        y.push_str(&format!("  parameters: {}\n", flow_written(&a.parameters)));
+    }
+    if a.options.is_empty() {
+        y.push_str("  options: {}\n");
+    } else {
+        y.push_str(&format!("  options: {}\n", flow_written(&a.options)));
+    }
+    match c.get("models").and_then(Value::as_array).filter(|ms| !ms.is_empty()) {
+        Some(ms) => {
+            y.push_str("  models:\n");
+            for m in ms {
+                y.push_str(&format!("  - {}\n", yaml_flow(m)));
+            }
+        }
+        None => y.push_str("  models: []\n"),
+    }
+    if let Some(s) = c.get("statistics") {
+        // the samples of this run: first and last as made, written when not the defaults
+        let mut s = s.clone();
+        if let (Some((f, l)), Some(m)) = (r.range, s.as_object_mut()) {
+            let points = m.get("points").and_then(Value::as_i64).unwrap_or(l);
+            m.remove("first");
+            m.remove("last");
+            let mode = m.remove("mode");
+            if f != 1 {
+                m.insert("first".into(), json!(f));
+            }
+            if l != points {
+                m.insert("last".into(), json!(l));
+            }
+            if let Some(x) = mode {
+                m.insert("mode".into(), x);
+            }
+        }
+        y.push_str(&format!("  statistics: {}\n", yaml_flow(&s)));
     }
     y.push_str("environment:\n");
-    let mut sim = serde_json::Map::new();
-    sim.insert("name".into(), json!(r.simulator));
-    sim.insert("version".into(), json!(r.simulator_version.clone().unwrap_or_else(|| "unknown".into())));
-    if !r.command.is_empty() {
-        sim.insert("command".into(), json!(r.command.join(" ")));
-    }
-    y.push_str(&format!("  simulator: {}\n", yaml_flow(&Value::Object(sim))));
-    let processes: std::collections::BTreeSet<(&str, Option<&str>)> =
-        a.models.iter().map(|m| (m.process.as_str(), m.release.as_deref())).collect();
-    if let [(p, rel)] = processes.into_iter().collect::<Vec<_>>().as_slice() {
-        let mut pdk = serde_json::Map::new();
-        pdk.insert("process".into(), json!(p));
-        if let Some(rel) = rel {
-            pdk.insert("release".into(), json!(rel));
-        }
-        y.push_str(&format!("  pdk: {}\n", yaml_flow(&Value::Object(pdk))));
-    }
+    let sim = json!({"name": r.simulator, "version": r.version, "command": r.command});
+    y.push_str(&format!("  simulator: {}\n", yaml_flow(&sim)));
     if let Some(py) = &r.python {
         y.push_str(&format!("  analysis: {}\n", yaml_flow(&json!({"python": py}))));
     }
     if let Some(sys) = r.system.as_ref().and_then(System::json) {
         y.push_str(&format!("  system: {}\n", yaml_flow(&sys)));
     }
-    if let Some(mc) = &r.mc {
-        if mc.stats.is_empty() {
+    if let Some(n) = &r.note {
+        y.push_str(&format!("  note: {}\n", yaml_block(n)));
+    }
+    if mc {
+        if r.stats.is_empty() {
             y.push_str("metrics: {}\n");
         } else {
             y.push_str("metrics:\n");
-            for (k, st) in &mc.stats {
-                y.push_str(&format!("  {k}: {}\n", yaml_flow(&stats_json(st))));
+            for (k, st) in &r.stats {
+                y.push_str(&format!("  {}: {}\n", yaml_str(k), yaml_flow(&stats_json(st))));
             }
         }
     } else if r.metrics.is_empty() {
@@ -541,7 +372,7 @@ pub fn evd_manifest(a: &Assembled, r: &Record) -> String {
     } else {
         y.push_str("metrics:\n");
         for (k, v) in &r.metrics {
-            y.push_str(&format!("  {tb_name}.{k}: {}\n", yaml_flow(&json!(v))));
+            y.push_str(&format!("  {}: {}\n", yaml_str(k), yaml_flow(&json!(v))));
         }
     }
     if !r.evidence.is_empty() {
@@ -549,7 +380,7 @@ pub fn evd_manifest(a: &Assembled, r: &Record) -> String {
         for (p, k, l) in &r.evidence {
             let mut e = serde_json::Map::new();
             e.insert("path".into(), json!(p));
-            e.insert("kind".into(), json!(k));
+            e.insert("format".into(), json!(k));
             if let Some(l) = l {
                 e.insert("label".into(), json!(l));
             }
@@ -559,71 +390,89 @@ pub fn evd_manifest(a: &Assembled, r: &Record) -> String {
     y
 }
 
-/// The kinds of evidence files `evd` names.
-pub const EVIDENCE_KINDS: &[&str] = &["spectrum", "curve", "waveform", "table", "json"];
+/// What a draft of a record written before the run holds where the run gives the value. `toa
+/// seal` stops on it, naming each place.
+pub const FILL: &str = "TOA-FILL-IN";
 
-/// The files of `<output>/evidence/`: from `evidence/index.json` when the script wrote one
-/// (`{"evidence": [{path, kind, label}], "errors": {metric: why}}`, as the scripts toa-virtuoso
-/// writes do), else every file, `.json` as `json` and others as `table`. Returns the files, the
-/// errors the index gives, and notes on what was left out.
-#[allow(clippy::type_complexity)]
-pub fn evidence_of(output: &Path) -> (Vec<(String, String, Option<String>)>, Vec<(String, String)>, Vec<String>) {
-    let dir = output.join("evidence");
-    let mut files = Vec::new();
-    let mut errors = Vec::new();
-    let mut notes = Vec::new();
-    if let Some(index) =
-        std::fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-    {
-        for e in index.get("evidence").and_then(Value::as_array).unwrap_or(&Vec::new()) {
-            let (Some(p), Some(k)) = (e.get("path").and_then(Value::as_str), e.get("kind").and_then(Value::as_str))
-            else {
-                continue;
-            };
-            if !p.starts_with("evidence/") || p.contains("..") || !output.join(p).is_file() {
-                notes.push(format!("evidence/index.json names {p}, not a file under evidence/: left out"));
-                continue;
-            }
-            if !EVIDENCE_KINDS.contains(&k) {
-                notes.push(format!("{p}: the kind {k} is not one evd names: left out"));
-                continue;
-            }
-            files.push((p.to_string(), k.to_string(), e.get("label").and_then(Value::as_str).map(str::to_string)));
+/// The places of a record's `evd.yaml` that still hold [`FILL`], as `a/b` paths.
+pub fn to_fill(evd: &Node) -> Vec<String> {
+    let mut out = Vec::new();
+    evd.walk(&mut Vec::new(), &mut |path, n| {
+        if matches!(&n.value, toa_core::manifest::Value::Str(s) if s == FILL) {
+            out.push(path.join("/"));
         }
-        for (k, v) in index.get("errors").and_then(Value::as_object).cloned().unwrap_or_default() {
-            errors.push((k, v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())));
-        }
-        return (files, errors, notes);
-    }
-    fn walk(d: &Path, rel: &str, out: &mut Vec<String>) {
-        let Ok(rd) = std::fs::read_dir(d) else { return };
-        let mut names: Vec<_> = rd.filter_map(Result::ok).collect();
-        names.sort_by_key(|e| e.file_name());
-        for e in names {
-            let n = e.file_name().to_string_lossy().to_string();
-            let r = format!("{rel}/{n}");
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                walk(&e.path(), &r, out);
-            } else {
-                out.push(r);
-            }
-        }
-    }
-    let mut all = Vec::new();
-    walk(&dir, "evidence", &mut all);
-    for p in all {
-        let k = if p.to_ascii_lowercase().ends_with(".json") { "json" } else { "table" };
-        files.push((p, k.to_string(), None));
-    }
-    (files, errors, notes)
+    });
+    out
 }
 
-/// The language a run is in, as a word.
-pub fn lang_word(l: Lang) -> &'static str {
-    match l {
-        Lang::Spectre => "spectre",
-        Lang::Spice => "spice",
+/// The draft of a record of a run, before the run (docs/toa-commands.md 4.2, `toa-evd new`): its
+/// `toa.yaml` and `evd.yaml`. What the assembly gives is filled in (`dut`, `tbn`, `adp`, `test`,
+/// `conditions`, `probes`, the file dependencies as the plan declares them, the plan referenced,
+/// the simulator's name); [`FILL`] where the run gives the value: the simulator's command and
+/// version, each metric, the evidence.
+pub fn draft_texts(a: &Assembled, r: &Record, metrics: &[String]) -> (String, String) {
+    let r = Record {
+        version: FILL.into(),
+        command: FILL.into(),
+        metrics: BTreeMap::new(),
+        stats: Vec::new(),
+        evidence: Vec::new(),
+        ..r.clone()
+    };
+    let mut evd = record_type_file(a, &r);
+    let mut filled = String::from(
+        "metrics:
+",
+    );
+    for id in metrics {
+        filled.push_str(&format!(
+            "  {}: {FILL}
+",
+            yaml_str(id)
+        ));
     }
+    evd = evd.replace(
+        "metrics: {}
+",
+        if metrics.is_empty() {
+            "metrics: {}
+"
+        } else {
+            &filled
+        },
+    );
+    evd.push_str(&format!(
+        "evidence:
+- {{path: {FILL}, format: {FILL}}}
+"
+    ));
+    (record_manifest(a, &r), evd)
+}
+
+/// Check a record's draft as `evd` asks, but for the places still to fill in (and `samples.csv`,
+/// which comes with the run); `lookup` finds the objects it names. The problems, and the places
+/// to fill in.
+pub fn check_draft(
+    toa_yaml: &[u8],
+    evd_yaml: &[u8],
+    lookup: &dyn toa_types::Lookup,
+) -> Result<(Vec<toa_core::Problem>, Vec<String>), String> {
+    let m = manifest::parse(toa_yaml).map_err(|ps| format!("the record's toa.yaml does not read: {}", ps[0]))?;
+    let t = manifest::parse_as(evd_yaml, "evd.yaml")
+        .map_err(|ps| format!("the record's evd.yaml does not read: {}", ps[0]))?;
+    let places = to_fill(&t);
+    let files: Vec<(String, Vec<u8>)> =
+        vec![("evd.yaml".into(), evd_yaml.to_vec()), ("toa.yaml".into(), toa_yaml.to_vec())];
+    let mut problems = toa_core::object::check_manifest("evd", &m, &[], toa_core::object::Strictness::Sealing);
+    problems.retain(|p| p.code != "E_FILE_MISSING");
+    let o = toa_types::Object { manifest: &m, type_file: Some(&t), files: &files };
+    problems.extend(toa_types::check("evd", &o, lookup));
+    problems.retain(|p| {
+        !places.iter().any(|x| p.path.ends_with(x.as_str()) || p.path.contains(&format!("{x}/")))
+            && p.code != "E_MC_SAMPLES"
+            && !p.message.contains(FILL)
+    });
+    Ok((problems, places))
 }
 
 #[cfg(test)]
@@ -631,44 +480,51 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_simulator_command() {
-        let (argv, env) =
-            simulator_command("spectre input.scs +escchars +aps -format psfxl -raw psf", "input.scs", "psfascii")
-                .unwrap();
-        assert_eq!(argv.join(" "), "spectre input.scs +escchars +aps -format psfascii -raw results");
-        assert!(env.is_empty());
-        let (argv, _) = simulator_command("spectre tb.scs +aps", "input.scs", "nutascii").unwrap();
-        assert_eq!(argv.join(" "), "spectre input.scs +aps -format nutascii -raw results/results.raw");
-        let (argv, env) = simulator_command("ngspice -b tb.sp", "input.sp", "nutascii").unwrap();
-        assert_eq!(argv.join(" "), "ngspice -b -r results/results.raw input.sp");
-        assert_eq!(env, [("SPICE_ASCIIRAWFILE".to_string(), "1".to_string())]);
-        assert!(simulator_command("rm -rf ~", "input.scs", "psfascii").is_err());
-        assert!(simulator_command("ngspice x.sp", "input.sp", "psfascii").is_err());
+    fn words_of_a_command() {
         assert_eq!(words("a 'b c' \"d\" ''"), ["a", "b c", "d", ""]);
     }
 
+    /// Every string written reads back as it was (review 8, S18; Fable R8-12): DEL, the C1
+    /// characters, U+2028, U+2029, U+FEFF and the rest that rule 1 does not let stand are escaped.
     #[test]
-    fn versions_from_logs() {
-        let spectre =
-            "\nCadence (R) Virtuoso (R) Spectre (R) Circuit Simulator\nVersion 21.1.0.509.isr12 64bit -- 25 Jan 2024\n";
-        assert_eq!(simulator_version(spectre).as_deref(), Some("21.1.0.509.isr12"));
-        assert_eq!(simulator_version("******  ngspice-42 : Circuit level simulation program\n").as_deref(), Some("42"));
-        assert_eq!(simulator_version("nothing\n"), None);
-    }
-
-    #[test]
-    fn differences() {
-        let d = diff("a\nb\nc\nd\ne\nf\ng\n", "a\nb\nc\nD\ne\nf\ng\n");
-        assert_eq!(d, "…\n b\n c\n-d\n+D\n e\n f\n…\n");
-        assert_eq!(diff("x\n", "x\n"), "", "no difference");
+    fn every_string_reads_back() {
+        let hard = [
+            "a\u{7f}b",
+            "a\u{85}b",
+            "a\u{9f}",
+            "x\u{2028}y",
+            "x\u{2029}",
+            "\u{feff}t",
+            "a\u{fffe}",
+            "q\"\\z",
+            "tab\there",
+            "line\nbreak",
+            "\u{1}",
+            "é and 中文",
+            "",
+            " lead",
+            "trail ",
+            "'quoted'",
+        ];
+        for t in hard {
+            for written in [yaml_str(t), yaml_block(t)] {
+                let n = manifest::parse(format!("x: {written}\n").as_bytes())
+                    .unwrap_or_else(|e| panic!("{t:?} written {written:?}: {e:?}"));
+                assert_eq!(n.get("x").and_then(manifest::Node::as_str), Some(t), "{written}");
+            }
+        }
     }
 
     #[test]
     fn yaml_values() {
         assert_eq!(yaml_str("CC-BY-4.0"), "CC-BY-4.0");
         assert_eq!(yaml_str("yes"), "\"yes\"");
+        assert_eq!(yaml_str("n"), "\"n\"");
         assert_eq!(yaml_str("1.8"), "\"1.8\"");
         assert_eq!(yaml_str("a: b"), "\"a: b\"");
+        assert_eq!(yaml_block("Buffer gain, gain/tt/hot"), "Buffer gain, gain/tt/hot");
+        assert_eq!(yaml_block("[x]"), "\"[x]\"");
+        assert_eq!(yaml_block("a: b, c"), "\"a: b, c\"");
         assert_eq!(
             yaml_flow(&json!({"vdd": 1.8, "k": 3, "t": 1e-12, "ok": true})),
             "{vdd: 1.8, k: 3, t: 1.0e-12, ok: true}"
@@ -687,7 +543,6 @@ mod tests {
                 .iter()
                 .map(|s| s.to_string())
                 .collect();
-        // and many others, by their bits
         let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
         for _ in 0..20000 {
             x ^= x << 13;
@@ -705,53 +560,12 @@ mod tests {
             let got = read["m"].as_f64().unwrap();
             assert_eq!(got.to_bits(), want.to_bits(), "{t} read as {got:?}");
             let y = yaml_flow(&read["m"]);
-            let back = manifest::parse(
-                format!(
-                    "m: {y}
-"
-                )
-                .as_bytes(),
-            )
-            .unwrap();
+            let back = manifest::parse(format!("m: {y}\n").as_bytes()).unwrap();
             let back = manifest::to_json(back.get("m").unwrap()).as_f64().unwrap();
             assert_eq!(back.to_bits(), want.to_bits(), "{t} written as {y}");
         }
     }
 
-    #[test]
-    fn results_split_by_sample() {
-        let d = std::env::temp_dir().join(format!("toa-split-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        for n in [
-            "toaMonteCarlo-001_tran.tran",
-            "toaMonteCarlo-001_dc.dc",
-            "toaMonteCarlo-12_tran.tran",
-            "toaMonteCarlo.mc.log",
-            "logFile",
-        ] {
-            std::fs::write(d.join(n), n).unwrap();
-        }
-        let all = split_samples(&d, None);
-        let names = |k: i64, m: &BTreeMap<i64, Vec<(PathBuf, String)>>| -> Vec<String> {
-            m.get(&k).map(|v| v.iter().map(|x| x.1.clone()).collect()).unwrap_or_default()
-        };
-        assert_eq!(all.keys().copied().collect::<Vec<_>>(), [1, 12]);
-        assert_eq!(names(1, &all), ["dc.dc", "tran.tran"]);
-        // one sample alone, numbered 1 by the simulator
-        let d2 = d.join("one");
-        std::fs::create_dir_all(&d2).unwrap();
-        std::fs::write(d2.join("toaMonteCarlo-1_tran.tran"), "x").unwrap();
-        assert_eq!(names(5, &split_samples(&d2, Some(5))), ["tran.tran"]);
-        // or not numbered at all
-        let d3 = d.join("plain");
-        std::fs::create_dir_all(&d3).unwrap();
-        std::fs::write(d3.join("tran.tran"), "x").unwrap();
-        assert_eq!(names(5, &split_samples(&d3, Some(5))), ["tran.tran"]);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    /// What cannot be told is left out of environment.system, never written empty.
     #[test]
     fn the_system_as_far_as_known() {
         let s = System { os: Some("linux x86_64".into()), cpu: Some(String::new()), threads: None };

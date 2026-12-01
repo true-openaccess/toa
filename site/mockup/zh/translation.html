@@ -19,7 +19,7 @@
 <script src="../assets/site.js"></script>
 </head>
 <body>
-<div class="preview-bar"><div class="wrap">Mockup of the site, phase 2: the home page, the standard, the tool, agents, translation status. The standard&#x27;s downloads are left out of the mockup. Preview of Chinese (Simplified), a language not yet published: the published site offers it in no menu.</div></div>
+<div class="preview-bar"><div class="wrap">Mockup of the site for TOA 0.2 and toa 0.2.0. The standard&#x27;s downloads are left out of the mockup. Preview of Chinese (Simplified), a language not yet published: the published site offers it in no menu.</div></div>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html" aria-label="TOA 首页">
@@ -28,7 +28,7 @@
     </a>
     <nav class="nav" aria-label="页面">
       <a href="index.html">概览</a>
-      <a href="spec/0.1/">标准</a>
+      <a href="spec/0.2/">标准</a>
       <a href="tools.html">工具</a>
       <a href="agents.html">Agent</a>
       <a href="https://true-openaccess.github.io/gazettoa/">Gazettoa</a>
@@ -84,11 +84,12 @@
         <table class="progress">
           <thead><tr><th scope="col">范围</th><th scope="col" lang="zh-CN">简体中文 <span class="code">ZH</span> <span class="pill plain">incubating</span></th></tr></thead>
           <tbody>
+            <tr><td>TOA 0.2 正文、类型规格与附录</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">24/24</span></td></tr>
             <tr><td>TOA 0.1 正文与附录</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">14/14</span></td></tr>
-            <tr><td>类型规格</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">6/6</span></td></tr>
-            <tr><td>术语表</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">124/124</span></td></tr>
-            <tr><td>网站页面</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">372/372</span></td></tr>
-            <tr><td>共用文案</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">25/25</span></td></tr>
+            <tr><td>TOA 0.1 类型规格</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">6/6</span></td></tr>
+            <tr><td>术语表</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">171/171</span></td></tr>
+            <tr><td>网站页面</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">400/400</span></td></tr>
+            <tr><td>共用文案</td><td class="prog ok"><span class="bar"><span style="width:100.0%"></span></span><b>100%</b> <span class="faint">26/26</span></td></tr>
           </tbody>
         </table>
         </div>
@@ -105,7 +106,7 @@
         <table>
           <thead><tr><th>内容</th><th>路径</th></tr></thead>
           <tbody>
-            <tr><td>标准正文与类型规格</td><td><code>spec/0.1/&lt;lang&gt;/</code>, <code>spec/types/&lt;lang&gt;/</code></td></tr>
+            <tr><td>标准正文与类型规格</td><td><code>spec/0.2/&lt;lang&gt;/</code>, <code>spec/0.1/&lt;lang&gt;/</code>, <code>spec/types/&lt;lang&gt;/</code></td></tr>
             <tr><td>术语表</td><td><code>i18n/&lt;lang&gt;/glossary.json</code></td></tr>
             <tr><td>网站页面</td><td><code>i18n/&lt;lang&gt;/site/&lt;page&gt;.json</code></td></tr>
             <tr><td>共用文案</td><td><code>i18n/&lt;lang&gt;/site/messages.json</code></td></tr>
@@ -121,16 +122,24 @@ python scripts/i18n/status.py check      # 检查格式</code></pre>
         <table class="glossary">
           <thead><tr><th scope="col">英文</th><th scope="col" lang="zh-CN">简体中文</th></tr></thead>
           <tbody>
+<tr><td lang="en"><b>adapter</b></td><td lang="zh-CN">适配器<div class="faint" lang="en">Type adp of 0.2 (chapter 17).</div></td></tr>
 <tr><td lang="en"><b>ancestor</b></td><td lang="zh-CN">祖先</td></tr>
 <tr><td lang="en"><b>arrangement</b></td><td lang="zh-CN">摆法<div class="faint" lang="en">How objects are placed in a library (6.2). Not &#x27;layout&#x27; in English, which is reserved for IC layouts (prefix lay).</div></td></tr>
 <tr><td lang="en"><b>assemble</b></td><td lang="zh-CN">组装</td></tr>
 <tr><td lang="en"><b>base</b><div class="faint">the field <code>base</code></div></td><td lang="zh-CN">base<div class="faint" lang="en">Written as the field name; 改自 in running text. Not the previous head of the library check (基准).</div></td></tr>
 <tr><td lang="en"><b>canonical tree hash</b></td><td lang="zh-CN">规范的 tree 号</td></tr>
 <tr><td lang="en"><b>check</b></td><td lang="zh-CN">检查<div class="faint" lang="en">Whether rules are kept. Not to be confused with verify (核对).</div></td></tr>
+<tr><td lang="en"><b>column</b><div class="faint">of <code>dependencies</code> and <code>references</code></div></td><td lang="zh-CN">栏<div class="faint" lang="en">The keys toa and file of the two relation fields in 0.2 (3.3).</div></td></tr>
+<tr><td lang="en"><b>combine</b><div class="faint">configs into a test</div></td><td lang="zh-CN">拼<div class="faint" lang="en">Rule 1 of a test plan in 0.2 (15.2); a combined test is 拼好的 test.</div></td></tr>
 <tr><td lang="en"><b>common fields</b></td><td lang="zh-CN">公共字段</td></tr>
+<tr><td lang="en"><b>config</b></td><td lang="zh-CN">config<div class="faint" lang="en">A named fragment of settings in a test plan of 0.2; kept as the English word.</div></td></tr>
+<tr><td lang="en"><b>content check</b></td><td lang="zh-CN">内容检查<div class="faint" lang="en">A check of what a file holds; a forced seal lets it pass (0.2, 3.5).</div></td></tr>
+<tr><td lang="en"><b>copy to a draft</b></td><td lang="zh-CN">复制出草稿<div class="faint" lang="en">The only way to change a sealed object in 0.2 (7.1); replaces unseal.</div></td></tr>
 <tr><td lang="en"><b>cross-check hash</b></td><td lang="zh-CN">对照值</td></tr>
 <tr><td lang="en"><b>dangling reference</b></td><td lang="zh-CN">悬空的引用</td></tr>
 <tr><td lang="en"><b>declared</b><div class="faint">the part of a history that cannot be verified</div></td><td lang="zh-CN">只是声明的</td></tr>
+<tr><td lang="en"><b>dependency</b></td><td lang="zh-CN">依赖<div class="faint" lang="en">An item of the field dependencies in 0.2 (3.3).</div></td></tr>
+<tr><td lang="en"><b>dependency tree</b></td><td lang="zh-CN">依赖树<div class="faint" lang="en">0.2 (3.3); replaces expanded tree.</div></td></tr>
 <tr><td lang="en"><b>deployment</b></td><td lang="zh-CN">部署</td></tr>
 <tr><td lang="en"><b>descendant</b></td><td lang="zh-CN">后代</td></tr>
 <tr><td lang="en"><b>document</b><div class="faint">the type doc</div></td><td lang="zh-CN">文档</td></tr>
@@ -139,15 +148,25 @@ python scripts/i18n/status.py check      # 检查格式</code></pre>
 <tr><td lang="en"><b>entry file</b><div class="faint">of an assembled run (7.6)</div></td><td lang="zh-CN">顶层文件<div class="faint" lang="en">input.scs or input.sp, the only file the simulator is given. Not 入口文件, which is the manifest.</div></td></tr>
 <tr><td lang="en"><b>evidence</b></td><td lang="zh-CN">关键数据<div class="faint" lang="en">Key data kept in an evidence record (验证记录), under evidence/; not raw simulation data.</div></td></tr>
 <tr><td lang="en"><b>evidence record</b><div class="faint">the type evd</div></td><td lang="zh-CN">验证记录<div class="faint" lang="en">条 for counting: 一条验证记录. Its files under evidence/ are 关键数据. 证据 stays for evidence in the general sense, such as 时间的证据.</div></td></tr>
+<tr><td lang="en"><b>expand</b><div class="faint">configs into tests</div></td><td lang="zh-CN">展开<div class="faint" lang="en">Rule 2 of a test plan in 0.2 (15.2).</div></td></tr>
 <tr><td lang="en"><b>expanded tree</b></td><td lang="zh-CN">展开树</td></tr>
 <tr><td lang="en"><b>external dependency</b></td><td lang="zh-CN">外部依赖</td></tr>
 <tr><td lang="en"><b>external file</b></td><td lang="zh-CN">外部文件</td></tr>
 <tr><td lang="en"><b>fetch</b></td><td lang="zh-CN">取对象<div class="faint" lang="en">Also 取 for short.</div></td></tr>
+<tr><td lang="en"><b>field definition</b></td><td lang="zh-CN">字段定义<div class="faint" lang="en">0.2 (chapter 9): types/&lt;prefix&gt;.schema.json, the definition of a type file in JSON Schema.</div></td></tr>
+<tr><td lang="en"><b>file dependency</b></td><td lang="zh-CN">文件依赖<div class="faint" lang="en">An item of dependencies.file in 0.2 (3.3); replaces external dependency.</div></td></tr>
+<tr><td lang="en"><b>file line</b></td><td lang="zh-CN">文件行<div class="faint" lang="en">0.2 (5.1, 7.6): a line of a source list with file and path; only in the user&#x27;s local lists.</div></td></tr>
+<tr><td lang="en"><b>fingerprint</b></td><td lang="zh-CN">指纹<div class="faint" lang="en">match and sha256 of a file dependency (3.3.1).</div></td></tr>
 <tr><td lang="en"><b>follow</b><div class="faint">a reference following a newer version</div></td><td lang="zh-CN">跟进</td></tr>
+<tr><td lang="en"><b>forced sealing</b></td><td lang="zh-CN">强制定稿<div class="faint" lang="en">Sealing that lets content checks pass, for example with -f (0.2, 3.5).</div></td></tr>
 <tr><td lang="en"><b>form</b><div class="faint">of a circuit (<code>form</code>)</div></td><td lang="zh-CN">形态<div class="faint" lang="en">How the circuit itself is written: ideal, va, rtl, transistor, composition, mixed.</div></td></tr>
+<tr><td lang="en"><b>format number</b></td><td lang="zh-CN">格式号<div class="faint" lang="en">The field toa of a manifest (0.2, 3.2.4).</div></td></tr>
+<tr><td lang="en"><b>freeze</b></td><td lang="zh-CN">冻结<div class="faint" lang="en">Make an object from a copy of a draft (0.2, 7.1). Not frozen library.</div></td></tr>
 <tr><td lang="en"><b>frozen library</b><div class="faint">the type lib</div></td><td lang="zh-CN">冻结库<div class="faint" lang="en">Not to be confused with library (库), the git repository.</div></td></tr>
+<tr><td lang="en"><b>frozen object</b></td><td lang="zh-CN">冻结出的对象<div class="faint" lang="en">0.2 (7.1).</div></td></tr>
 <tr><td lang="en"><b>generation</b></td><td lang="zh-CN">代<div class="faint" lang="en">How far an object is down its series: 1 for the first, one more than its parent for each next one. Sealing writes it in history.json; for people only (3.4).</div></td></tr>
 <tr><td lang="en"><b>group</b><div class="faint">the group path of a source list</div></td><td lang="zh-CN">分组<div class="faint" lang="en">A series of generations is 一支, not 分组.</div></td></tr>
+<tr><td lang="en"><b>hard rule</b></td><td lang="zh-CN">硬规则<div class="faint" lang="en">0.2 (3.5): a rule of the type check that forced sealing cannot let pass; not a content check.</div></td></tr>
 <tr><td lang="en"><b>header</b><div class="faint">the first line of a source list</div></td><td lang="zh-CN">头</td></tr>
 <tr><td lang="en"><b>history</b></td><td lang="zh-CN">来历名单<div class="faint" lang="en">The file history.json; 来历 alone is lineage.</div></td></tr>
 <tr><td lang="en"><b>include line</b></td><td lang="zh-CN">包含行</td></tr>
@@ -158,38 +177,50 @@ python scripts/i18n/status.py check      # 检查格式</code></pre>
 <tr><td lang="en"><b>lenient reading</b></td><td lang="zh-CN">容错的读法</td></tr>
 <tr><td lang="en"><b>library</b></td><td lang="zh-CN">库</td></tr>
 <tr><td lang="en"><b>library check</b></td><td lang="zh-CN">库的检查</td></tr>
+<tr><td lang="en"><b>library left out of export</b></td><td lang="zh-CN">不导出的库<div class="faint" lang="en">0.2 (13.1). Which libraries are left out is the user&#x27;s choice; a PDK is one.</div></td></tr>
 <tr><td lang="en"><b>library list</b></td><td lang="zh-CN">库的清单<div class="faint" lang="en">The file library.source.jsonl. 库顶层的清单 in earlier drafts.</div></td></tr>
 <tr><td lang="en"><b>lineage</b></td><td lang="zh-CN">来历<div class="faint" lang="en">Which objects an object was derived from. 来源 is source, a place to fetch from.</div></td></tr>
 <tr><td lang="en"><b>list of members</b><div class="faint">members.source.jsonl of a frozen library</div></td><td lang="zh-CN">成员表</td></tr>
 <tr><td lang="en"><b>listing</b><div class="faint">git&#x27;s list of the entries of a tree</div></td><td lang="zh-CN">目录列表</td></tr>
-<tr><td lang="en"><b>local file map</b></td><td lang="zh-CN">本机映射表</td></tr>
+<tr><td lang="en"><b>local file map</b></td><td lang="zh-CN">本机映射表<div class="faint" lang="en">0.1 and drafts of 0.2. In 0.2 it is replaced by file lines of the workspace list (5.1, 7.6).</div></td></tr>
 <tr><td lang="en"><b>local path</b></td><td lang="zh-CN">本机路径</td></tr>
 <tr><td lang="en"><b>local source</b></td><td lang="zh-CN">本机来源</td></tr>
 <tr><td lang="en"><b>manifest</b></td><td lang="zh-CN">入口文件<div class="faint" lang="en">The file toa.yaml.</div></td></tr>
+<tr><td lang="en"><b>mark</b><div class="faint">in a field definition</div></td><td lang="zh-CN">标记<div class="faint" lang="en">0.2 (chapter 9): the keywords toaName, toaDependency, toaPrefix, toaSealedManifest and toaDisclose. Not the latest mark (最新标记).</div></td></tr>
 <tr><td lang="en"><b>newer version</b></td><td lang="zh-CN">新版</td></tr>
 <tr><td lang="en"><b>note</b><div class="faint">one file of a notes directory</div></td><td lang="zh-CN">说明</td></tr>
 <tr><td lang="en"><b>notes directory</b></td><td lang="zh-CN">说明目录</td></tr>
 <tr><td lang="en"><b>object</b></td><td lang="zh-CN">对象</td></tr>
 <tr><td lang="en"><b>object line</b></td><td lang="zh-CN">对象行</td></tr>
 <tr><td lang="en"><b>object name</b></td><td lang="zh-CN">对象名</td></tr>
+<tr><td lang="en"><b>objects published this time</b></td><td lang="zh-CN">这一次新发布的对象<div class="faint" lang="en">0.2 (5.3): those whose source lists beside them have not been tidied yet.</div></td></tr>
+<tr><td lang="en"><b>part on the directory</b><div class="faint">of the library check</div></td><td lang="zh-CN">查目录的部分<div class="faint" lang="en">0.2 (6.4): checked in a clean checkout.</div></td></tr>
+<tr><td lang="en"><b>part on the repository</b><div class="faint">of the library check</div></td><td lang="zh-CN">查仓库的部分<div class="faint" lang="en">0.2 (6.4): checked with git on the new commit.</div></td></tr>
+<tr><td lang="en"><b>person or tool running the simulation</b></td><td lang="zh-CN">跑仿真的人或工具<div class="faint" lang="en">0.2 (7.6): the user, or another tool the user uses, who runs simulations and analysis scripts on what assembling wrote; assembling runs nothing.</div></td></tr>
+<tr><td lang="en"><b>place that names objects</b></td><td lang="zh-CN">点名对象的位置<div class="faint" lang="en">0.2 (2.4, 3.5): where object names, or draft names in a draft, may be written.</div></td></tr>
 <tr><td lang="en"><b>prefix</b></td><td lang="zh-CN">前缀</td></tr>
 <tr><td lang="en"><b>preset</b><div class="faint">of a testbench</div></td><td lang="zh-CN">预设<div class="faint" lang="en">One set of conditions or a list of sets, each giving one evidence record.</div></td></tr>
 <tr><td lang="en"><b>previous head</b><div class="faint">the commit the library check compares with</div></td><td lang="zh-CN">基准</td></tr>
 <tr><td lang="en"><b>probe</b><div class="faint">of an interface</div></td><td lang="zh-CN">探针<div class="faint" lang="en">A named node inside a module that testbenches may observe; an evidence record says which net it is.</div></td></tr>
+<tr><td lang="en"><b>provenance</b><div class="faint">of a fact in an index</div></td><td lang="zh-CN">出处<div class="faint" lang="en">0.2 (8.3).</div></td></tr>
 <tr><td lang="en"><b>publication branch</b></td><td lang="zh-CN">发布分支</td></tr>
 <tr><td lang="en"><b>publish</b></td><td lang="zh-CN">发布</td></tr>
 <tr><td lang="en"><b>published</b></td><td lang="zh-CN">已发布</td></tr>
 <tr><td lang="en"><b>readable name</b></td><td lang="zh-CN">可读名</td></tr>
 <tr><td lang="en"><b>reference</b></td><td lang="zh-CN">引用</td></tr>
+<tr><td lang="en"><b>reference</b><div class="faint">in 0.2: an item of the field <code>references</code></div></td><td lang="zh-CN">参考<div class="faint" lang="en">In 0.1, reference (引用) was any object name in a manifest.</div></td></tr>
 <tr><td lang="en"><b>removal</b></td><td lang="zh-CN">删除<div class="faint" lang="en">Verb remove (删除、删掉); not delete.</div></td></tr>
 <tr><td lang="en"><b>removal record</b></td><td lang="zh-CN">删除记录</td></tr>
+<tr><td lang="en"><b>requirement</b><div class="faint">on a metric</div></td><td lang="zh-CN">要求<div class="faint" lang="en">0.2 (15.2).</div></td></tr>
 <tr><td lang="en"><b>reserved form</b></td><td lang="zh-CN">保留的形式</td></tr>
 <tr><td lang="en"><b>reverse lookup</b></td><td lang="zh-CN">反查</td></tr>
+<tr><td lang="en"><b>run directory</b></td><td lang="zh-CN">运行目录<div class="faint" lang="en">0.2 (7.6).</div></td></tr>
 <tr><td lang="en"><b>seal</b></td><td lang="zh-CN">定稿</td></tr>
 <tr><td lang="en"><b>series</b><div class="faint">the generations of one design</div></td><td lang="zh-CN">一支<div class="faint" lang="en">分支 is a git branch.</div></td></tr>
 <tr><td lang="en"><b>set of conditions</b></td><td lang="zh-CN">一组条件<div class="faint" lang="en">parameters, options and models of one run; a list of sets is 一串条件.</div></td></tr>
 <tr><td lang="en"><b>sidecar file</b></td><td lang="zh-CN">旁挂文件</td></tr>
 <tr><td lang="en"><b>signed commit</b></td><td lang="zh-CN">签名的提交<div class="faint" lang="en">A commit signed with git&#x27;s SSH or GPG signing; it shows who put an object into a library (6.3).</div></td></tr>
+<tr><td lang="en"><b>simulator binding</b></td><td lang="zh-CN">仿真器绑定<div class="faint" lang="en">Annex D of 0.2.</div></td></tr>
 <tr><td lang="en"><b>socket</b><div class="faint">of a testbench</div></td><td lang="zh-CN">socket<div class="faint" lang="en">Kept as the field name in Chinese text: the subcircuit name a testbench uses for the block measured.</div></td></tr>
 <tr><td lang="en"><b>source</b></td><td lang="zh-CN">来源<div class="faint" lang="en">Where an object can be fetched. 来历 is lineage.</div></td></tr>
 <tr><td lang="en"><b>source list</b></td><td lang="zh-CN">来源表<div class="faint" lang="en">Any file ending in .source.jsonl.</div></td></tr>
@@ -201,14 +232,20 @@ python scripts/i18n/status.py check      # 检查格式</code></pre>
 <tr><td lang="en"><b>superseded</b></td><td lang="zh-CN">被取代</td></tr>
 <tr><td lang="en"><b>tag</b><div class="faint">the part of a draft name after draft-</div></td><td lang="zh-CN">标签</td></tr>
 <tr><td lang="en"><b>target</b><div class="faint">of a circuit (specifications.targets)</div></td><td lang="zh-CN">目标</td></tr>
+<tr><td lang="en"><b>test</b><div class="faint">of a test plan</div></td><td lang="zh-CN">test<div class="faint" lang="en">Kept as the English word (0.2, chapter 15).</div></td></tr>
 <tr><td lang="en"><b>test plan</b></td><td lang="zh-CN">测试计划<div class="faint" lang="en">A frozen library of an interface and its testbenches; no type of its own.</div></td></tr>
+<tr><td lang="en"><b>tier</b><div class="faint">of matching file lines</div></td><td lang="zh-CN">层<div class="faint" lang="en">0.2 (7.6).</div></td></tr>
 <tr><td lang="en"><b>timestamp proof</b></td><td lang="zh-CN">时间戳证明<div class="faint" lang="en">A proof by a third party that an object name existed at a time, such as an OpenTimestamps .ots file (4.3).</div></td></tr>
 <tr><td lang="en"><b>type</b><div class="faint">of an object, named by its prefix</div></td><td lang="zh-CN">类型</td></tr>
+<tr><td lang="en"><b>type check</b></td><td lang="zh-CN">类型检查<div class="faint" lang="en">0.2 (3.5).</div></td></tr>
 <tr><td lang="en"><b>type directory</b></td><td lang="zh-CN">类型目录</td></tr>
+<tr><td lang="en"><b>type file</b></td><td lang="zh-CN">类型文件<div class="faint" lang="en">&lt;prefix&gt;.yaml in 0.2 (3.5).</div></td></tr>
 <tr><td lang="en"><b>type specification</b></td><td lang="zh-CN">类型规格</td></tr>
 <tr><td lang="en"><b>unseal</b></td><td lang="zh-CN">取消定稿</td></tr>
+<tr><td lang="en"><b>user&#x27;s own list</b><div class="faint">a source list</div></td><td lang="zh-CN">使用者自己的表<div class="faint" lang="en">0.2 (5.1): the workspace list and the lists it includes on the machine, never a list of a library. Only these give file lines.</div></td></tr>
 <tr><td lang="en"><b>valid</b></td><td lang="zh-CN">合格</td></tr>
 <tr><td lang="en"><b>verified</b><div class="faint">the part of a history verified link by link</div></td><td lang="zh-CN">核对过的</td></tr>
+<tr><td lang="en"><b>verified record</b><div class="faint">a removal record</div></td><td lang="zh-CN">核对过的记录<div class="faint" lang="en">0.2 (4.2): compared with the object in the previous head when added. Its opposite is 没核对过的.</div></td></tr>
 <tr><td lang="en"><b>verify</b></td><td lang="zh-CN">核对<div class="faint" lang="en">Recompute a hash and compare it with the name. Not to be confused with check (检查).</div></td></tr>
 <tr><td lang="en"><b>verify from the files</b></td><td lang="zh-CN">读文件核对</td></tr>
 <tr><td lang="en"><b>verify from the listing</b></td><td lang="zh-CN">读目录列表核对</td></tr>
@@ -238,7 +275,7 @@ python scripts/i18n/status.py check      # 检查格式</code></pre>
   <div class="wrap">
     <div>TOA（True-OpenAccess）· 代码 MIT · 文本 CC-BY-4.0 · 数据 CC0-1.0 · 标准以英文为准。</div>
     <nav aria-label="页脚">
-      <a href="spec/0.1/">标准</a>
+      <a href="spec/0.2/">标准</a>
       <a href="tools.html">工具</a>
       <a href="agents.html">Agent</a>
       <a href="../llms.txt">llms.txt</a>

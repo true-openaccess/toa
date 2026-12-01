@@ -26,7 +26,7 @@ python scripts/i18n/status.py check      # exit 1 on a format error
 
 | What | Where | Example |
 | --- | --- | --- |
-| The standard's chapters and the type specifications | beside the English, in a folder of the language | `spec/0.1/zh/ch02.md`, `spec/types/zh/ckt.md` |
+| The standard's chapters and the type specifications | beside the English, in a folder of the language | `spec/0.2/zh/ch02.md`, `spec/0.1/zh/ch02.md`, `spec/types/zh/ckt.md` |
 | The glossary | `i18n/<lang>/glossary.json` | `i18n/zh/glossary.json` |
 | The site's pages and scripts | `i18n/<lang>/site/<path under site/src/>.json` | `i18n/zh/site/index.html.json` |
 | The site's shared messages | `i18n/<lang>/site/messages.json`, keyed by the names of the messages | `{"intro": "介绍"}` |

@@ -13,3 +13,5 @@ sha1-checked.workspace = true
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+regex.workspace = true
+num-bigint = "0.4"

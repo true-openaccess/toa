@@ -46,6 +46,14 @@
       "text": "<en>What a stamps directory holds is up to the owner of the object. The tools page suggests OpenTimestamps, and Gazettoa links to that advice for an object without a proof.</en>",
       "url": "tools.html#timestamps",
       "link": "<en>Learn more</en>"
+    },
+    {
+      "id": "toa-0.2",
+      "date": "2026-12-01",
+      "title": "<en>TOA 0.2 and <code>toa</code> 0.2.0</en>",
+      "text": "<en>TOA 0.2 is released with a frozen manifest core, type files, test plans and adapters, alongside the first release of the reference tool <code>toa</code> 0.2.0 and its eight type tools.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.0",
+      "link": "<en>Release v0.2.0</en>"
     }
   ]
 }

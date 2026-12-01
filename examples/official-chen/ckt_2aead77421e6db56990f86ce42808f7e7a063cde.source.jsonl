@@ -1,0 +1,3 @@
+{"toa": "source/2"}
+{"object": "ckt_2aead77421e6db56990f86ce42808f7e7a063cde", "label": "strongarm-comp/lowkick.g1", "dependencies": ["ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb"], "license": "CC0-1.0", "sources": [{"git": "https://example.org/toa-examples/official-chen.git", "path": "ckt_2aead77421e6db56990f86ce42808f7e7a063cde"}]}
+{"object": "ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb", "license": "CC0-1.0", "sources": [{"git": "https://example.org/toa-examples/official-chen.git", "path": "ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb"}, {"git": "https://example.org/toa-examples/official.git", "path": "ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb"}]}

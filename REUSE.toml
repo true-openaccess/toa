@@ -15,7 +15,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 # Data: test vectors, test corpora and examples.
 [[annotations]]
-path = ["spec/vectors/**", "tests/**", "examples/**"]
+path = ["spec/vectors/**", "spec/0.2/vectors/**", "tests/**", "examples/**"]
 SPDX-FileCopyrightText = "2026 many-question"
 SPDX-License-Identifier = "CC0-1.0"
 

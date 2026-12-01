@@ -1,0 +1,1990 @@
+{
+  "about": "Manifests toa.yaml, valid or not when an object is sealed (3.2, 3.3). See README.md.",
+  "vectors": [
+    {
+      "id": "minimal",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\n",
+      "valid": true,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello"
+      },
+      "section": "3.2.1",
+      "note": "The three fields every manifest has."
+    },
+    {
+      "id": "all-fields",
+      "type": "ckt",
+      "text": "toa: 1\ntype: ckt\ntitle: A comparator\ndescription: |\n  Two lines\n  of text.\ntags: [comparator, sky130]\nauthor: Alice Zhang\nlicense: MIT OR Apache-2.0\nbase: ckt_0123456789abcdef0123456789abcdef01234567\ndependencies:\n  toa:\n  - ifc_0123456789abcdef0123456789abcdef01234567\n  file:\n  - {file: devices.spice, match: ['version 1']}\nreferences:\n  toa:\n  - {object: doc_0123456789abcdef0123456789abcdef01234567, note: a note}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "ckt",
+        "title": "A comparator",
+        "description": "Two lines\nof text.\n",
+        "tags": [
+          "comparator",
+          "sky130"
+        ],
+        "author": "Alice Zhang",
+        "license": "MIT OR Apache-2.0",
+        "base": "ckt_0123456789abcdef0123456789abcdef01234567",
+        "dependencies": {
+          "toa": [
+            "ifc_0123456789abcdef0123456789abcdef01234567"
+          ],
+          "file": [
+            {
+              "file": "devices.spice",
+              "match": [
+                "version 1"
+              ]
+            }
+          ]
+        },
+        "references": {
+          "toa": [
+            {
+              "object": "doc_0123456789abcdef0123456789abcdef01234567",
+              "note": "a note"
+            }
+          ]
+        }
+      },
+      "section": "3.2.1, 3.3",
+      "note": "All ten fields; items as strings and as mappings."
+    },
+    {
+      "id": "toa-not-first",
+      "type": "doc",
+      "text": "type: doc\ntoa: 1\ntitle: Hello\n",
+      "valid": true,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "type": "doc",
+        "toa": 1,
+        "title": "Hello"
+      },
+      "section": "3.2.4",
+      "note": "toa should come first, but need not."
+    },
+    {
+      "id": "item-extra-key",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, why: later}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "why": "later"
+            }
+          ]
+        }
+      },
+      "section": "3.3.1",
+      "note": "A key a tool does not know in an item is ignored."
+    },
+    {
+      "id": "reserved-name",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - ifc_0123456789abcdef0123456789abcdef012345670123456789abcdef01234567\n",
+      "valid": true,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            "ifc_0123456789abcdef0123456789abcdef012345670123456789abcdef01234567"
+          ]
+        }
+      },
+      "section": "3.3.1",
+      "note": "A name of the reserved 64-digit form is reported, not rejected."
+    },
+    {
+      "id": "quoted-1e-9",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: '1e-9'\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 10,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "1e-9"
+      },
+      "section": "3.2.3",
+      "note": "1e-9 quoted is a string."
+    },
+    {
+      "id": "no-toa",
+      "type": "doc",
+      "text": "type: doc\ntitle: Hello\n",
+      "valid": false,
+      "reading": false,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "type": "doc",
+        "title": "Hello"
+      },
+      "section": "3.2.4",
+      "note": "No format number, as an object of 0.1."
+    },
+    {
+      "id": "no-title",
+      "type": "evd",
+      "text": "toa: 1\ntype: evd\n",
+      "valid": false,
+      "reading": false,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "evd"
+      },
+      "section": "3.2.1",
+      "note": "title is required for every type, evidence too."
+    },
+    {
+      "id": "title-nonbreaking-space",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: \"\\u00a0\"\n",
+      "valid": true,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": " "
+      },
+      "section": "3.2.1",
+      "note": "A nonbreaking space is neither U+0020 nor a control character."
+    },
+    {
+      "id": "title-control",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: \"\\x7f\"\n",
+      "valid": false,
+      "reading": false,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": ""
+      },
+      "section": "3.2.1",
+      "note": "A title consisting of the DEL control character."
+    },
+    {
+      "id": "unknown-field",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nname: hello\n",
+      "valid": false,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "name": "hello"
+      },
+      "section": "3.2.4",
+      "note": "A field outside the ten is an error when sealing, and ignored when reading."
+    },
+    {
+      "id": "unknown-column",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndependencies:\n  env: [python]\n",
+      "valid": false,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "dependencies": {
+          "env": [
+            "python"
+          ]
+        }
+      },
+      "section": "3.3.1",
+      "note": "A column a tool does not know is an error when sealing."
+    },
+    {
+      "id": "base-list",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nbase: [doc_0123456789abcdef0123456789abcdef01234567]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "base": [
+          "doc_0123456789abcdef0123456789abcdef01234567"
+        ]
+      },
+      "section": "3.4",
+      "note": "base is one object name, not a list."
+    },
+    {
+      "id": "toa-string",
+      "type": "doc",
+      "text": "toa: '1'\ntype: doc\ntitle: Hello\n",
+      "valid": false,
+      "reading": false,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": "1",
+        "type": "doc",
+        "title": "Hello"
+      },
+      "section": "3.2.1",
+      "note": "toa is the integer 1."
+    },
+    {
+      "id": "toa-float",
+      "type": "doc",
+      "text": "toa: 1.0\ntype: doc\ntitle: Hello\n",
+      "valid": false,
+      "reading": false,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1.0,
+        "type": "doc",
+        "title": "Hello"
+      },
+      "section": "3.2.4",
+      "note": "The YAML reader distinguishes the integer 1 from the floating-point value 1.0."
+    },
+    {
+      "id": "empty-license",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nlicense: ''\n",
+      "valid": false,
+      "reading": true,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "license": ""
+      },
+      "section": "3.2.2",
+      "note": "An empty string is not an SPDX license expression."
+    },
+    {
+      "id": "file-name-bom",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences: {file: [\"a\\ufeff.txt\"]}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "file": [
+            "a﻿.txt"
+          ]
+        }
+      },
+      "section": "3.3.1",
+      "note": "A file name cannot contain U+FEFF, even if escaped in the manifest."
+    },
+    {
+      "id": "draft-name-elsewhere",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: doc_draft-a\n",
+      "valid": false,
+      "reading": false,
+      "rule": "fields",
+      "syntax": true,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "doc_draft-a"
+      },
+      "section": "2.4",
+      "note": "A value that is a whole draft name outside a place that names objects."
+    },
+    {
+      "id": "unquoted-1e-9",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: 1e-9\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 10,
+      "section": "3.2.3",
+      "note": "No decimal point, and it starts with a digit: it must be quoted."
+    },
+    {
+      "id": "midpoint-down",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences: {toa: [{object: ifc_0123456789abcdef0123456789abcdef01234567, midpoint: 9007199254740993.0}]}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 9,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "midpoint": 9007199254740992.0
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "At the midpoint, the even binary64 value is 9007199254740992.0."
+    },
+    {
+      "id": "midpoint-up",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences: {toa: [{object: ifc_0123456789abcdef0123456789abcdef01234567, midpoint: 9007199254740995.0}]}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 9,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "midpoint": 9007199254740996.0
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "At the midpoint, the even binary64 value is 9007199254740996.0."
+    },
+    {
+      "id": "tagged-nonfinite",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences: {toa: [{object: ifc_0123456789abcdef0123456789abcdef01234567, values: [.inf, {float: '.inf'}, -.inf, .nan]}]}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 9,
+      "typed_value": {
+        "m": [
+          [
+            "toa",
+            {
+              "i": "1"
+            }
+          ],
+          [
+            "type",
+            {
+              "s": "doc"
+            }
+          ],
+          [
+            "title",
+            {
+              "s": "Hello"
+            }
+          ],
+          [
+            "references",
+            {
+              "m": [
+                [
+                  "toa",
+                  [
+                    {
+                      "m": [
+                        [
+                          "object",
+                          {
+                            "s": "ifc_0123456789abcdef0123456789abcdef01234567"
+                          }
+                        ],
+                        [
+                          "values",
+                          [
+                            {
+                              "f": "9218868437227405312"
+                            },
+                            {
+                              "m": [
+                                [
+                                  "float",
+                                  {
+                                    "s": ".inf"
+                                  }
+                                ]
+                              ]
+                            },
+                            {
+                              "f": "18442240474082181120"
+                            },
+                            {
+                              "f": "nan"
+                            }
+                          ]
+                        ]
+                      ]
+                    }
+                  ]
+                ]
+              ]
+            }
+          ]
+        ]
+      },
+      "section": "3.2.3",
+      "note": "An extension distinguishes a nonfinite number from a mapping or string."
+    },
+    {
+      "id": "unquoted-on",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [on]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 10,
+      "section": "3.2.3",
+      "note": "on must be quoted."
+    },
+    {
+      "id": "crlf",
+      "type": "doc",
+      "text": "toa: 1\r\ntype: doc\r\ntitle: Hello\r\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 1,
+      "section": "3.2.3",
+      "note": "CR LF line ends."
+    },
+    {
+      "id": "bom",
+      "type": "doc",
+      "text": "﻿toa: 1\ntype: doc\ntitle: Hello\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 1,
+      "section": "3.2.3",
+      "note": "A byte order mark."
+    },
+    {
+      "id": "no-final-lf",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 1,
+      "section": "3.2.3",
+      "note": "The file does not end with LF."
+    },
+    {
+      "id": "tab",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags:\n\t- a\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 4,
+      "section": "3.2.3",
+      "note": "A tab used to indent."
+    },
+    {
+      "id": "document-marker",
+      "type": "doc",
+      "text": "---\ntoa: 1\ntype: doc\ntitle: Hello\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 2,
+      "section": "3.2.3",
+      "note": "A --- line."
+    },
+    {
+      "id": "anchor",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: &t Hello\ndescription: *t\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "An anchor and an alias."
+    },
+    {
+      "id": "duplicate-key",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntitle: Again\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A key twice."
+    },
+    {
+      "id": "folded",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: >\n  folded\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 7,
+      "section": "3.2.3",
+      "note": "A folded block scalar."
+    },
+    {
+      "id": "multiline-quoted",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: 'Hello\n  world'\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 5,
+      "section": "3.2.3",
+      "note": "A quoted scalar over two lines."
+    },
+    {
+      "id": "y1-printable",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: \"Grüße 你好 \\e[0m \\x7f\"\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 1,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "Grüße 你好 \u001b[0m "
+      },
+      "section": "3.2.3",
+      "note": "Characters beyond ASCII are written as they are; ESC and DEL only as escapes in double quotes."
+    },
+    {
+      "id": "y1-esc",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: a\u001b[0mb\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 1,
+      "section": "3.2.3",
+      "note": "A raw ESC."
+    },
+    {
+      "id": "y1-del",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: ab\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 1,
+      "section": "3.2.3",
+      "note": "A raw DEL."
+    },
+    {
+      "id": "y1-nel",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: ab\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 1,
+      "section": "3.2.3",
+      "note": "A raw U+0085, a control character of C1."
+    },
+    {
+      "id": "y1-feff",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: a﻿b\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 1,
+      "section": "3.2.3",
+      "note": "U+FEFF inside the file."
+    },
+    {
+      "id": "y1-fffe",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: a￾b\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 1,
+      "section": "3.2.3",
+      "note": "U+FFFE, which is no character."
+    },
+    {
+      "id": "y2-depth-16",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, x: [[[[[[[[[[[[a]]]]]]]]]]]]}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 2,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "x": [
+                [
+                  [
+                    [
+                      [
+                        [
+                          [
+                            [
+                              [
+                                [
+                                  [
+                                    [
+                                      "a"
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "Sixteen levels: the top mapping, references, the list toa, the item, and twelve lists inside each other."
+    },
+    {
+      "id": "y2-depth-17",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, x: [[[[[[[[[[[[[a]]]]]]]]]]]]]}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 2,
+      "section": "3.2.3",
+      "note": "Seventeen levels."
+    },
+    {
+      "id": "y2-directive",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\n%YAML 1.2\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 2,
+      "section": "3.2.3",
+      "note": "A directive."
+    },
+    {
+      "id": "y3-quoted-keys",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\n'description': Quoted keys\n\"tags\": [a]\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "Quoted keys",
+        "tags": [
+          "a"
+        ]
+      },
+      "section": "3.2.3",
+      "note": "Keys may be quoted."
+    },
+    {
+      "id": "y3-complex-key",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\n? description\n: complex\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A complex key."
+    },
+    {
+      "id": "y3-tag",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: !!str tagged\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A tag."
+    },
+    {
+      "id": "y3-number-key",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, 1: one}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A key read as an integer."
+    },
+    {
+      "id": "y4-tabs-inside",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: 'a\tb'\nauthor: |\n  a\tb\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 4,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "a\tb",
+        "author": "a\tb\n"
+      },
+      "section": "3.2.3",
+      "note": "A tab inside a quoted scalar and in the content of a block scalar."
+    },
+    {
+      "id": "y4-tab-comment",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: text # a\tcomment\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 4,
+      "section": "3.2.3",
+      "note": "A tab in a comment."
+    },
+    {
+      "id": "y4-tab-after-colon",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription:\ttext\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 4,
+      "section": "3.2.3",
+      "note": "A tab after a colon."
+    },
+    {
+      "id": "y5-one-line",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [a, 'b c', \"d\"]\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 5,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "tags": [
+          "a",
+          "b c",
+          "d"
+        ]
+      },
+      "section": "3.2.3",
+      "note": "A flow collection on one line."
+    },
+    {
+      "id": "y5-plain-two-lines",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: one\n  two\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 5,
+      "section": "3.2.3",
+      "note": "A plain scalar continued on the next line."
+    },
+    {
+      "id": "y5-flow-two-lines",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [a,\n  b]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 5,
+      "section": "3.2.3",
+      "note": "A flow collection over two lines."
+    },
+    {
+      "id": "y6-block",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndependencies:\n  toa:\n  - ifc_0123456789abcdef0123456789abcdef01234567\n  file:\n  - file: devices.spice\n    match: ['version 1']\ntags:\n- a\n- b\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 6,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "dependencies": {
+          "toa": [
+            "ifc_0123456789abcdef0123456789abcdef01234567"
+          ],
+          "file": [
+            {
+              "file": "devices.spice",
+              "match": [
+                "version 1"
+              ]
+            }
+          ]
+        },
+        "tags": [
+          "a",
+          "b"
+        ]
+      },
+      "section": "3.2.3",
+      "note": "Sequences indented as much as their keys; a mapping that starts on the line of its -."
+    },
+    {
+      "id": "y6-dash-dash",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags:\n- - a\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "A block sequence on the line of a -."
+    },
+    {
+      "id": "y6-dash-alone",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags:\n-\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "A - with nothing after it and nothing below."
+    },
+    {
+      "id": "y6-block-on-key-line",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: - a\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "A block sequence on the line of its key."
+    },
+    {
+      "id": "y6-misaligned",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndependencies:\n    toa: []\n  file: []\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "Two entries of one mapping indented unlike."
+    },
+    {
+      "id": "y7-block",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: |\n  one\n\n    two\n\n\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    note: |-\n      a note\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 7,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "one\n\n  two\n",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "note": "a note"
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "Spaces beyond the indentation are kept, empty lines at the end are not; the content of the note is indented more than its key, which starts on the line of a -."
+    },
+    {
+      "id": "y7-header-comment",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: | # a comment\n  text\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 7,
+      "section": "3.2.3",
+      "note": "A comment after the header."
+    },
+    {
+      "id": "y7-indicator",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: |2\n  text\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 7,
+      "section": "3.2.3",
+      "note": "An indentation indicator."
+    },
+    {
+      "id": "y7-first-empty",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: |\n\n  text\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 7,
+      "section": "3.2.3",
+      "note": "The first line of the content is empty."
+    },
+    {
+      "id": "y7-no-content",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: |\nauthor: Alice\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 7,
+      "section": "3.2.3",
+      "note": "No content."
+    },
+    {
+      "id": "y7-under-key",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    note: |\n    text\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 7,
+      "section": "3.2.3",
+      "note": "The content is indented as much as its key, more than the line's -."
+    },
+    {
+      "id": "y8-flow",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, note: 'a, b'}\ntags: [a , b,c]\ndependencies: {}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 8,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "note": "a, b"
+            }
+          ]
+        },
+        "tags": [
+          "a",
+          "b",
+          "c"
+        ],
+        "dependencies": {}
+      },
+      "section": "3.2.3",
+      "note": "Spaces before and after a comma; a comma in a quoted scalar; an empty mapping."
+    },
+    {
+      "id": "y8-trailing-comma",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [a, b,]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 8,
+      "section": "3.2.3",
+      "note": "A trailing comma."
+    },
+    {
+      "id": "y8-empty-value",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, note:}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 8,
+      "section": "3.2.3",
+      "note": "A flow mapping entry without a value."
+    },
+    {
+      "id": "y8-space-value",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, note: }\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 8,
+      "section": "3.2.3",
+      "note": "Only a space after the colon."
+    },
+    {
+      "id": "y8-space-in-bracket",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [ a]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 8,
+      "section": "3.2.3",
+      "note": "A space right after the opening bracket."
+    },
+    {
+      "id": "y8-no-space",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, note:x}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 8,
+      "section": "3.2.3",
+      "note": "No space after a colon in a flow mapping."
+    },
+    {
+      "id": "y9-numbers",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, i: -12, f: 1.0e-9, g: 1.2345678901234567890123456789e-12, z: ~, b: true, s: 0.5}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 9,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "i": -12,
+              "f": 1e-09,
+              "g": 1.2345678901234569e-12,
+              "z": null,
+              "b": true,
+              "s": 0.5
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "Integers, floating-point numbers of any length, null and a boolean."
+    },
+    {
+      "id": "y9-19-digits",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, i: 1234567890123456789}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 9,
+      "section": "3.2.3",
+      "note": "An integer of 19 digits."
+    },
+    {
+      "id": "y9-infinite",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, f: 1.0e+999}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 9,
+      "section": "3.2.3",
+      "note": "A floating-point number with no finite value."
+    },
+    {
+      "id": "y10-quoted",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: 'on'\nauthor: '2026-10-30'\ntags: ['007', '<<']\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 10,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "on",
+        "author": "2026-10-30",
+        "tags": [
+          "007",
+          "<<"
+        ]
+      },
+      "section": "3.2.3",
+      "note": "Quoted, they are strings."
+    },
+    {
+      "id": "y10-merge",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [<<]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 10,
+      "section": "3.2.3",
+      "note": "<< must be quoted."
+    },
+    {
+      "id": "y10-true-case",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [True]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 10,
+      "section": "3.2.3",
+      "note": "True in any case must be quoted."
+    },
+    {
+      "id": "y11-plain",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: a#b c:d http://example.org/x?y=1\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 11,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "a#b c:d http://example.org/x?y=1"
+      },
+      "section": "3.2.3",
+      "note": "# and : inside a plain scalar, when no space comes before # and none after :."
+    },
+    {
+      "id": "y11-question",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: ?a\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 11,
+      "section": "3.2.3",
+      "note": "A plain scalar that starts with ?."
+    },
+    {
+      "id": "y11-colon-space",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: a: b\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 11,
+      "section": "3.2.3",
+      "note": "A plain scalar that contains ': '."
+    },
+    {
+      "id": "y11-key-colon",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription:: x\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 11,
+      "section": "3.2.3",
+      "note": "A key that ends with :."
+    },
+    {
+      "id": "y12-escapes",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: \"\\e\\x41\\u00e9\\U0001F600\\\\\\\"\"\nauthor: 'it''s'\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 12,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "\u001bAé😀\\\"",
+        "author": "it's"
+      },
+      "section": "3.2.3",
+      "note": "Escapes of double quotes; a quote doubled in single quotes."
+    },
+    {
+      "id": "y12-slash",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: \"a\\/b\"\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 12,
+      "section": "3.2.3",
+      "note": "The escape \\/."
+    },
+    {
+      "id": "y12-backslash-space",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: \"a\\ b\"\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 12,
+      "section": "3.2.3",
+      "note": "A backslash before a space."
+    },
+    {
+      "id": "y12-surrogate",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: \"\\ud800\"\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 12,
+      "section": "3.2.3",
+      "note": "Half of a surrogate pair."
+    },
+    {
+      "id": "y12-after-quote",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: 'a'b\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 12,
+      "section": "3.2.3",
+      "note": "Something after the closing quote."
+    },
+    {
+      "id": "y13-comments",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\n# a comment\ndescription: |\n  # content, not a comment\ntags: [a] # a comment\nauthor: Alice   # after spaces\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 13,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "# content, not a comment\n",
+        "tags": [
+          "a"
+        ],
+        "author": "Alice"
+      },
+      "section": "3.2.3",
+      "note": "Comments on their own lines and after values."
+    },
+    {
+      "id": "y13-after-key",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndependencies: # a comment\n  toa: []\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 13,
+      "section": "3.2.3",
+      "note": "A comment after a key with nothing after it."
+    },
+    {
+      "id": "y13-after-dash",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags:\n- # a comment\n  - a\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 13,
+      "section": "3.2.3",
+      "note": "A comment after a - with nothing after it."
+    },
+    {
+      "id": "y14-spaces",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: Hello   # a comment after spaces\ntags: [a,   b]\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 14,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "Hello",
+        "tags": [
+          "a",
+          "b"
+        ]
+      },
+      "section": "3.2.3",
+      "note": "Several spaces may stand before a comment and around a comma."
+    },
+    {
+      "id": "y14-trailing-space",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: text \n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 14,
+      "section": "3.2.3",
+      "note": "A line that ends with a space."
+    },
+    {
+      "id": "y14-space-line",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: text\n  \nauthor: Alice\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 14,
+      "section": "3.2.3",
+      "note": "A line of spaces only."
+    },
+    {
+      "id": "y14-two-spaces",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription:  text\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 14,
+      "section": "3.2.3",
+      "note": "Two spaces after a colon."
+    },
+    {
+      "id": "y14-dash-spaces",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags:\n-  a\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 14,
+      "section": "3.2.3",
+      "note": "Two spaces after a -."
+    },
+    {
+      "id": "y6-dash-below",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  -\n    object: ifc_0123456789abcdef0123456789abcdef01234567\n    note: below its dash\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 6,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "note": "below its dash"
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A - with nothing after it, and the mapping it holds on the next lines, indented more than the -."
+    },
+    {
+      "id": "y6-dash-alone-ignored",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    x:\n    -\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "A - with nothing after it and nothing below, in a key of an item that reading ignores: only the syntax fails."
+    },
+    {
+      "id": "y6-scalar-below",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription:\n  text\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "A plain scalar on the line below its key."
+    },
+    {
+      "id": "y6-flow-below",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags:\n  [a]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "A flow collection on the line below its key."
+    },
+    {
+      "id": "y6-scalar-below-dash",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags:\n-\n  a\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "A plain scalar on the line below its -."
+    },
+    {
+      "id": "y8-space-before-close",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [a ]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 8,
+      "section": "3.2.3",
+      "note": "A space right before the closing bracket."
+    },
+    {
+      "id": "y13-comment-after-block",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: |\n  one\n # a comment, indented less\nauthor: Alice\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 13,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "one\n",
+        "author": "Alice"
+      },
+      "section": "3.2.3",
+      "note": "A comment line indented less than the content of a block scalar ends the content, and is ignored."
+    },
+    {
+      "id": "y13-content-after-comment",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: |\n  one\n # a comment, indented less\n  two\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 6,
+      "section": "3.2.3",
+      "note": "After the comment that ended the block scalar, a line indented more than its key belongs to no collection."
+    },
+    {
+      "id": "y11-hash-in-flow",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [a#b, rev#2]\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 11,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "tags": [
+          "a#b",
+          "rev#2"
+        ]
+      },
+      "section": "3.2.3",
+      "note": "# inside a plain scalar of a flow collection, with no space before it."
+    },
+    {
+      "id": "y11-space-hash-in-flow",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags: [a #b]\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 11,
+      "section": "3.2.3",
+      "note": "' #' inside a flow collection: a plain scalar does not contain it."
+    },
+    {
+      "id": "y10-other-digit",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ndescription: ²a\nauthor: ٠a\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 10,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "description": "²a",
+        "author": "٠a"
+      },
+      "section": "3.2.3",
+      "note": "Only 0 to 9 are digits: a plain scalar may start with another character that Unicode calls a digit."
+    },
+    {
+      "id": "y3-long-quoted-item",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\ntags:\n- 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "tags": [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ]
+      },
+      "section": "3.2.3",
+      "note": "A quoted sequence item is a value and is not subject to the implicit key limit."
+    },
+    {
+      "id": "y3-key-1024",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": 1
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A block mapping key of 1024 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-1025",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A block mapping key of 1025 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-block-quoted-1024",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": 1\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": 1
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A block mapping key of 1024 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-block-quoted-1025",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": 1\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A block mapping key of 1025 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-block-plain-unicode-1024",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界: 1\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界": 1
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A block mapping key of 1024 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-block-plain-unicode-1025",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界: 1\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A block mapping key of 1025 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-block-quoted-unicode-1024",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    '界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界': 1\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界": 1
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A block mapping key of 1024 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-block-quoted-unicode-1025",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - object: ifc_0123456789abcdef0123456789abcdef01234567\n    '界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界': 1\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A block mapping key of 1025 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-flow-plain-1024",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": 1
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A flow mapping key of 1024 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-flow-plain-1025",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A flow mapping key of 1025 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-flow-quoted-1024",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": 1}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": 1
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A flow mapping key of 1024 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-flow-quoted-1025",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": 1}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A flow mapping key of 1025 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-flow-plain-unicode-1024",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, 界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界: 1}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界": 1
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A flow mapping key of 1024 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-flow-plain-unicode-1025",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, 界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界: 1}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A flow mapping key of 1025 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-flow-quoted-unicode-1024",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, '界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界': 1}\n",
+      "valid": true,
+      "reading": true,
+      "rule": "yaml",
+      "syntax": true,
+      "yaml_rule": 3,
+      "value": {
+        "toa": 1,
+        "type": "doc",
+        "title": "Hello",
+        "references": {
+          "toa": [
+            {
+              "object": "ifc_0123456789abcdef0123456789abcdef01234567",
+              "界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界": 1
+            }
+          ]
+        }
+      },
+      "section": "3.2.3",
+      "note": "A flow mapping key of 1024 Unicode characters as written, including any quotes."
+    },
+    {
+      "id": "y3-key-flow-quoted-unicode-1025",
+      "type": "doc",
+      "text": "toa: 1\ntype: doc\ntitle: Hello\nreferences:\n  toa:\n  - {object: ifc_0123456789abcdef0123456789abcdef01234567, '界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界': 1}\n",
+      "valid": false,
+      "reading": false,
+      "rule": "yaml",
+      "syntax": false,
+      "yaml_rule": 3,
+      "section": "3.2.3",
+      "note": "A flow mapping key of 1025 Unicode characters as written, including any quotes."
+    }
+  ]
+}

@@ -2,10 +2,12 @@
 # a DRAFT release: a maintainer reads it and publishes it by hand. Started by hand, it only builds
 # and reports the sizes, with no release.
 #
-# Each package: the executable (with the built-in git, docs/lines/tools.md 3.1), LICENSE, README.md
-# and THIRD-PARTY-LICENSES.txt, written by cargo-about (crates/toa-cli/about.toml); and a
-# SHA256SUMS file over all packages. Windows uses MSVC with the C runtime linked in, Linux musl,
-# so that neither needs anything installed besides it.
+# Each package: the executables (`toa` and the eight type tools `toa-ifc` .. `toa-lib`, with the
+# built-in git, docs/lines/tools.md 3.1), LICENSE, README.md, CHANGELOG.md and
+# THIRD-PARTY-LICENSES.txt, written by cargo-about (crates/toa-cli/about.toml); and a SHA256SUMS
+# file over all packages. Release notes are taken from the matching section of CHANGELOG.md.
+# Windows uses MSVC with the C runtime linked in, Linux musl, so that neither needs anything
+# installed besides it.
 name: Tools release
 
 on:
@@ -34,10 +36,31 @@ jobs:
         id: tag
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME, but Cargo.toml says $version"; exit 1; }
             echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           fi
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          NOTES_TAG: ${{ steps.tag.outputs.tag != '' && steps.tag.outputs.tag || format('v{0}', steps.tag.outputs.version) }}
+        run: |
+          python3 - "$NOTES_TAG" <<'PY' > release-notes.md
+          import pathlib, sys
+          tag = sys.argv[1]
+          lines = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+          heading = f"## {tag}"
+          try:
+              start = next(i for i, l in enumerate(lines) if l.strip() == heading) + 1
+          except StopIteration:
+              sys.exit(f"CHANGELOG.md has no section '{heading}'")
+          end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+          body = "\n".join(lines[start:end]).strip()
+          if not body:
+              sys.exit(f"CHANGELOG.md section '{heading}' is empty")
+          print(body)
+          PY
+          head -n 20 release-notes.md
       - name: Install Rust and cargo-about
         run: |
           rustup toolchain install stable --profile minimal && rustup default stable
@@ -54,7 +77,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           gh release create "$TAG" --draft --verify-tag --title "toa $TAG" \
-            --notes "Draft: read the packages and the notes, then publish by hand." THIRD-PARTY-LICENSES.txt
+            --notes-file release-notes.md THIRD-PARTY-LICENSES.txt
 
   build:
     needs: prepare
@@ -90,14 +113,24 @@ jobs:
       - name: It runs
         if: matrix.run
         run: |
+          shopt -s nullglob
           exe=target/$TARGET/release/toa; [ -f "$exe.exe" ] && exe=$exe.exe
           "$exe" --version
-          "$exe" verify examples/official/ifc/*/ifc_*[0-9a-f]/
+          objs=(examples/official/ifc_*[0-9a-f]/)
+          test "${#objs[@]}" -gt 0 || { echo "::error::no example object matched examples/official/ifc_*[0-9a-f]/"; exit 1; }
+          "$exe" verify --types "${objs[@]}"
       - name: Size
         run: |
-          exe=target/$TARGET/release/toa; [ -f "$exe.exe" ] && exe=$exe.exe
-          bytes=$(wc -c < "$exe" | tr -d ' ')
-          echo "| $TARGET | $bytes bytes ($(awk "BEGIN {printf \"%.1f\", $bytes / 1000000}") MB) |" | tee -a "$GITHUB_STEP_SUMMARY"
+          ext=; [[ "$TARGET" == *windows* ]] && ext=.exe
+          bins=(toa toa-adp toa-ckt toa-doc toa-evd toa-ifc toa-lib toa-tbn toa-tpl)
+          total=0
+          for b in "${bins[@]}"; do
+            f="target/$TARGET/release/$b$ext"
+            test -f "$f" || { echo "::error::missing built executable $f"; exit 1; }
+            total=$((total + $(wc -c < "$f" | tr -d ' ')))
+          done
+          toa_bytes=$(wc -c < "target/$TARGET/release/toa$ext" | tr -d ' ')
+          echo "| $TARGET | toa: $toa_bytes bytes ($(awk "BEGIN {printf \"%.1f\", $toa_bytes / 1000000}") MB); all 9 binaries: $total bytes ($(awk "BEGIN {printf \"%.1f\", $total / 1000000}") MB) |" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Package and upload to the draft release
         if: env.TAG != ''
         env:
@@ -105,8 +138,14 @@ jobs:
         run: |
           name="toa-$TAG-$TARGET"
           mkdir -p "dist/$name"
-          exe=target/$TARGET/release/toa; [ -f "$exe.exe" ] && exe=$exe.exe
-          cp "$exe" LICENSE README.md "dist/$name/"
+          ext=; [[ "$TARGET" == *windows* ]] && ext=.exe
+          bins=(toa toa-adp toa-ckt toa-doc toa-evd toa-ifc toa-lib toa-tbn toa-tpl)
+          for b in "${bins[@]}"; do
+            f="target/$TARGET/release/$b$ext"
+            test -f "$f" || { echo "::error::missing built executable $f"; exit 1; }
+            cp "$f" "dist/$name/"
+          done
+          cp LICENSE README.md CHANGELOG.md "dist/$name/"
           gh release download "$TAG" -p THIRD-PARTY-LICENSES.txt -D "dist/$name"
           cd dist
           case "$TARGET" in

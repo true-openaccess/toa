@@ -14,7 +14,7 @@ use support::{git, temp};
 use toa_core::hash::{self, Algorithm};
 use toa_repo::{fetch, library};
 
-const MANIFEST: &[u8] = b"type: doc\nlicense: MIT\n";
+const MANIFEST: &[u8] = b"toa: 1\ntype: doc\ntitle: D\nlicense: MIT\n";
 
 fn object(home: &Path, repo: &Path, kind: &str, bytes: &[u8]) -> String {
     let mut args = vec!["hash-object", "-w", "--stdin"];
@@ -114,4 +114,49 @@ fn bad_trees_are_rejected_by_the_check_and_by_fetching() {
         eprintln!("{label}: check {codes:?}; fetch {:?}", written.as_ref().map_err(|ps| ps[0].code));
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Names outside objects (6.2, 6.4 item 5): two that differ only in case, a directory that holds
+/// an object and starts with a dot, a type file that is a directory (3.1 item 2).
+#[test]
+fn names_outside_objects() {
+    let home = temp("trees2-home");
+    let repo = temp("trees2-repo");
+    git(&home, &repo, &["init", "--quiet", "--bare", "--object-format=sha1"], None);
+    let reader = support::reader(&home);
+    let g = reader.as_ref();
+    let x = object(&home, &repo, "blob", b"x\n");
+    let m = object(&home, &repo, "blob", MANIFEST);
+    let attrs = object(&home, &repo, "blob", b"* -text\n");
+    let t = object(&home, &repo, "tree", &body(&[("100644", b"a", &x), ("100644", b"toa.yaml", &m)]));
+    let name = format!("doc_{t}");
+    let check = |root: &str| -> Vec<String> {
+        let commit = git(&home, &repo, &["commit-tree", root, "-m", "x"], None);
+        let report = library::check(g, &repo, &commit, None, &library::Limits::default()).unwrap();
+        report.problems.iter().filter(|p| p.is_error()).map(|p| format!("{} {}", p.code, p.path)).collect()
+    };
+    // README.md and readme.md side by side
+    let root = object(
+        &home,
+        &repo,
+        "tree",
+        &body(&[("100644", b".gitattributes", &attrs), ("100644", b"README.md", &x), ("100644", b"readme.md", &x)]),
+    );
+    let c = check(&root);
+    assert!(c.iter().any(|p| p == "E_LIB_NAME readme.md"), "{c:?}");
+    // an object under a directory that starts with a dot
+    let hidden = object(&home, &repo, "tree", &body(&[("40000", name.as_bytes(), &t)]));
+    let root =
+        object(&home, &repo, "tree", &body(&[("100644", b".gitattributes", &attrs), ("40000", b".blocks", &hidden)]));
+    let c = check(&root);
+    assert!(c.iter().any(|p| p == "E_LIB_NAME .blocks"), "{c:?}");
+    // a type file that is a directory: not a regular file
+    let ckt_yaml = object(&home, &repo, "tree", &body(&[("100644", b"dummy.txt", &x)]));
+    let m2 = object(&home, &repo, "blob", b"toa: 1\ntype: ckt\ntitle: C\nlicense: MIT\n");
+    let t2 = object(&home, &repo, "tree", &body(&[("40000", b"ckt.yaml", &ckt_yaml), ("100644", b"toa.yaml", &m2)]));
+    let n2 = format!("ckt_{t2}");
+    let root =
+        object(&home, &repo, "tree", &body(&[("100644", b".gitattributes", &attrs), ("40000", n2.as_bytes(), &t2)]));
+    let c = check(&root);
+    assert!(c.iter().any(|p| p.starts_with("E_TREE") && p.contains("ckt.yaml")), "{c:?}");
 }

@@ -13,17 +13,17 @@
 //! - **Repositories it cannot read completely** (refs in the `reftable` format, partial clones)
 //!   are refused with [`GitError::NeedsGit`], never taken for "not found".
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gix::bstr::ByteSlice;
 use gix::ObjectId;
 use toa_core::fsck;
 
-use crate::git::{is_hex_id, safe_arg, Addition, Git, GitError, ListEntry, Result};
+use crate::git::{is_hex_id, safe_arg, Git, GitError, ListEntry, Result};
 
 /// The built-in git.
 pub struct BuiltinGit {
@@ -109,17 +109,6 @@ fn unreadable_kind(git_dir: &Path) -> Option<&'static str> {
         }
     }
     None
-}
-
-/// A glob of git pathspecs as `Git::additions` uses them: `*` matches anything, `/` too.
-fn glob(p: &[u8], s: &[u8]) -> bool {
-    match (p.first(), s.first()) {
-        (None, None) => true,
-        (Some(b'*'), _) => glob(&p[1..], s) || (!s.is_empty() && glob(p, &s[1..])),
-        (Some(b'?'), Some(_)) => glob(&p[1..], &s[1..]),
-        (Some(a), Some(b)) if a == b => glob(&p[1..], &s[1..]),
-        _ => false,
-    }
 }
 
 static QUARANTINE: AtomicU64 = AtomicU64::new(0);
@@ -287,6 +276,9 @@ impl BuiltinGit {
         Ok(out)
     }
 
+    /// The listing of a tree, as `ls-tree -r -t` gives it (depth first, in the order of the
+    /// trees), without recursion: a tree of any depth from a repository not trusted cannot run the
+    /// stack out (chapter 11).
     fn walk(
         &self,
         repo: &gix::Repository,
@@ -295,11 +287,19 @@ impl BuiltinGit {
         max: usize,
         out: &mut Vec<ListEntry>,
     ) -> Result<()> {
-        for (mode, name, id) in self.tree_entries(repo, tree)? {
+        type Level = (Vec<(u32, Vec<u8>, ObjectId)>, usize, Vec<u8>);
+        let mut stack: Vec<Level> = vec![(self.tree_entries(repo, tree)?, 0, prefix.to_vec())];
+        while let Some(top) = stack.last_mut() {
+            if top.1 >= top.0.len() {
+                stack.pop();
+                continue;
+            }
+            let (mode, name, id) = top.0[top.1].clone();
+            top.1 += 1;
             if out.len() >= max {
                 return Err(GitError::TooLarge(format!("the listing has more than {max} entries")));
             }
-            let mut path = prefix.to_vec();
+            let mut path = top.2.clone();
             if !path.is_empty() {
                 path.push(b'/');
             }
@@ -328,44 +328,8 @@ impl BuiltinGit {
                 utf8,
             });
             if kind == "tree" {
-                self.walk(repo, id, &path, max, out)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The paths under a tree matching the patterns, with the trees they are in, for comparing.
-    fn added_paths(
-        &self,
-        repo: &gix::Repository,
-        new: ObjectId,
-        old: Option<ObjectId>,
-        prefix: &[u8],
-        patterns: &[&str],
-        out: &mut Vec<String>,
-    ) -> Result<()> {
-        if Some(new) == old {
-            return Ok(());
-        }
-        let old_entries: BTreeMap<Vec<u8>, (u32, ObjectId)> = match old {
-            Some(o) => self.tree_entries(repo, o)?.into_iter().map(|(m, n, i)| (n, (m, i))).collect(),
-            None => BTreeMap::new(),
-        };
-        for (mode, name, id) in self.tree_entries(repo, new)? {
-            let mut path = prefix.to_vec();
-            if !path.is_empty() {
-                path.push(b'/');
-            }
-            path.extend_from_slice(&name);
-            let before = old_entries.get(&name);
-            if mode == 0o040000 {
-                let old_tree = before.filter(|(m, _)| *m == 0o040000).map(|(_, i)| *i);
-                self.added_paths(repo, id, old_tree, &path, patterns, out)?;
-            } else if mode != 0o160000
-                && before.is_none_or(|(m, _)| *m == 0o040000 || *m == 0o160000)
-                && patterns.iter().any(|p| glob(p.as_bytes(), &path))
-            {
-                out.push(String::from_utf8_lossy(&path).into_owned());
+                let entries = self.tree_entries(repo, id)?;
+                stack.push((entries, 0, path));
             }
         }
         Ok(())
@@ -417,7 +381,7 @@ impl HttpSettings {
 
     /// The options of gitoxide's HTTP transport: no redirects (7.3), and the client configured
     /// with these settings.
-    fn transport_options(&self, timeout: Duration) -> gix::protocol::transport::client::blocking_io::http::Options {
+    fn transport_options(&self, deadline: Instant) -> gix::protocol::transport::client::blocking_io::http::Options {
         use gix::protocol::transport::client::blocking_io::http;
         let settings = self.clone();
         let configure =
@@ -438,12 +402,19 @@ impl HttpSettings {
                 if !settings.verify {
                     b = b.danger_accept_invalid_certs(true);
                 }
-                Ok(b.timeout(timeout))
+                Ok(b.timeout(remaining(deadline)?))
             };
-        let backend = http::reqwest::Options { configure_client: Some(Box::new(configure)), configure_request: None };
+        let request = move |r: &mut reqwest::blocking::Request| {
+            *r.timeout_mut() = Some(remaining(deadline)?);
+            Ok(())
+        };
+        let backend = http::reqwest::Options {
+            configure_client: Some(Box::new(configure)),
+            configure_request: Some(Box::new(request)),
+        };
         http::Options {
             follow_redirects: http::options::FollowRedirects::None,
-            connect_timeout: Some(Duration::from_secs(60)),
+            connect_timeout: Some(deadline.saturating_duration_since(Instant::now())),
             backend: Some(Arc::new(std::sync::Mutex::new(backend))),
             ..Default::default()
         }
@@ -485,15 +456,6 @@ impl Git for BuiltinGit {
         Ok(self.peel(&r, id, gix::object::Kind::Commit)?.map(|i| i.to_string()))
     }
 
-    fn resolve_ref(&self, repo: &Path, refname: &str) -> Result<Option<String>> {
-        if !refname.starts_with("refs/") {
-            return Err(GitError::BadArgument(format!("{refname:?}")));
-        }
-        let name = safe_arg(refname)?;
-        let r = self.open(repo)?;
-        Ok(self.reference(&r, name)?.map(|i| i.to_string()))
-    }
-
     fn object_at(&self, repo: &Path, commit: &str, path: &str) -> Result<Option<String>> {
         if !is_hex_id(commit) {
             return Err(GitError::BadArgument(format!("{commit:?} is not a commit id")));
@@ -511,18 +473,6 @@ impl Git for BuiltinGit {
             }
         }
         Ok(Some(id.to_string()))
-    }
-
-    fn has_commits(&self, repo: &Path) -> Result<bool> {
-        let r = self.open(repo)?;
-        let refs = r.references().map_err(|e| failed("for-each-ref", e))?;
-        let all = refs.all().map_err(|e| failed("for-each-ref", e))?;
-        for mut x in all.flatten() {
-            if x.follow_to_object().is_ok() {
-                return Ok(true);
-            }
-        }
-        Ok(self.reference(&r, "HEAD")?.is_some())
     }
 
     fn is_ancestor(&self, repo: &Path, ancestor: &str, descendant: &str) -> Result<bool> {
@@ -587,116 +537,15 @@ impl Git for BuiltinGit {
         Ok(self.raw(&r, i)?.map(|(_, d)| d).unwrap_or_default())
     }
 
-    fn tree_of_dir(&self, _root: &Path, _rel: &str) -> Result<String> {
+    fn tree_of_dir(&self, _root: &Path, _rel: &str) -> Result<crate::git::DirTree> {
         Err(GitError::NeedsGit("the tree the user's git would store for a directory (7.1, step 3.4)".into()))
-    }
-
-    fn remote_url(&self, repo: &Path, remote: &str) -> Result<Option<String>> {
-        let rm = safe_arg(remote)?;
-        if !rm.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')) {
-            return Err(GitError::BadArgument(format!("{remote:?}")));
-        }
-        let r = self.open(repo)?;
-        let c = r.config_snapshot();
-        Ok(c.string(format!("remote.{rm}.url").as_str()).map(|s| s.to_str_lossy().into_owned()))
-    }
-
-    fn commit_date(&self, repo: &Path, commit: &str) -> Result<String> {
-        let c = safe_arg(commit)?;
-        let r = self.open(repo)?;
-        let id = self.revision(&r, c)?.ok_or_else(|| failed("show", format!("unknown revision {c}")))?;
-        let id = self
-            .peel(&r, id, gix::object::Kind::Commit)?
-            .ok_or_else(|| failed("show", format!("not a commit: {c}")))?;
-        let commit = self.commit(&r, id)?.ok_or_else(|| failed("show", format!("not a commit: {c}")))?;
-        fsck::iso_date(&commit.committer).ok_or_else(|| GitError::Unreadable(format!("the date of {c}")))
-    }
-
-    fn additions(&self, repo: &Path, commit: &str, since: Option<&str>, patterns: &[&str]) -> Result<Vec<Addition>> {
-        let r = self.open(repo)?;
-        let resolve = |rev: &str| -> Result<ObjectId> {
-            let rev = safe_arg(rev)?;
-            let id = self.revision(&r, rev)?.ok_or_else(|| failed("log", format!("unknown revision {rev}")))?;
-            self.peel(&r, id, gix::object::Kind::Commit)?.ok_or_else(|| failed("log", format!("not a commit: {rev}")))
-        };
-        let head = resolve(commit)?;
-        // `since..commit`: leave out what `since` reaches
-        let mut excluded: BTreeSet<ObjectId> = BTreeSet::new();
-        if let Some(s) = since {
-            let mut todo = vec![resolve(s)?];
-            while let Some(c) = todo.pop() {
-                if excluded.insert(c) {
-                    if let Some(cm) = self.commit(&r, c)? {
-                        for p in cm.parents {
-                            todo.push(oid(&p)?);
-                        }
-                    }
-                }
-            }
-        }
-        let mut chain = Vec::new();
-        let mut cur = Some(head);
-        while let Some(c) = cur {
-            if excluded.contains(&c) {
-                break;
-            }
-            let Some(cm) = self.commit(&r, c)? else { break };
-            cur = match cm.parents.first() {
-                Some(p) => Some(oid(p)?),
-                None => None,
-            };
-            chain.push((c, cm));
-        }
-        let mut out = Vec::new();
-        for (c, cm) in chain.into_iter().rev() {
-            let parent_tree = match cm.parents.first() {
-                Some(p) => self.commit(&r, oid(p)?)?.map(|pc| oid(&pc.tree)).transpose()?,
-                None => None,
-            };
-            let mut paths = Vec::new();
-            self.added_paths(&r, oid(&cm.tree)?, parent_tree, b"", patterns, &mut paths)?;
-            if !paths.is_empty() {
-                let date = fsck::iso_date(&cm.committer).unwrap_or_default();
-                out.push(Addition { commit: c.to_string(), date, paths });
-            }
-        }
-        Ok(out)
-    }
-
-    fn commit_paths(&self, _root: &Path, _paths: &[String], _message: &str, _sign: bool) -> Result<String> {
-        Err(GitError::NeedsGit("committing (toa publish --commit)".into()))
-    }
-
-    fn signs_commits(&self, repo: &Path) -> Result<bool> {
-        let r = self.open(repo)?;
-        Ok(r.config_snapshot().boolean("commit.gpgsign").unwrap_or(false))
-    }
-
-    fn commit_signature(&self, repo: &Path, commit: &str) -> Result<Option<crate::git::SignatureFormat>> {
-        let c = safe_arg(commit)?;
-        let r = self.open(repo)?;
-        let id = self.revision(&r, c)?.ok_or_else(|| failed("cat-file", format!("unknown revision {c}")))?;
-        match self.raw(&r, id)? {
-            Some((gix::object::Kind::Commit, data)) => Ok(crate::git::signature_of_commit(&data)),
-            _ => Err(failed("cat-file", format!("not a commit: {c}"))),
-        }
     }
 
     fn init_bare(&self, dir: &Path) -> Result<()> {
         gix::init_bare(dir).map(|_| ()).map_err(|e| failed("init --bare", e))
     }
 
-    fn update_ref(&self, repo: &Path, refname: &str, id: &str) -> Result<()> {
-        if !refname.starts_with("refs/toa/") || !is_hex_id(id) {
-            return Err(GitError::BadArgument(format!("{refname} {id}")));
-        }
-        let r = self.open(repo)?;
-        r.reference(refname, oid(id)?, gix::refs::transaction::PreviousValue::Any, "toa")
-            .map(|_| ())
-            .map_err(|e| failed("update-ref", e))
-    }
-
-    fn fetch(&self, repo: &Path, address: &str, wants: &[&str], shallow: bool) -> Result<()> {
+    fn fetch(&self, repo: &Path, address: &str, wants: &[&str], depth: crate::git::Depth) -> Result<()> {
         if address.is_empty() || address.starts_with('-') {
             return Err(GitError::BadArgument(format!("{address:?}")));
         }
@@ -727,10 +576,157 @@ impl Git for BuiltinGit {
         let n = QUARANTINE.fetch_add(1, Ordering::SeqCst);
         let q = git_dir.join(format!("toa-incoming-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&q);
-        let result = self.fetch_into(&target, &objects, &q, address, &specs, &branch_refs, wants, shallow);
+        let result = self.fetch_into(&target, &objects, &q, address, &specs, &branch_refs, wants, depth);
         let _ = std::fs::remove_dir_all(&q);
         result
     }
+}
+
+fn remaining(deadline: Instant) -> gix::error::Result<Duration> {
+    use gix::error::ErrorExt;
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(Setting("network timeout".into()).raise());
+    }
+    Ok(left)
+}
+
+struct SshProcess {
+    child: std::process::Child,
+    watchdog: crate::git::Watchdog,
+}
+
+impl Drop for SshProcess {
+    fn drop(&mut self) {
+        crate::proc::kill_tree(self.child.id());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+type SshTransport = Box<dyn gix::protocol::transport::client::blocking_io::Transport + Send>;
+type SshStderr = std::thread::JoinHandle<Vec<u8>>;
+
+/// Own the SSH process for this fetch, including the optional client capability probe.
+/// Gitoxide's ordinary SSH transport owns its child privately and cannot interrupt its handshake.
+fn ssh_transport(
+    repo: &gix::Repository,
+    url: gix::Url,
+    version: gix::protocol::transport::Protocol,
+    deadline: Instant,
+) -> std::result::Result<(SshTransport, SshProcess, SshStderr), String> {
+    use gix::protocol::transport::client::{blocking_io::ssh::ProgramKind, git};
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+
+    let mut options = repo.ssh_connect_options().map_err(|e| chain(&e))?;
+    if options.command.as_ref().is_none_or(|cmd| cmd.is_empty())
+        && !crate::git::ssh_set_by_user()
+        && options.kind.is_none_or(|k| k == ProgramKind::Ssh)
+    {
+        options.command = Some(crate::git::SSH_COMMAND.into());
+        options.disallow_shell = false;
+        options.kind.get_or_insert(ProgramKind::Ssh);
+    }
+    let executable = options.ssh_command();
+    let mut kind = options.kind.unwrap_or_else(|| ProgramKind::from(executable));
+    if options.kind.is_none() && kind == ProgramKind::Simple {
+        let host = match url.host_as_argument() {
+            gix::url::ArgumentSafety::Usable(host) => host,
+            _ => return Err("SSH host is not safe as an argument".into()),
+        };
+        let mut probe = gix::command::prepare(executable).command_may_be_shell_script().arg("-G").arg(host);
+        if options.disallow_shell {
+            probe.use_shell = false;
+        }
+        let mut probe: Command = probe.try_into().map_err(|e: gix::Error| chain(&e))?;
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut probe, 0);
+        remaining(deadline).map_err(|e| chain(&e))?;
+        if let Ok(child) = probe.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let (status, _, _, timed_out) = crate::git::wait_with_timeout(child, left).map_err(|e| e.to_string())?;
+            if timed_out {
+                return Err("SSH client probe timed out".into());
+            }
+            if status.success() {
+                kind = ProgramKind::Ssh;
+            }
+        }
+    }
+    let path = gix::url::expand_path::for_shell(url.path.clone());
+    if path.trim().first() == Some(&b'-') {
+        return Err("SSH repository path could be an option".into());
+    }
+    let mut prepare = gix::command::prepare(executable).command_may_be_shell_script();
+    if options.disallow_shell {
+        prepare.use_shell = false;
+    }
+    match kind {
+        ProgramKind::Ssh => {
+            if version != gix::protocol::transport::Protocol::V1 {
+                prepare = prepare
+                    .args(["-o", "SendEnv=GIT_PROTOCOL"])
+                    .env("GIT_PROTOCOL", format!("version={}", version as usize));
+            }
+            if let Some(port) = url.port {
+                prepare = prepare.arg(format!("-p{port}"));
+            }
+        }
+        ProgramKind::Plink | ProgramKind::Putty | ProgramKind::TortoisePlink => {
+            if kind == ProgramKind::TortoisePlink {
+                prepare = prepare.arg("-batch");
+            }
+            if let Some(port) = url.port {
+                prepare = prepare.arg("-P").arg(port.to_string());
+            }
+        }
+        ProgramKind::Simple if url.port.is_some() => return Err("simple SSH client does not support a port".into()),
+        ProgramKind::Simple => {}
+    }
+    use gix::url::ArgumentSafety::{Absent, Dangerous, Usable};
+    let host = match (url.user_as_argument(), url.host_as_argument()) {
+        (Usable(user), Usable(host) | Dangerous(host)) => format!("{user}@{host}"),
+        (Absent, Usable(host)) => host.to_string(),
+        _ => return Err("SSH user or host is not safe as an argument".into()),
+    };
+    let prepare = prepare
+        .arg(host)
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
+        .arg("git-upload-pack")
+        .arg(gix::quote::single(path.as_ref()).to_os_str_lossy().into_owned());
+    let mut cmd: Command = prepare.try_into().map_err(|e: gix::Error| chain(&e))?;
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    remaining(deadline).map_err(|e| chain(&e))?;
+    let child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("SSH: {e}"))?;
+    let watchdog = crate::git::Watchdog::start(&child, deadline.saturating_duration_since(Instant::now()));
+    let mut scope = SshProcess { child, watchdog };
+    let stdout = scope.child.stdout.take().expect("piped");
+    let stdin = scope.child.stdin.take().expect("piped");
+    let mut stderr = scope.child.stderr.take().expect("piped");
+    let stderr = std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = stderr.by_ref().take(64 * 1024).read_to_end(&mut text);
+        let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+        text
+    });
+    let conn = git::blocking_io::Connection::new(
+        stdout,
+        stdin,
+        version,
+        path,
+        None::<(&str, _)>,
+        git::ConnectMode::Process,
+        false,
+    );
+    Ok((Box::new(conn), scope, stderr))
 }
 
 impl BuiltinGit {
@@ -744,8 +740,9 @@ impl BuiltinGit {
         specs: &[String],
         branch_refs: &[String],
         wants: &[&str],
-        shallow: bool,
+        depth: crate::git::Depth,
     ) -> Result<()> {
+        let shallow = depth == crate::git::Depth::Latest;
         // 1. receive into the quarantine; it sees the objects the repository has
         gix::init_bare(q).map_err(|e| failed("fetch", e))?;
         std::fs::create_dir_all(q.join("objects/info"))?;
@@ -753,42 +750,90 @@ impl BuiltinGit {
             q.join("objects/info/alternates"),
             format!("{}\n", objects.to_string_lossy().replace('\\', "/")),
         )?;
+        // where the history of the repository stops, so that the other side sends what is behind
+        // it: the commits it has are not all it has behind them
+        let target_shallow = target.git_dir().join("shallow");
+        let was_shallow = target_shallow.is_file();
+        if was_shallow {
+            std::fs::copy(&target_shallow, q.join("shallow"))?;
+        }
         let qrepo = gix::open_opts(q, self.open_options()).map_err(|e| failed("fetch", e))?;
-        let settings = HttpSettings::read(if self.isolated { &qrepo } else { target });
+        let config = if self.isolated { &qrepo } else { target };
+        let settings = HttpSettings::read(config);
+        // the address as given: the built-in git rewrites nothing (2.5: only allowed hosts)
         let remote = qrepo
-            .remote_at(address)
+            .remote_at_without_url_rewrite(address)
             .map_err(|e| failed("fetch", e))?
             .with_fetch_tags(gix::remote::fetch::Tags::None)
             .with_refspecs(specs.iter().map(String::as_str), gix::remote::Direction::Fetch)
             .map_err(|e| failed("fetch", e))?;
         let interrupt = Arc::new(AtomicBool::new(false));
+        let deadline = Instant::now() + self.network_timeout;
         let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
         let flag = interrupt.clone();
-        let timeout = self.network_timeout;
         let timer = std::thread::spawn(move || {
-            if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = done_rx.recv_timeout(timeout) {
+            if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                done_rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
                 flag.store(true, Ordering::SeqCst);
             }
         });
+
+        let mut helper = None;
+        let mut ssh_stderr = None;
         let received = (|| -> std::result::Result<(), String> {
-            let conn = remote.connect(gix::remote::Direction::Fetch).map_err(|e| chain(&e))?;
+            use gix::remote::Direction::Fetch;
+            remaining(deadline).map_err(|e| chain(&e))?;
+            let conn = if address.starts_with("ssh://") {
+                let (url, version) = remote.sanitized_url_and_version(Fetch).map_err(|e| chain(&e))?;
+                let (transport, process, stderr) = ssh_transport(target, url, version, deadline)?;
+                helper = Some(process);
+                ssh_stderr = Some(stderr);
+                remote.to_connection_with_transport(transport)
+            } else {
+                remote.connect(Fetch).map_err(|e| chain(&e))?
+            };
+            remaining(deadline).map_err(|e| chain(&e))?;
+            let conn = conn.with_credentials(|_| Ok(None));
             let conn = if address.starts_with("http://") || address.starts_with("https://") {
-                conn.with_transport_options(Box::new(settings.transport_options(timeout)))
+                conn.with_transport_options(Box::new(settings.transport_options(deadline)))
             } else {
                 conn
             };
             let mut prepare = conn.prepare_fetch(gix::progress::Discard, Default::default()).map_err(|e| chain(&e))?;
-            if shallow {
-                prepare = prepare.with_shallow(gix::remote::fetch::Shallow::DepthAtRemote(1.try_into().expect("one")));
+            match depth {
+                crate::git::Depth::Latest => {
+                    prepare =
+                        prepare.with_shallow(gix::remote::fetch::Shallow::DepthAtRemote(1.try_into().expect("one")));
+                }
+                // the whole history now: only the fallback to the whole library (7.3)
+                crate::git::Depth::Whole if was_shallow => {
+                    prepare = prepare.with_shallow(gix::remote::fetch::Shallow::undo());
+                }
+                _ => {}
             }
             prepare.receive(gix::progress::Discard, &interrupt).map(|_| ()).map_err(|e| chain(&e))
         })();
         let _ = done_tx.send(());
         let _ = timer.join();
-        if interrupt.load(Ordering::SeqCst) {
+        let expired = Instant::now() >= deadline
+            || interrupt.load(Ordering::SeqCst)
+            || helper.as_ref().is_some_and(|p| p.watchdog.fired());
+        drop(helper);
+        if expired {
             return Err(GitError::TimedOut(format!("fetch {address}")));
         }
-        received.map_err(|e| failed(&format!("fetch {address}"), e))?;
+        received.map_err(|mut e| {
+            if let Some(stderr) = ssh_stderr.filter(|t| t.is_finished()) {
+                if let Ok(err) = stderr.join() {
+                    let err = String::from_utf8_lossy(&err);
+                    if !err.trim().is_empty() {
+                        e.push_str(&format!(": {}", err.trim()));
+                    }
+                }
+            }
+            failed(&format!("fetch {address}"), e)
+        })?;
 
         // 2. the check of what was received (7.3 step 4): everything the wants reach, down to
         // what the repository had already
@@ -811,6 +856,16 @@ impl BuiltinGit {
         while let Some(id) = todo.pop() {
             if !seen.insert(id) || target.has_object(id) {
                 continue;
+            }
+            // a blob is there or not by its header: never inflated into memory to be checked
+            // (Gemini R8-32); only trees, commits and tags are read
+            match qrepo.try_find_header(id).map_err(|e| failed("fetch", e))? {
+                None => {
+                    problems.push(format!("missing object {id}"));
+                    continue;
+                }
+                Some(h) if h.kind() == gix::object::Kind::Blob => continue,
+                Some(_) => {}
             }
             let Some((kind, data)) = self.raw(&qrepo, id)? else {
                 problems.push(format!("missing object {id}"));
@@ -845,6 +900,29 @@ impl BuiltinGit {
                 gix::object::Kind::Blob => {}
             }
         }
+        // every object the quarantine holds, not only those the wants reach: the packs are moved
+        // into the repository whole, so none enters it unchecked (7.3 step 4); blobs need no
+        // reading, only their kind
+        let _ = std::fs::remove_file(q.join("objects/info/alternates"));
+        let alone = gix::open_opts(q, self.open_options()).map_err(|e| failed("fetch", e))?;
+        for id in alone.objects.iter().map_err(|e| failed("fetch", e))? {
+            let id = id.map_err(|e| failed("fetch", e))?;
+            if seen.contains(&id) {
+                continue;
+            }
+            let header = alone.find_header(id).map_err(|e| failed("fetch", e))?;
+            if header.kind() == gix::object::Kind::Blob {
+                continue;
+            }
+            let Some((kind, data)) = self.raw(&alone, id)? else { continue };
+            let found: Vec<String> = match kind {
+                gix::object::Kind::Tree => fsck::check_tree(&data, len),
+                gix::object::Kind::Commit => fsck::check_commit(&data, 2 * len).err().unwrap_or_default(),
+                gix::object::Kind::Tag => fsck::check_tag(&data, 2 * len).err().unwrap_or_default(),
+                gix::object::Kind::Blob => Vec::new(),
+            };
+            problems.extend(found.into_iter().map(|p| format!("{id}: {p}")));
+        }
         if !problems.is_empty() {
             problems.truncate(20);
             return Err(GitError::Failed {
@@ -874,13 +952,35 @@ impl BuiltinGit {
                 }
             }
         }
-        if let Ok(lines) = std::fs::read_to_string(q.join("shallow")) {
-            let file = target.git_dir().join("shallow");
-            let mut all: BTreeSet<String> =
-                std::fs::read_to_string(&file).unwrap_or_default().lines().map(str::to_string).collect();
-            all.extend(lines.lines().filter(|l| !l.is_empty()).map(str::to_string));
-            let text: String = all.into_iter().map(|l| l + "\n").collect();
-            std::fs::write(&file, text)?;
+        // the shallow boundary: the repository is shared by the libraries read, so a commit stays
+        // on it while a parent of it is missing, whatever this fetch did with the others' (7.3)
+        let file = target.git_dir().join("shallow");
+        let mut all: BTreeSet<String> =
+            std::fs::read_to_string(&file).unwrap_or_default().lines().map(str::to_string).collect();
+        all.extend(std::fs::read_to_string(q.join("shallow")).unwrap_or_default().lines().map(str::to_string));
+        all.retain(|l| !l.is_empty());
+        if !all.is_empty() {
+            let now = gix::open_opts(target.git_dir(), self.open_options()).map_err(|e| failed("fetch", e))?;
+            let mut keep = BTreeSet::new();
+            for l in all {
+                let Ok(id) = oid(&l) else { continue };
+                let lacks_a_parent = match self.raw(&now, id)? {
+                    Some((gix::object::Kind::Commit, data)) => match fsck::check_commit(&data, 2 * len) {
+                        Ok(c) => c.parents.iter().any(|p| oid(p).map_or(true, |p| !now.has_object(p))),
+                        Err(_) => true,
+                    },
+                    _ => true,
+                };
+                if lacks_a_parent {
+                    keep.insert(l);
+                }
+            }
+            if keep.is_empty() {
+                let _ = std::fs::remove_file(&file);
+            } else {
+                let text: String = keep.into_iter().map(|l| l + "\n").collect();
+                std::fs::write(&file, text)?;
+            }
         }
         for b in branch_refs {
             if let Some(i) = self.reference(&qrepo, b)? {
@@ -895,15 +995,47 @@ impl BuiltinGit {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
+    #[cfg(unix)]
     #[test]
-    fn pathspec_globs() {
-        assert!(glob(b"*/toa.yaml", b"imp/a/b/imp_x/toa.yaml"));
-        assert!(glob(b"*.notes/*", b"ip/a/ip_x.notes/1.md"));
-        assert!(!glob(b"*/toa.yaml", b"toa.yaml"));
-        assert!(glob(b"*.removed.json", b"a/b.removed.json"));
+    fn the_ssh_probe_and_handshake_share_a_deadline() {
+        use super::*;
+        use std::process::Command;
+        let scratch = crate::tmp::TempDir::new_in(&std::env::temp_dir()).unwrap();
+        let repo = scratch.path().join("fetch");
+        let git = BuiltinGit { network_timeout: Duration::from_millis(400), isolated: true, ..BuiltinGit::new() };
+        git.init_bare(&repo).unwrap();
+        let cfg = repo.join("config");
+        let original = std::fs::read_to_string(&cfg).unwrap();
+        let mut unrelated = Command::new("sleep").arg("60").spawn().unwrap();
+        for variant in ["auto", "ssh"] {
+            // With auto, the command hangs during feature detection. With ssh, it hangs during the handshake.
+            std::fs::write(
+                &cfg,
+                format!(
+                    "{original}\n[core]\n\tsshCommand = \"sh -c 'sleep 60' helper\"\n[ssh]\n\tvariant = {variant}\n"
+                ),
+            )
+            .unwrap();
+            let started = Instant::now();
+            let result = git.fetch(
+                &repo,
+                "ssh://example.invalid/repo",
+                &["refs/heads/main:refs/toa/test"],
+                crate::git::Depth::Latest,
+            );
+            let alive = unrelated.try_wait().unwrap().is_none();
+            if !matches!(result, Err(GitError::TimedOut(_))) || !alive || started.elapsed() >= Duration::from_secs(5) {
+                let _ = unrelated.kill();
+                let _ = unrelated.wait();
+                panic!("{variant}: {result:?}, unrelated child running: {alive}");
+            }
+        }
+        let _ = unrelated.kill();
+        let _ = unrelated.wait();
     }
+
+    use super::*;
 
     #[test]
     fn repositories_it_cannot_read() {

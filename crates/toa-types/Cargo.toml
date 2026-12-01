@@ -1,6 +1,6 @@
 [package]
 name = "toa-types"
-description = "The five types of TOA 0.1 (ip, imp, tb, ver, doc): their fields, checks at sealing and readable names. Pure: no files, no processes."
+description = "The types of TOA 0.2 (ifc, ckt, tbn, tpl, evd, adp, doc, lib): their type checks, readable names and the reading of netlists. Pure: no files, no processes."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

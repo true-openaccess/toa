@@ -1,5 +1,5 @@
-//! Small checks of values, the shapes the type specifications ask for (`spec/types/*.schema.json`),
-//! without a JSON Schema engine.
+//! Small checks of values, the shapes the type specifications ask for, without a JSON Schema
+//! engine. Every problem here is one of format: an error that `-f` does not let pass.
 
 use toa_core::manifest::{Node, Value};
 use toa_core::name::{self, Form};
@@ -8,10 +8,10 @@ use toa_core::Problem;
 /// Problems of one object, each at `<file>:<keys and indexes>`.
 pub(crate) struct V<'a> {
     pub out: &'a mut Vec<Problem>,
-    /// `types/ckt` and the like.
+    /// The section of the type specification, such as `13.4`.
     pub section: &'static str,
-    /// `toa.yaml` or `lock.json`.
-    pub file: &'static str,
+    /// The file the values are in, such as `ckt.yaml`.
+    pub file: String,
 }
 
 impl V<'_> {
@@ -133,7 +133,7 @@ pub(crate) fn join(at: &str, key: &str) -> String {
 
 fn shown(at: &str) -> &str {
     if at.is_empty() {
-        "the manifest"
+        "the type file"
     } else {
         at
     }
@@ -172,50 +172,6 @@ pub(crate) fn letter_us(c: char) -> bool {
     c.is_ascii_alphabetic() || c == '_'
 }
 
-/// A short name of a process: `[a-z][a-z0-9_-]{0,39}`.
-pub(crate) fn process_name(s: &str) -> bool {
-    word(s, lower, lower_digit_us_dash, 0, 39)
-}
-
-/// A path of a file in an object: 1 to 7 levels of `[A-Za-z0-9_][A-Za-z0-9._-]{0,63}`, at most 80
-/// characters.
-pub(crate) fn file_path(s: &str) -> bool {
-    let levels: Vec<&str> = s.split('/').collect();
-    s.len() <= 80
-        && (1..=7).contains(&levels.len())
-        && levels
-            .iter()
-            .all(|l| word(l, alnum_us, |c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'), 0, 63))
-}
-
-/// The name of a testbench: `tb_[a-z0-9_]{1,36}`.
-pub(crate) fn tb_name(s: &str) -> bool {
-    s.strip_prefix("tb_").is_some_and(|r| (1..=36).contains(&r.len()) && r.chars().all(lower_digit_us))
-}
-
-/// The id of a metric: `[a-zA-Z][a-zA-Z0-9_]{0,31}`.
-pub(crate) fn metric_id(s: &str) -> bool {
-    word(s, letter, alnum_us, 0, 31)
-}
-
-/// A full metric name `<testbench name>.<id>`.
-pub(crate) fn full_metric(s: &str) -> bool {
-    s.split_once('.').is_some_and(|(t, i)| tb_name(t) && metric_id(i))
-}
-
-/// A subcircuit name: `[A-Za-z_][A-Za-z0-9_]{0,63}`.
-pub(crate) fn subcircuit(s: &str) -> bool {
-    word(s, letter_us, alnum_us, 0, 63)
-}
-
-pub(crate) fn hex64(s: &str) -> bool {
-    s.len() == 64 && s.chars().all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
-}
-
-pub(crate) fn hex40(s: &str) -> bool {
-    s.len() == 40 && s.chars().all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
-}
-
 /// A file name without `/` or `\`.
 pub(crate) fn file_name(s: &str) -> bool {
     !s.is_empty() && !s.contains(['/', '\\'])
@@ -227,21 +183,11 @@ mod tests {
 
     #[test]
     fn shapes() {
-        assert!(file_path("a/b.scs") && file_path("_x") && !file_path("/a") && !file_path("a//b") && !file_path(".a"));
-        assert!(!file_path(&"a/".repeat(7).add_end("b")));
-        assert!(tb_name("tb_offset") && !tb_name("tb_") && !tb_name("tb_Off"));
-        assert!(full_metric("tb_offset.offset") && !full_metric("tb_offset") && !full_metric("x.offset"));
-        assert!(process_name("sky130") && process_name("s") && !process_name("Sky130") && !process_name("1x"));
-        assert!(subcircuit("dyn_latch_cmp") && !subcircuit("1a"));
-    }
-
-    trait AddEnd {
-        fn add_end(self, s: &str) -> String;
-    }
-    impl AddEnd for String {
-        fn add_end(mut self, s: &str) -> String {
-            self.push_str(s);
-            self
-        }
+        assert!(file_name("models.lib") && !file_name("a/b") && !file_name(r"a\b") && !file_name(""));
+        // the first character, then 0 or more of the rest
+        assert!(word("x", lower, lower_digit_us, 0, usize::MAX) && !word("X", lower, lower_digit_us, 0, usize::MAX));
+        assert!(
+            word("dyn_latch", letter_us, alnum_us, 0, usize::MAX) && !word("1a", letter_us, alnum_us, 0, usize::MAX)
+        );
     }
 }

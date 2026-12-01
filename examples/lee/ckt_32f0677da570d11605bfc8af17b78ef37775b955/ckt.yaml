@@ -1,0 +1,6 @@
+ifc: ifc_afe8e160fd6d950d8b1523099bab2640b4526e25
+subckt: dyn_latch_cmp
+form: transistor
+process: example
+files:
+  netlist: [dyn_latch_cmp.scs]

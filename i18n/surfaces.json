@@ -4,6 +4,16 @@
   "about": "Every kind of text of TOA there is to translate, a surface: where its English is, where each language's translation goes, and who keeps it. Paths are relative to the root of the repository. scripts/i18n/status.py reads this file.",
   "surfaces": [
     {
+      "id": "spec-0.2",
+      "title": "The standard 0.2: its chapters, type specifications and annexes",
+      "kind": "document",
+      "source": "spec/0.2/en/*.md",
+      "translation": "spec/0.2/{lang}/{name}",
+      "stamp": "en/{name}",
+      "owner": "spec",
+      "notes": "Each translated part starts with <!-- translated from en/<part> sha256:<12 hex> -->, written by scripts/spec/build.py --stamp, which also compares the structure of the two languages. Chapters 12 to 19 hold the type specifications; the field definitions, spec/0.2/types/*.schema.json, are English only. The combined texts, spec/0.2/toa-0.2.md and spec/0.2/toa-0.2.<lang>.md, are assembled from the parts and are not translated on their own."
+    },
+    {
       "id": "spec-0.1",
       "title": "The standard 0.1: its chapters and annexes",
       "kind": "document",
@@ -15,7 +25,7 @@
     },
     {
       "id": "spec-types",
-      "title": "The type specifications",
+      "title": "The type specifications (0.1)",
       "kind": "document",
       "source": "spec/types/en/*.md",
       "translation": "spec/types/{lang}/{name}",
@@ -29,7 +39,7 @@
       "kind": "glossary",
       "translation": "i18n/{lang}/glossary.json",
       "owner": "spec",
-      "notes": "The English terms are the only normative ones (spec/0.1/en/ch01.md, 1.4). Every term of a glossary is counted; there is no English list to compare it with."
+      "notes": "The English terms are the only normative ones (spec/0.2/en/ch01.md and spec/0.1/en/ch01.md, 1.4). Every term of a glossary is counted; there is no English list to compare it with."
     },
     {
       "id": "site-pages",
@@ -86,12 +96,12 @@
     },
     {
       "what": "Data",
-      "where": "spec/vectors/, tests/, examples/",
+      "where": "spec/vectors/, spec/0.2/vectors/, tests/, examples/",
       "why": "Test data and examples, read by tools."
     },
     {
       "what": "The field definitions of the types",
-      "where": "spec/types/*.schema.json",
+      "where": "spec/0.2/types/*.schema.json, spec/types/*.schema.json",
       "why": "Machine-readable; the type specifications carry the explanations."
     },
     {

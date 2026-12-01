@@ -21,3 +21,12 @@ gix = { version = "0.91", default-features = false, features = ["sha1", "blockin
 reqwest = { version = "0.13", default-features = false, features = ["blocking"], optional = true }
 serde_json.workspace = true
 serde.workspace = true
+regex.workspace = true
+
+# ending a process and what it started on a timeout, through the system's own interfaces (7.3);
+# both are already in the dependency tree, through gitoxide and reqwest
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }

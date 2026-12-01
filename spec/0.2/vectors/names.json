@@ -1,0 +1,340 @@
+{
+  "about": "Object names, the reserved form and draft names (2.1, 2.4). See README.md.",
+  "vectors": [
+    {
+      "value": "ifc_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1"
+    },
+    {
+      "value": "ckt_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1"
+    },
+    {
+      "value": "tbn_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1"
+    },
+    {
+      "value": "tpl_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1"
+    },
+    {
+      "value": "evd_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1"
+    },
+    {
+      "value": "adp_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1"
+    },
+    {
+      "value": "doc_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1"
+    },
+    {
+      "value": "lib_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1"
+    },
+    {
+      "value": "tb_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "The prefix of the testbenches of 0.1; in 0.2 an unregistered prefix, still an object name."
+    },
+    {
+      "value": "lay_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "A prefix no type is registered for is still an object name."
+    },
+    {
+      "value": "x9_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Prefix of 2 characters: a letter, then a digit."
+    },
+    {
+      "value": "abcdefgh_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": true,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Prefix of 8 characters, the longest."
+    },
+    {
+      "value": "a_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Prefix of 1 character."
+    },
+    {
+      "value": "abcdefghi_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Prefix of 9 characters."
+    },
+    {
+      "value": "1p_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Prefix starting with a digit."
+    },
+    {
+      "value": "IFC_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Upper case in the prefix."
+    },
+    {
+      "value": "ifc_423D2049B4789CEDDF09078513C8B3EDBEDFC267",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Upper-case hexadecimal."
+    },
+    {
+      "value": "ifc_423d2049b4789ceddf09078513c8b3edbedfc26",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "39 hexadecimal digits."
+    },
+    {
+      "value": "ifc_423d2049b4789ceddf09078513c8b3edbedfc2670",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "41 hexadecimal digits."
+    },
+    {
+      "value": "my_ifc_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Two underscores."
+    },
+    {
+      "value": "ifc-423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "No underscore."
+    },
+    {
+      "value": "ifc_423d2049b4789ceddf09078513c8b3edbedfc267\n",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "A line end after the name: the whole string must match."
+    },
+    {
+      "value": " ifc_423d2049b4789ceddf09078513c8b3edbedfc267",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "A space before the name."
+    },
+    {
+      "value": "tb_ac",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "An ordinary string; other lengths than 40 and 64 have no special meaning."
+    },
+    {
+      "value": "",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "The empty string."
+    },
+    {
+      "value": "ifc_74914dd02bc28b34dab5c3357a4a705d01cd04ba83eedbcc1121db8c52487d76",
+      "object_name": false,
+      "reserved": true,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "Reserved for a later hash algorithm: not an object name in 0.2; tools do not enter, rename or remove it."
+    },
+    {
+      "value": "ifc_74914dd02bc28b34dab5c3357a4a705d01cd04ba83eedbcc1121db8c52487d7",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.1",
+      "note": "63 digits: neither an object name nor the reserved form."
+    },
+    {
+      "value": "ckt_draft-lee-sky130",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": true,
+      "section": "2.4"
+    },
+    {
+      "value": "ifc_draft-1",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": true,
+      "section": "2.4",
+      "note": "A tag of one digit."
+    },
+    {
+      "value": "tpl_draft-a",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": true,
+      "section": "2.4",
+      "note": "A tag of one letter."
+    },
+    {
+      "value": "lay_draft-x",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": true,
+      "section": "2.4",
+      "note": "Any prefix."
+    },
+    {
+      "value": "ckt_draft-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": true,
+      "section": "2.4",
+      "note": "The whole draft name has 64 characters, the longest a name may have (3.1)."
+    },
+    {
+      "value": "abcdefgh_draft-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": true,
+      "section": "2.4",
+      "note": "A prefix of 8 characters, and a draft name of 64 characters."
+    },
+    {
+      "value": "ckt_draft-x-",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": true,
+      "section": "2.4",
+      "note": "A tag may end with a hyphen; it only has to start with a letter or digit."
+    },
+    {
+      "value": "ckt_draft-",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "An empty tag."
+    },
+    {
+      "value": "ckt_draft--x",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "A tag starting with a hyphen."
+    },
+    {
+      "value": "ckt_draft-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "The whole draft name has 65 characters, more than a name may have (3.1)."
+    },
+    {
+      "value": "ckt_draft-Lee",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "Upper case in the tag."
+    },
+    {
+      "value": "ckt_draft-a.b",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "A dot in the tag; names of sidecar files start with a draft name and a dot."
+    },
+    {
+      "value": "ckt_draft-a_b",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "An underscore in the tag."
+    },
+    {
+      "value": "ckt_draft_x",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "No hyphen after 'draft'."
+    },
+    {
+      "value": "ckt_draft-x\n",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "A line end after the name."
+    },
+    {
+      "value": "ckt_draft-x.notes",
+      "object_name": false,
+      "reserved": false,
+      "draft_name": false,
+      "section": "2.4",
+      "note": "The notes directory of a draft: a name beside a draft, not a draft name."
+    }
+  ]
+}

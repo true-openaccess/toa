@@ -1,0 +1,13 @@
+kind: sim
+dut: ckt_2ae5b68c15ab6ad54291fff4283c5516c96c242c
+tbn: tbn_35e15e044ae7968ccd79b466e782f2b2d3b97322
+conditions:
+  parameters: {vdd: 1.8}
+  options: {temp: -40}
+  models:
+  - {file: models.lib, section: tt}
+environment:
+  simulator: {name: spectre, version: '23.1.0', command: spectre input.scs +aps -format psfascii -raw results}
+  analysis: {python: '3.11.9'}
+metrics:
+  offset: 1.7e-3

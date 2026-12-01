@@ -1,0 +1,160 @@
+{"toa": "codes/1"}
+{"code": "E_ADP_PINS", "level": "error", "spec": "17.5", "raise": false, "meaning": "the pins of an adapter do not join the pins of its two module definitions"}
+{"code": "E_CKT_RNL", "level": "error", "spec": "13.4", "raise": true, "meaning": "RNL reads a netlist of the circuit with an error (a check of content)"}
+{"code": "E_COLUMN_UNKNOWN", "level": "error", "spec": "3.3.1", "raise": false, "meaning": "a column of dependencies or references this tool does not know, where it must"}
+{"code": "E_DERIVE_BASE", "level": "error", "spec": "3.4", "raise": false, "meaning": "the object a draft is derived from cannot be read"}
+{"code": "E_DERIVE_DEFINITION", "level": "error", "spec": "9", "raise": false, "meaning": "the field definition of the type cannot be used to derive a draft"}
+{"code": "E_DERIVE_EXISTS", "level": "error", "spec": "2.4", "raise": false, "meaning": "the draft to be written is there already"}
+{"code": "E_DERIVE_MANIFEST", "level": "error", "spec": "3.2", "raise": false, "meaning": "the object to derive from has no readable toa.yaml"}
+{"code": "E_DERIVE_NAME", "level": "error", "spec": "2.1", "raise": false, "meaning": "what is given to derive from is not an object directory"}
+{"code": "E_DOC_README", "level": "error", "spec": "18.4", "raise": true, "meaning": "a document has no README.md (a check of content)"}
+{"code": "E_DRAFT_NAME", "level": "error", "spec": "2.4", "raise": false, "meaning": "a draft name is not of the form <prefix>_draft-<tag>"}
+{"code": "E_EVD_COMMAND", "level": "error", "spec": "16.6", "raise": false, "meaning": "the simulator command of an evidence record names a path of the machine it ran on"}
+{"code": "E_EVD_DRAFT", "level": "error", "spec": "16.6", "raise": false, "meaning": "an evidence record names a draft"}
+{"code": "E_EVD_INPUT", "level": "error", "spec": "16.6", "raise": false, "meaning": "the input of an evidence record does not agree with its testbench or test plan"}
+{"code": "E_EVD_RUN", "level": "error", "spec": "7.6", "raise": false, "meaning": "a run directory a record is drafted from is not as it was assembled, or not of the kind run"}
+{"code": "E_EVD_TEST", "level": "error", "spec": "16.6", "raise": false, "meaning": "an evidence record and the test of its plan it names differ in their inputs, or the plan has no such test"}
+{"code": "E_EVIDENCE", "level": "error", "spec": "16.2", "raise": false, "meaning": "an evidence file of a record is missing or of a wrong form"}
+{"code": "E_FETCH_EXISTS", "level": "error", "spec": "7.3", "raise": false, "meaning": "what fetching would write is there already and is not this object"}
+{"code": "E_FETCH_FILE", "level": "error", "spec": "7.3", "raise": false, "meaning": "the object has no such file"}
+{"code": "E_FETCH_LISTING", "level": "error", "spec": "7.3", "raise": false, "meaning": "the files of an object fetched cannot be listed"}
+{"code": "E_FETCH_WRITE", "level": "error", "spec": "7.3", "raise": false, "meaning": "an object fetched cannot be written"}
+{"code": "E_FIELD", "level": "error", "spec": "3.2.1", "raise": false, "meaning": "a field does not have the form its definition gives"}
+{"code": "E_FIELD_DEFINITION", "level": "error", "spec": "9", "raise": false, "meaning": "the field definition of a type cannot be used: it does not read, or its marks conflict"}
+{"code": "E_FIELD_MISSING", "level": "error", "spec": "3.2.1", "raise": false, "meaning": "a required field is missing"}
+{"code": "E_FIELD_UNKNOWN", "level": "error", "spec": "3.2.4", "raise": false, "meaning": "a field that is not defined, where only defined fields are allowed"}
+{"code": "E_FILES_EXTRA", "level": "error", "spec": "3.5", "raise": true, "meaning": "the object holds files its type does not have (a check of content)"}
+{"code": "E_FILE_MISSING", "level": "error", "spec": "3.5", "raise": false, "meaning": "a file the object lists is not in it"}
+{"code": "E_FILL_IN", "level": "error", "spec": "7.1", "raise": false, "meaning": "a place still holds TOA-FILL-IN"}
+{"code": "E_FORMAT", "level": "error", "spec": "3.2.4", "raise": false, "meaning": "toa.yaml is of a format this tool does not seal"}
+{"code": "E_HASH", "level": "error", "spec": "2.2", "raise": false, "meaning": "the hash of the object cannot be computed, or does not agree with git"}
+{"code": "E_HISTORY", "level": "error", "spec": "3.4", "raise": false, "meaning": "history.json is missing, does not read, or does not agree with base"}
+{"code": "E_IFC_RNL", "level": "error", "spec": "12.4", "raise": true, "meaning": "RNL reads symbol.rnl with an error (a check of content)"}
+{"code": "E_INDEX_HISTORY", "level": "error", "spec": "8.3", "raise": false, "meaning": "history.json of an object of a library cannot be read for the index"}
+{"code": "E_INDEX_LIBRARY", "level": "error", "spec": "8.3", "raise": false, "meaning": "a library cannot be read for the index"}
+{"code": "E_LATEST", "level": "error", "spec": "5.2", "raise": false, "meaning": "a latest mark of a library list is wrong"}
+{"code": "E_LIB_ATTRIBUTES", "level": "error", "spec": "6.1", "raise": false, "meaning": "the library has no .gitattributes with * -text"}
+{"code": "E_LIB_DRAFT", "level": "error", "spec": "2.4", "raise": false, "meaning": "a draft in a library"}
+{"code": "E_LIB_EMPTY_DIR", "level": "error", "spec": "6.4", "raise": false, "meaning": "an empty directory in a library"}
+{"code": "E_LIB_FORMAT", "level": "error", "spec": "6.1", "raise": false, "meaning": "the repository of a library does not use SHA-1"}
+{"code": "E_LIB_GITMODULES", "level": "error", "spec": "6.1", "raise": false, "meaning": "a library has a .gitmodules"}
+{"code": "E_LIB_HISTORY", "level": "error", "spec": "6.4", "raise": false, "meaning": "the history of an object of a library does not agree with the objects it names"}
+{"code": "E_LIB_LISTING", "level": "error", "spec": "6.4", "raise": false, "meaning": "the files of a library cannot be listed"}
+{"code": "E_LIB_MEMBERS", "level": "error", "spec": "19.5", "raise": false, "meaning": "a frozen library has no member"}
+{"code": "E_LIB_MODE", "level": "error", "spec": "6.1", "raise": false, "meaning": "a file of a library has a mode other than a plain file"}
+{"code": "E_LIB_NAME", "level": "error", "spec": "6.2", "raise": false, "meaning": "a name in a library is not one a library may hold"}
+{"code": "E_LIB_NOTES", "level": "error", "spec": "4.1", "raise": false, "meaning": "a note beside an object is of a wrong form"}
+{"code": "E_LIB_NOTE_CHANGED", "level": "error", "spec": "4.1", "raise": false, "meaning": "a note beside an object was changed against the base"}
+{"code": "E_LIB_NOT_DIR", "level": "error", "spec": "6.4", "raise": false, "meaning": "an object name that is not a directory"}
+{"code": "E_LIB_READ", "level": "error", "spec": "6.4", "raise": false, "meaning": "a file of a library cannot be read"}
+{"code": "E_LIB_SIDECAR", "level": "error", "spec": "4", "raise": false, "meaning": "a sidecar file or directory without its object, or of a wrong form"}
+{"code": "E_LIB_TREE_FORM", "level": "error", "spec": "7.4", "raise": false, "meaning": "an object of a library does not keep the rules of its files"}
+{"code": "E_LIB_TREE_HASH", "level": "error", "spec": "6.4", "raise": false, "meaning": "the hash of an object of a library is not its name"}
+{"code": "E_LIB_YAML", "level": "error", "spec": "6.1", "raise": false, "meaning": "library.yaml is not of its form"}
+{"code": "E_LICENSE", "level": "error", "spec": "3.2.2", "raise": true, "meaning": "license is not an SPDX expression (a check of content)"}
+{"code": "E_LICENSE_HEADER", "level": "error", "spec": "13.3", "raise": true, "meaning": "a license header names a license, LicenseRef- or exception the license of the object does not (a check of content)"}
+{"code": "E_LICENSE_TEXT", "level": "error", "spec": "3.2.2", "raise": true, "meaning": "the text of a licence the object needs is missing (a check of content)"}
+{"code": "E_MANIFEST_BYTES", "level": "error", "spec": "3.2", "raise": false, "meaning": "toa.yaml or a type file has bytes YAML of TOA does not allow"}
+{"code": "E_MANIFEST_SYNTAX", "level": "error", "spec": "3.2", "raise": false, "meaning": "toa.yaml or a type file is not YAML of the form TOA allows"}
+{"code": "E_MC_METRIC", "level": "error", "spec": "16.3", "raise": false, "meaning": "the statistics of a metric do not agree with samples.csv"}
+{"code": "E_MC_SAMPLES", "level": "error", "spec": "16.3", "raise": false, "meaning": "samples.csv of a Monte Carlo record is missing or of a wrong form, or the statistics written are not those it gives"}
+{"code": "E_NAME", "level": "error", "spec": "2.1", "raise": false, "meaning": "not an object name or a draft name"}
+{"code": "E_NAME_MISMATCH", "level": "error", "spec": "7.4", "raise": false, "meaning": "the hash of the files is not the name of the object"}
+{"code": "E_NETLIST", "level": "error", "spec": "13.4", "raise": true, "meaning": "a netlist or Verilog-A file says what a file of an object does not: an include out of the object, a .lib, a listed netlist not included (a check of content)"}
+{"code": "E_NEW_EXISTS", "level": "error", "spec": "2.4", "raise": false, "meaning": "the draft or record to be written is there already"}
+{"code": "E_PIN_TWICE", "level": "error", "spec": "12.4", "raise": false, "meaning": "a pin name is there twice"}
+{"code": "E_PROBE", "level": "error", "spec": "14.4", "raise": true, "meaning": "a netlist of a testbench writes a name inside the block that is not a probe (a check of content)"}
+{"code": "E_PUBLISH_ADDRESS", "level": "error", "spec": "5.3", "raise": false, "meaning": "the library is published to another address than its sources say"}
+{"code": "E_PUBLISH_DRAFT", "level": "error", "spec": "7.2", "raise": false, "meaning": "a draft in a library being tidied"}
+{"code": "E_PUBLISH_FILE_LINE", "level": "error", "spec": "5.3", "raise": false, "meaning": "a file line in a list of a library"}
+{"code": "E_PUBLISH_MARK", "level": "error", "spec": "5.2", "raise": false, "meaning": "a latest mark asked for an object not in this library"}
+{"code": "E_PUBLISH_READ", "level": "error", "spec": "5.3", "raise": false, "meaning": "a file of a library being tidied cannot be read"}
+{"code": "E_RELATIONS", "level": "error", "spec": "3.3.1", "raise": false, "meaning": "dependencies or references are not of their form"}
+{"code": "E_REMOVAL", "level": "error", "spec": "4.2", "raise": false, "meaning": "a removal record is wrong"}
+{"code": "E_REMOVAL_EXISTS", "level": "error", "spec": "4.2", "raise": false, "meaning": "the removal record to be written is there already"}
+{"code": "E_REMOVAL_FORM", "level": "error", "spec": "4.2", "raise": false, "meaning": "a removal record would not be of its form"}
+{"code": "E_REMOVAL_LIBRARY", "level": "error", "spec": "4.2", "raise": false, "meaning": "the library of an object to be removed is not known"}
+{"code": "E_REMOVAL_OBJECT", "level": "error", "spec": "4.2", "raise": false, "meaning": "the object to be removed does not verify from its files"}
+{"code": "E_REMOVAL_READ", "level": "error", "spec": "4.2", "raise": false, "meaning": "the object to be removed cannot be read"}
+{"code": "E_RULE", "level": "error", "spec": "", "raise": false, "meaning": "a screening rule of a rules table found an error"}
+{"code": "E_RUN", "level": "error", "spec": "7.6", "raise": false, "meaning": "a run cannot be assembled"}
+{"code": "E_RUN_COLUMN", "level": "error", "spec": "7.6", "raise": false, "meaning": "an object of a run has dependencies of a column this tool does not know"}
+{"code": "E_RUN_FIELD", "level": "error", "spec": "7.6", "raise": false, "meaning": "an object of a run does not keep its field definition (its hash alone is not trusted)"}
+{"code": "E_RUN_FIND", "level": "error", "spec": "7.6", "raise": false, "meaning": "an object of a run is not found"}
+{"code": "E_RUN_INPUT", "level": "error", "spec": "7.6", "raise": false, "meaning": "the input of a run does not agree with its testbench"}
+{"code": "E_RUN_LANGUAGE", "level": "error", "spec": "7.6", "raise": false, "meaning": "a file of a run in a language the run cannot include"}
+{"code": "E_RUN_MODEL", "level": "error", "spec": "7.6", "raise": false, "meaning": "a model of a run cannot be matched to a file of this machine"}
+{"code": "E_RUN_NAMES", "level": "error", "spec": "7.6", "raise": false, "meaning": "the names of subcircuits of a run cannot be told apart"}
+{"code": "E_RUN_PROBE", "level": "error", "spec": "7.6", "raise": false, "meaning": "a probe of a run is ambiguous, is misplaced, or leads to no net of the circuit tested"}
+{"code": "E_RUN_READ", "level": "error", "spec": "7.6", "raise": false, "meaning": "a run input file or object directory cannot be fully read"}
+{"code": "E_RUN_SUBCKT", "level": "error", "spec": "7.6", "raise": false, "meaning": "the subckt of a circuit is not defined in its netlists"}
+{"code": "E_RUN_TBN", "level": "error", "spec": "7.6", "raise": false, "meaning": "the netlists of a testbench declare a parameter or set an option the conditions give"}
+{"code": "E_SEAL_BASE", "level": "error", "spec": "7.1", "raise": false, "meaning": "the base of a draft cannot be found or read"}
+{"code": "E_SEAL_CHANGED", "level": "error", "spec": "7.1", "raise": false, "meaning": "a draft changed during sealing, or an existing frozen object no longer agrees with its name"}
+{"code": "E_SEAL_CYCLE", "level": "error", "spec": "7.1", "raise": false, "meaning": "drafts name each other in a cycle"}
+{"code": "E_SEAL_DUPLICATE", "level": "error", "spec": "7.1", "raise": false, "meaning": "two drafts of the same name"}
+{"code": "E_SEAL_EXISTS", "level": "error", "spec": "7.1", "raise": false, "meaning": "the name of the new object is taken by something else"}
+{"code": "E_SEAL_GIT_HASH", "level": "error", "spec": "7.1", "raise": false, "meaning": "git gives another hash for the object, by the settings of the repository"}
+{"code": "E_SEAL_NAME", "level": "error", "spec": "7.1", "raise": false, "meaning": "a draft has a name sealing does not take"}
+{"code": "E_SEAL_NOTES", "level": "error", "spec": "7.1", "raise": false, "meaning": "a note of a draft differs from the note of the object of that name"}
+{"code": "E_SEAL_NO_GIT", "level": "error", "spec": "7.1", "raise": false, "meaning": "in a git repository, but git is not installed: the hash cannot be checked"}
+{"code": "E_SEAL_READ", "level": "error", "spec": "7.1", "raise": false, "meaning": "a draft cannot be read"}
+{"code": "E_SEAL_SEALED_NAME", "level": "error", "spec": "7.1", "raise": false, "meaning": "a draft name where only an object name is allowed"}
+{"code": "E_SEAL_UNKNOWN_DRAFT", "level": "error", "spec": "7.1", "raise": false, "meaning": "a draft names a draft that is not beside it"}
+{"code": "E_SOCKET", "level": "error", "spec": "14.4", "raise": true, "meaning": "the socket of a testbench is defined in its netlists, not instantiated, or of the wrong number of terminals (a check of content)"}
+{"code": "E_SOURCE_LIST", "level": "error", "spec": "5.1", "raise": false, "meaning": "a source list is not of its form"}
+{"code": "E_SOURCE_NAME", "level": "error", "spec": "5.1", "raise": false, "meaning": "a local source of an object line holds another object than the line names"}
+{"code": "E_SUBCKT", "level": "error", "spec": "13.4", "raise": true, "meaning": "the subckt of a circuit is not defined in its netlists (a check of content)"}
+{"code": "E_SUBCKT_PORTS", "level": "error", "spec": "13.4", "raise": true, "meaning": "the ports of the subckt do not agree with the pins of the module definition (a check of content)"}
+{"code": "E_SYMBOL_PINS", "level": "error", "spec": "12.4", "raise": true, "meaning": "the terminals of symbol.rnl do not agree with the pins (a check of content)"}
+{"code": "E_TBN_OPTION", "level": "error", "spec": "14.4", "raise": true, "meaning": "the netlists of a testbench set an option it declares (a check of content)"}
+{"code": "E_TBN_PARAMETER", "level": "error", "spec": "14.4", "raise": true, "meaning": "the netlists of a testbench declare a parameter it has (a check of content)"}
+{"code": "E_TPL", "level": "error", "spec": "15.4", "raise": false, "meaning": "the tests of a test plan cannot be put together"}
+{"code": "E_TREE_CASE", "level": "error", "spec": "3.1", "raise": false, "meaning": "two names that differ only in case"}
+{"code": "E_TREE_DUPLICATE_PATH", "level": "error", "spec": "3.1", "raise": false, "meaning": "a path listed twice"}
+{"code": "E_TREE_EMPTY_DIR", "level": "error", "spec": "3.1", "raise": false, "meaning": "an empty directory in an object"}
+{"code": "E_TREE_EXECUTABLE", "level": "error", "spec": "3.1", "raise": false, "meaning": "an executable file in an object"}
+{"code": "E_TREE_KIND", "level": "error", "spec": "3.1", "raise": false, "meaning": "something other than a plain file or a directory in an object"}
+{"code": "E_TREE_NAME", "level": "error", "spec": "3.1", "raise": false, "meaning": "a name of a file or directory TOA does not allow"}
+{"code": "E_TREE_NESTED_OBJECT", "level": "error", "spec": "3.1", "raise": false, "meaning": "an object or a draft inside an object"}
+{"code": "E_TREE_NO_MANIFEST", "level": "error", "spec": "3.1", "raise": false, "meaning": "an object or a draft without toa.yaml"}
+{"code": "E_TREE_UNLISTED_DIR", "level": "error", "spec": "3.1", "raise": false, "meaning": "a directory that is not listed in a listing"}
+{"code": "E_TYPE_DEPENDENCY", "level": "error", "spec": "3.5", "raise": false, "meaning": "an object a type file names is not in dependencies"}
+{"code": "E_TYPE_FIELD", "level": "error", "spec": "9", "raise": false, "meaning": "a type file does not keep its field definition"}
+{"code": "E_TYPE_FILE", "level": "error", "spec": "3.5", "raise": false, "meaning": "the type file is missing or does not read"}
+{"code": "E_TYPE_PREFIX", "level": "error", "spec": "3.2.1", "raise": false, "meaning": "type is not the prefix of the name, or a named object is not of the prefix asked"}
+{"code": "E_UNDEFINED", "level": "error", "spec": "13.4", "raise": true, "meaning": "a netlist instantiates a subcircuit that is defined nowhere (a check of content)"}
+{"code": "E_USES", "level": "error", "spec": "13.4", "raise": true, "meaning": "a key of uses is wrong: defined in the object itself, or not a circuit (a check of content)"}
+{"code": "I_ELEMENTS", "level": "info", "spec": "13.4", "raise": true, "meaning": "cells left to the device definition files, which are not read here"}
+{"code": "I_EXTERNAL_DEP", "level": "info", "spec": "6.4", "raise": true, "meaning": "an object depends on an object not in this library"}
+{"code": "I_MODEL_CARD", "level": "info", "spec": "13.4", "raise": true, "meaning": "a model card whose kind the tool cannot tell: models of a process stay outside the object"}
+{"code": "I_OBJECT_GONE", "level": "info", "spec": "6.4", "raise": true, "meaning": "an object of the base is gone and left no removal record"}
+{"code": "I_RULE", "level": "info", "spec": "", "raise": false, "meaning": "a screening rule of a rules table found something to tell"}
+{"code": "I_SAME_FILES", "level": "info", "spec": "8.3", "raise": true, "meaning": "the same files in objects of no declared lineage"}
+{"code": "I_SEAL_WAITS", "level": "info", "spec": "7.1", "raise": false, "meaning": "a draft waits for a draft it names"}
+{"code": "W_BASE_PREFIX", "level": "warning", "spec": "3.4", "raise": true, "meaning": "base names an object of another prefix"}
+{"code": "W_CASE", "level": "warning", "spec": "13.4", "raise": true, "meaning": "names in a netlist that differ only in case"}
+{"code": "W_CLEANUP", "level": "warning", "spec": "1.2", "raise": false, "meaning": "a temporary directory could not be removed"}
+{"code": "W_COLUMN_UNKNOWN", "level": "warning", "spec": "3.3.1", "raise": true, "meaning": "a column of dependencies or references this tool does not know"}
+{"code": "W_CONFIG_UNUSED", "level": "warning", "spec": "15.4", "raise": true, "meaning": "a config no test uses"}
+{"code": "W_EVD_TEST", "level": "warning", "spec": "16.6", "raise": true, "meaning": "the test plan an evidence record names is not on this machine: whether the record has its inputs is not checked"}
+{"code": "W_FILE_UNCHECKED", "level": "warning", "spec": "3.3.1", "raise": true, "meaning": "a file dependency without match or sha256"}
+{"code": "W_FILE_UNJUDGED", "level": "warning", "spec": "3.5", "raise": true, "meaning": "a file the type does not know, kept as it is"}
+{"code": "W_FORMAT_NEWER", "level": "warning", "spec": "3.2.4", "raise": false, "meaning": "toa.yaml is of a newer format than this tool knows"}
+{"code": "W_HOST", "level": "warning", "spec": "11", "raise": false, "meaning": "a host was not connected to"}
+{"code": "W_INDEX_DATES", "level": "warning", "spec": "8.3", "raise": false, "meaning": "the dates of an index cannot all be told"}
+{"code": "W_LARGE", "level": "warning", "spec": "7.1", "raise": false, "meaning": "a large file in a draft"}
+{"code": "W_LATEST_BRANCHES", "level": "warning", "spec": "5.2", "raise": true, "meaning": "branches of a library mark different latest objects"}
+{"code": "W_LATEST_CANDIDATES", "level": "warning", "spec": "5.2", "raise": false, "meaning": "a series has more than one newest generation: no latest mark is moved"}
+{"code": "W_LATEST_GONE", "level": "warning", "spec": "5.2", "raise": false, "meaning": "a latest mark names an object no longer in the library"}
+{"code": "W_LEFTOVER", "level": "warning", "spec": "1.2", "raise": false, "meaning": "what a killed run left, to be cleaned"}
+{"code": "W_NO_DEVICES", "level": "warning", "spec": "13.4", "raise": true, "meaning": "a circuit of devices of a process lists no device definition file"}
+{"code": "W_REMOVAL_UNVERIFIED", "level": "warning", "spec": "4.2", "raise": true, "meaning": "a removal record that cannot be checked against the base"}
+{"code": "W_RESERVED_NAME", "level": "warning", "spec": "3.3.1", "raise": true, "meaning": "a name kept for later use"}
+{"code": "W_RULE", "level": "warning", "spec": "", "raise": false, "meaning": "a screening rule of a rules table found something to warn of"}
+{"code": "W_SOURCE_LIST", "level": "warning", "spec": "5.1", "raise": false, "meaning": "reading a source list left something out or could not follow it"}
+{"code": "W_SYMBOL_PORTS", "level": "warning", "spec": "13.4", "raise": true, "meaning": "a terminal name of the symbol is not a port of the subckt"}
+{"code": "W_TBN_UNIT", "level": "warning", "spec": "14.2", "raise": true, "meaning": "a parameter of a testbench has no unit"}
+{"code": "W_TITLE", "level": "warning", "spec": "3.2.1", "raise": true, "meaning": "title should be one short line"}
+{"code": "W_SUBCKT_PORTS", "level": "warning", "spec": "13.4", "raise": false, "meaning": "the netlist does not give a port count the tool can read"}
+{"code": "W_TOP_LEVEL", "level": "warning", "spec": "13.4", "raise": true, "meaning": "a netlist has statements outside definitions at its top level"}

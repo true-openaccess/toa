@@ -1,27 +1,33 @@
-//! Reading a manifest, `toa.yaml` (3.2).
+//! Reading a manifest, `toa.yaml` (3.2), and a type file `<prefix>.yaml` (3.5), which is written
+//! the same way.
 //!
-//! A manifest is written in a subset of YAML that this module reads by itself, without a YAML
-//! library, so that what a value means depends only on the standard:
+//! The files are written in a subset of YAML (3.2.3) that this module reads by itself, without a
+//! YAML library, so that what a value means depends only on the standard:
 //!
 //! - UTF-8 without a byte order mark, LF line ends only, a final LF, no CR, NUL, U+0085, U+2028 or
-//!   U+2029, at most 256 KiB (rule 1);
+//!   U+2029 (rule 1);
 //! - one document whose top is a mapping, nested at most 16 deep; no directives, no `---`, no `...`
-//!   (rule 2 and the tightening of the spec line's answer 2);
+//!   (rule 2);
 //! - no anchors, aliases, tags or complex keys; no duplicate keys; keys are strings (rule 3);
-//! - plain scalars read by the fixed table of rule 4, and strings that must be quoted (rule 5);
-//! - quoted and plain scalars, and flow collections, on a single line; block scalars `|`, `|-`,
-//!   `>`, `>-` without an indentation indicator; no tab outside quoted strings and block scalar
-//!   bodies (the tightening).
+//! - quoted and plain scalars, and flow collections, on a single line; block scalars `|` and `|-`
+//!   only; no tab outside quoted strings and block scalar bodies (rules 4 to 8);
+//! - plain scalars read by the fixed table of rule 9, and strings that must be quoted (rule 10).
 //!
 //! Every scalar keeps the bytes it was read from, so sealing can replace a draft name by changing
 //! only those characters (7.1).
 
 use crate::problem::Problem;
 
-/// Largest manifest (rule 1).
-pub const MAX_BYTES: usize = 256 * 1024;
+/// What a tool must at least read of a manifest, a type file, `history.json`, a note, a source
+/// list beside an object or a removal record (Annex A.1); sealing warns above it (7.1).
+pub const READ_AT_LEAST: usize = 1024 * 1024;
+/// The largest manifest or type file this tool reads; larger ones it refuses (3.2.3 rule 1).
+pub const MAX_BYTES: usize = 16 * READ_AT_LEAST;
 /// Deepest nesting; the top mapping is level 1 (rule 2).
 pub const MAX_DEPTH: usize = 16;
+/// The longest key, in characters as written, quotes included (rule 3): YAML's limit for an
+/// implicit key.
+pub const MAX_KEY: usize = 1024;
 
 /// A byte range in the manifest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,8 +42,8 @@ pub enum Style {
     Plain,
     SingleQuoted,
     DoubleQuoted,
+    /// A block scalar `|` (folded scalars `>` are not in the subset, 3.2.3).
     Literal,
-    Folded,
 }
 
 /// A value read from a manifest.
@@ -96,6 +102,19 @@ impl Node {
     }
 
     /// Visit every node, depth first, with the path of keys and indexes that leads to it.
+    /// Every key of every mapping, with the path to it (the key last).
+    pub fn keys<'a>(&'a self, f: &mut dyn FnMut(&[String], &'a Key)) {
+        self.walk(&mut Vec::new(), &mut |path, n| {
+            if let Value::Map(entries) = &n.value {
+                for (k, _) in entries {
+                    let mut p = path.to_vec();
+                    p.push(k.text.clone());
+                    f(&p, k);
+                }
+            }
+        });
+    }
+
     pub fn walk<'a>(&'a self, path: &mut Vec<String>, f: &mut dyn FnMut(&[String], &'a Node)) {
         f(path, self);
         match &self.value {
@@ -123,8 +142,23 @@ impl Node {
 pub fn parse(bytes: &[u8]) -> Result<Node, Vec<Problem>> {
     let text = check_bytes(bytes)?;
     let lines = split_lines(text);
-    let mut p = Parser { text, lines, depth: 0 };
+    let mut p = Parser { text, lines, depth: 0, in_block: Vec::new() };
     p.document().map_err(|e| vec![e.into_problem()])
+}
+
+/// [`parse`] a file of another name, such as a type file `ckt.yaml` (3.5): the problems name it.
+pub fn parse_as(bytes: &[u8], file: &str) -> Result<Node, Vec<Problem>> {
+    parse(bytes).map_err(|ps| {
+        ps.into_iter()
+            .map(|mut p| {
+                if let Some(rest) = p.path.strip_prefix("toa.yaml") {
+                    p.path = format!("{file}{rest}");
+                }
+                p.message = p.message.replace("the manifest", file).replace("a manifest", file);
+                p
+            })
+            .collect()
+    })
 }
 
 struct Error {
@@ -147,22 +181,32 @@ fn problem(message: &str) -> Vec<Problem> {
 /// Rule 1: the bytes of the whole file.
 fn check_bytes(bytes: &[u8]) -> Result<&str, Vec<Problem>> {
     if bytes.len() > MAX_BYTES {
-        return Err(problem("a manifest has at most 256 KiB"));
+        return Err(problem(&format!("larger than {} MiB, more than this tool reads", MAX_BYTES >> 20)));
     }
     if bytes.starts_with(b"\xef\xbb\xbf") {
-        return Err(problem("a manifest has no byte order mark"));
+        return Err(problem("the manifest starts with a byte order mark, which a manifest does not have"));
     }
     let text = std::str::from_utf8(bytes).map_err(|_| problem("a manifest is UTF-8"))?;
     if text.contains('\r') {
-        return Err(problem("a manifest has LF line ends only, no CR"));
+        return Err(problem("the manifest has a CR: its lines end in LF only"));
     }
-    if let Some(c) = text.chars().find(|c| matches!(c, '\0' | '\u{85}' | '\u{2028}' | '\u{2029}')) {
-        return Err(problem(&format!("a manifest holds no {:?}; write it escaped in a double-quoted string", c)));
+    if let Some(c) = text.chars().find(|&c| !printable(c)) {
+        return Err(problem(&format!(
+            "the manifest holds {:?}, which a manifest does not; write it escaped in a double-quoted string",
+            c
+        )));
     }
     if !text.ends_with('\n') {
         return Err(problem("a manifest ends with a line end"));
     }
     Ok(text)
+}
+
+/// Rule 1: a character a manifest may hold: tab, LF, U+0020 to U+007E, U+00A0 to U+D7FF, U+E000
+/// to U+FFFD and U+10000 to U+10FFFF, but not U+2028, U+2029 or U+FEFF.
+fn printable(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\u{20}'..='\u{7e}' | '\u{a0}'..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..)
+        && !matches!(c, '\u{2028}' | '\u{2029}' | '\u{feff}')
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -191,6 +235,8 @@ struct Parser<'a> {
     text: &'a str,
     lines: Vec<Line>,
     depth: usize,
+    /// The lines that are content of a block scalar (rules 4 and 13 do not look into them).
+    in_block: Vec<bool>,
 }
 
 const WORDS_TO_QUOTE: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
@@ -210,7 +256,7 @@ pub fn plain_value(s: &str) -> Result<Value, String> {
     if is_int(s) {
         return s.parse::<i64>().map(Value::Int).map_err(|_| "integer out of range".into());
     }
-    if s.len() <= 32 && is_float(s) {
+    if is_float(s) {
         if let Ok(f) = s.parse::<f64>() {
             if f.is_finite() {
                 return Ok(Value::Float(f));
@@ -223,6 +269,16 @@ pub fn plain_value(s: &str) -> Result<Value, String> {
     }
     if WORDS_TO_QUOTE.contains(&s.to_ascii_lowercase().as_str()) || s == "=" || s == "<<" {
         return Err(format!("'{s}' must be quoted"));
+    }
+    // rule 11: how a plain scalar read as a string starts, holds and ends
+    if s.starts_with([' ', '?', ':', ',', '[', ']', '{', '}', '#', '&', '*', '!', '|', '>', '\'', '"', '%', '@', '`']) {
+        return Err(format!("'{s}' starts with a character a plain string does not: quote it"));
+    }
+    if s.contains(": ") || s.contains(" #") {
+        return Err(format!("'{s}' holds ': ' or ' #': quote it"));
+    }
+    if s.ends_with(':') || s.ends_with(' ') {
+        return Err(format!("'{s}' ends with ':' or a space: quote it"));
     }
     Ok(Value::Str(s.to_string()))
 }
@@ -298,15 +354,20 @@ impl<'a> Parser<'a> {
     }
 
     fn document(&mut self) -> R<Node> {
+        self.in_block = vec![false; self.lines.len()];
         // lines outside block scalars: tabs, document markers and directives are checked as
         // they are reached; check the markers up front so that the message is clear
         for i in 0..self.lines.len() {
             let raw = self.raw(i);
+            if raw.ends_with([' ', '\t']) {
+                return self
+                    .err(i, "a line ends with a space or a tab, which no line does (an empty line holds nothing)");
+            }
             if raw == "---" || raw.starts_with("--- ") || raw == "..." || raw.starts_with("... ") {
-                return self.err(i, "a manifest has no document markers '---' or '...'");
+                return self.err(i, "a document marker '---' or '...', which a manifest does not have");
             }
             if raw.starts_with('%') {
-                return self.err(i, "a manifest has no directives");
+                return self.err(i, "a directive, which a manifest does not have");
             }
         }
         let Some(first) = self.next_content(0) else {
@@ -321,6 +382,12 @@ impl<'a> Parser<'a> {
         let (node, next) = self.mapping(first, 0)?;
         if let Some(i) = self.next_content(next) {
             return self.err(i, "this line belongs to no mapping or sequence");
+        }
+        // a comment line outside block scalars holds no tab (rule 4)
+        for i in 0..self.lines.len() {
+            if !self.in_block[i] && self.is_blank(i) && self.raw(i).contains('\t') {
+                return self.err(i, "no tab outside quoted strings and block scalars, a comment included");
+            }
         }
         Ok(node)
     }
@@ -351,12 +418,14 @@ impl<'a> Parser<'a> {
         if c.starts_with('"') || c.starts_with('\'') {
             let (text, end) = self.quoted(i, c, 0)?;
             let rest = &c[end..];
-            let after = rest.trim_start_matches(' ');
-            if let Some(r) = after.strip_prefix(':') {
+            if let Some(r) = rest.strip_prefix(':') {
                 if r.is_empty() || r.starts_with(' ') {
-                    let colon = end + (rest.len() - after.len()) + 1;
-                    return Ok(Some((Key { text, span: Span { start: base, end: base + end } }, colon)));
+                    self.check_key_length(i, &c[..end])?;
+                    return Ok(Some((Key { text, span: Span { start: base, end: base + end } }, end + 1)));
                 }
+            }
+            if rest.trim_start_matches(' ').starts_with(':') {
+                return self.err(i, "a key is followed by ':' right away");
             }
             return Ok(None);
         }
@@ -368,10 +437,14 @@ impl<'a> Parser<'a> {
                 return Ok(None);
             }
             if bytes[j] == b':' && (j + 1 == bytes.len() || bytes[j + 1] == b' ') {
-                let raw = c[..j].trim_end_matches(' ');
+                let raw = &c[..j];
                 if raw.is_empty() {
                     return self.err(i, "a key is not empty");
                 }
+                if raw.ends_with(' ') {
+                    return self.err(i, "a key ends with a space: the ':' follows it right away");
+                }
+                self.check_key_length(i, raw)?;
                 self.check_no_tab(i, raw)?;
                 self.check_plain_start(i, raw)?;
                 let text = match plain_value(raw) {
@@ -384,6 +457,15 @@ impl<'a> Parser<'a> {
             j += 1;
         }
         Ok(None)
+    }
+
+    /// Rule 3: a key, as written with its quotes, is at most 1024 characters long, as YAML
+    /// allows for an implicit key.
+    fn check_key_length(&self, i: usize, written: &str) -> R<()> {
+        if written.chars().count() > MAX_KEY {
+            return self.err(i, format!("a key is at most {MAX_KEY} characters long, as written"));
+        }
+        Ok(())
     }
 
     fn check_plain_start(&self, i: usize, s: &str) -> R<()> {
@@ -448,13 +530,26 @@ impl<'a> Parser<'a> {
         let rest = rest_full.trim_start_matches(' ');
         let col = self.lines[k].start + after + (rest_full.len() - rest.len());
         let abs = self.lines[k].offset + col;
-        if rest.is_empty() || rest.starts_with('#') {
-            if !rest.is_empty() && !rest_full.starts_with(' ') {
-                return self.err(k, "a comment is separated by a space");
-            }
-            // the value is on the following lines, or empty
+        if rest.starts_with('#') {
+            return self.err(k, "a comment follows only a value: not a key or a '-' with nothing after it");
+        }
+        if !rest.is_empty() && rest_full.starts_with("  ") {
+            return self.err(k, "one space, exactly, before a value on its line");
+        }
+        if rest.is_empty() {
+            // the value is the block collection on the following lines (rule 6): never a scalar
+            // or a flow collection there; with no such lines, null after a key, an error after '-'
             return match self.next_content(k + 1) {
-                Some(n) if self.lines[n].start > indent => self.block_node(n, self.lines[n].start),
+                Some(n) if self.lines[n].start > indent => {
+                    let c = self.content(n);
+                    if !(c.starts_with("- ") || c == "-") && !self.is_key_line(n)? {
+                        return self.err(
+                            n,
+                            "a scalar or a flow collection is written on the line of its key or its '-', not below it",
+                        );
+                    }
+                    self.block_node(n, self.lines[n].start)
+                }
                 Some(n)
                     if in_map
                         && self.lines[n].start == indent
@@ -462,6 +557,7 @@ impl<'a> Parser<'a> {
                 {
                     self.sequence(n, indent)
                 }
+                _ if !in_map => self.err(k, "a '-' with nothing after it and nothing below it"),
                 _ => Ok((Node { value: Value::Null, span: Span { start: abs, end: abs }, style: Style::Plain }, k + 1)),
             };
         }
@@ -522,8 +618,14 @@ impl<'a> Parser<'a> {
             }
             let rest = &c[1..];
             let trimmed = rest.trim_start_matches(' ');
+            if !trimmed.is_empty() && rest.starts_with("  ") {
+                return self.err(k, "one space, exactly, after '-'");
+            }
+            if trimmed.starts_with("- ") || trimmed == "-" {
+                return self.err(k, "a block sequence never starts on the line of a '-': '- - a' is not used");
+            }
             let inner_col = start + 1 + (rest.len() - trimmed.len());
-            let compact = trimmed.starts_with("- ") || trimmed == "-" || {
+            let compact = {
                 // a compact mapping: '- key: value'
                 let saved = self.lines[k].start;
                 self.lines[k].start = inner_col;
@@ -551,17 +653,22 @@ impl<'a> Parser<'a> {
     fn block_scalar(&mut self, k: usize, rest: &str, abs: usize, indent: usize) -> R<(Node, usize)> {
         let header_end = rest.find(' ').unwrap_or(rest.len());
         let header = &rest[..header_end];
-        let tail = rest[header_end..].trim_start_matches(' ');
-        if !tail.is_empty() && !tail.starts_with('#') {
-            return self.err(k, "nothing follows a block scalar header but a comment");
+        if header_end < rest.len() {
+            return self.err(k, "nothing follows a block scalar header on its line, not a comment either");
         }
-        let (folded, strip) = match header {
-            "|" => (false, false),
-            "|-" => (false, true),
-            ">" => (true, false),
-            ">-" => (true, true),
-            _ => return self.err(k, format!("the block scalar header '{header}' is not one of |, |-, >, >-")),
+        // folded scalars (> and >-) are not in the subset (rule 7)
+        let strip = match header {
+            "|" => false,
+            "|-" => true,
+            _ => return self.err(k, format!("the block scalar header '{header}' is not | or |- (no folded scalars)")),
         };
+        match self.lines.get(k + 1).map(|_| self.raw(k + 1)) {
+            Some("") => {
+                return self.err(k + 1, "the first line of a block scalar is not empty: it sets the indentation")
+            }
+            Some(first) if first.bytes().take_while(|&c| c == b' ').count() > indent => {}
+            _ => return self.err(k, "a block scalar has at least one line of content, indented more than its key"),
+        }
         // the body: following lines that are empty or indented more than the parent
         let mut body: Vec<&str> = Vec::new();
         let mut content_indent: Option<usize> = None;
@@ -578,21 +685,26 @@ impl<'a> Parser<'a> {
                 break;
             }
             let ci = *content_indent.get_or_insert(spaces);
+            // the content ends before the first line, not empty, that is indented less (rule 7):
+            // what follows is read as any line is, a comment for instance
             if spaces < ci {
-                return self.err(j, "a block scalar line is indented less than its first line");
+                break;
             }
             body.push(&raw[ci..]);
             j += 1;
+        }
+        for b in self.in_block.iter_mut().take(j).skip(k + 1) {
+            *b = true;
         }
         // trailing empty lines only matter to chomping, which clips or strips them
         while body.last() == Some(&"") {
             body.pop();
         }
-        let mut text = if folded { fold(&body) } else { body.join("\n") };
+        let mut text = body.join("\n");
         if !strip && !body.is_empty() {
             text.push('\n');
         }
-        let style = if folded { Style::Folded } else { Style::Literal };
+        let style = Style::Literal;
         let span = Span { start: abs, end: abs + header.len() };
         Ok((Node { value: Value::Str(text), span, style }, j))
     }
@@ -637,6 +749,9 @@ impl<'a> Parser<'a> {
             return Ok(());
         }
         if t.starts_with('#') && t.len() < rest.len() {
+            if t.contains('\t') {
+                return self.err(i, "no tab outside quoted strings and block scalars, a comment included");
+            }
             return Ok(());
         }
         if t.starts_with('\t') {
@@ -673,15 +788,13 @@ impl<'a> Parser<'a> {
                             '0' => Some('\0'),
                             'a' => Some('\x07'),
                             'b' => Some('\x08'),
-                            't' | '\t' => Some('\t'),
+                            't' => Some('\t'),
                             'n' => Some('\n'),
                             'v' => Some('\x0b'),
                             'f' => Some('\x0c'),
                             'r' => Some('\r'),
                             'e' => Some('\x1b'),
-                            ' ' => Some(' '),
                             '"' => Some('"'),
-                            '/' => Some('/'),
                             '\\' => Some('\\'),
                             'N' => Some('\u{85}'),
                             '_' => Some('\u{a0}'),
@@ -726,24 +839,36 @@ impl<'a> Parser<'a> {
         let mut j = at + 1;
         let mut items = Vec::new();
         let mut entries: Vec<(Key, Node)> = Vec::new();
+        if s.as_bytes().get(j) == Some(&b' ') {
+            return self.err(i, "no space right after '[' or '{'");
+        }
         loop {
             j = skip_spaces(s, j);
             if j >= s.len() {
                 return self.err(i, "a flow collection is closed on its own line");
             }
             if s.as_bytes()[j] == close {
+                if !items.is_empty() || !entries.is_empty() {
+                    return self.err(i, "no trailing comma in a flow collection");
+                }
                 j += 1;
                 break;
             }
             // one entry: for a mapping 'key: value', for a sequence a node
+            let start = j;
             let (first, after) = self.flow_node(i, s, j, abs)?;
-            j = skip_spaces(s, after);
+            // where the entry ends: a space between it and the closing bracket is not used (rule 8)
+            let mut entry_end = after;
+            j = if open == b'{' { after } else { skip_spaces(s, after) };
             if open == b'{' {
                 if s.as_bytes().get(j) != Some(&b':') {
                     return self.err(i, "an entry of a flow mapping is 'key: value'");
                 }
                 let key = match (&first.value, first.style) {
-                    (Value::Str(t), _) => Key { text: t.clone(), span: first.span },
+                    (Value::Str(t), _) => {
+                        self.check_key_length(i, &s[start..after])?;
+                        Key { text: t.clone(), span: first.span }
+                    }
                     (Value::Seq(_) | Value::Map(_), _) => return self.err(i, "a key is a string"),
                     _ => return self.err(i, "a key is a string: quote it"),
                 };
@@ -751,24 +876,25 @@ impl<'a> Parser<'a> {
                     return self.err(i, format!("the key '{}' appears twice", key.text));
                 }
                 j += 1;
-                let next = skip_spaces(s, j);
-                let value = if matches!(s.as_bytes().get(next), Some(b',') | Some(b'}')) {
-                    Node { value: Value::Null, span: Span { start: abs + next, end: abs + next }, style: Style::Plain }
-                } else {
-                    if next == j {
-                        return self.err(i, "a space follows the ':' of a flow mapping");
-                    }
-                    let (v, after) = self.flow_node(i, s, next, abs)?;
-                    j = after;
-                    v
-                };
-                entries.push((key, value));
+                // ':', one space and a value that is not empty (rules 8, 14)
+                if s.as_bytes().get(j) != Some(&b' ') {
+                    return self.err(i, "a space follows the ':' of a flow mapping");
+                }
+                let next = j + 1;
+                if matches!(s.as_bytes().get(next), None | Some(b' ') | Some(b',') | Some(b'}')) {
+                    return self.err(i, "a value follows the ':' and its one space: null is written null or ~");
+                }
+                let (v, after) = self.flow_node(i, s, next, abs)?;
+                j = after;
+                entry_end = after;
+                entries.push((key, v));
             } else {
                 if s.as_bytes().get(j) == Some(&b':') {
                     return self.err(i, "no mappings inside a flow sequence without braces");
                 }
                 items.push(first);
             }
+            let before = entry_end;
             j = skip_spaces(s, j);
             match s.as_bytes().get(j) {
                 Some(b',') => {
@@ -779,6 +905,9 @@ impl<'a> Parser<'a> {
                     }
                 }
                 Some(&c) if c == close => {
+                    if j > before {
+                        return self.err(i, "no space right before ']' or '}'");
+                    }
                     j += 1;
                     break;
                 }
@@ -826,7 +955,7 @@ fn skip_spaces(s: &str, mut j: usize) -> usize {
 }
 
 /// Where a plain scalar ends: at a comment (' #'), and in flow context also at ',', '[', ']',
-/// '{', '}', '#' or ': '.
+/// '{', '}' or ': '.
 fn plain_end(s: &str, flow: bool) -> usize {
     let b = s.as_bytes();
     let mut j = 0;
@@ -836,7 +965,8 @@ fn plain_end(s: &str, flow: bool) -> usize {
             return j;
         }
         if flow {
-            if matches!(c, b',' | b'[' | b']' | b'{' | b'}' | b'#') {
+            // `a#b` is one scalar: `#` starts a comment only after a space (rules 8, 11)
+            if matches!(c, b',' | b'[' | b']' | b'{' | b'}') {
                 return j;
             }
             if c == b':' && (j + 1 == b.len() || matches!(b[j + 1], b' ' | b',' | b']' | b'}')) {
@@ -848,35 +978,63 @@ fn plain_end(s: &str, flow: bool) -> usize {
     b.len()
 }
 
-/// Line folding of a `>` block scalar (YAML 1.2, 8.1.3), without the final line end.
-fn fold(lines: &[&str]) -> String {
-    let mut out = String::new();
-    let mut prev_normal: Option<bool> = None;
-    let mut empties = 0;
-    for l in lines {
-        if l.is_empty() {
-            empties += 1;
-            continue;
+/// Whether two values read are the same (16.4, 16.6 item 5): numbers by their exact values,
+/// whole and floating alike, so `125` is `125.0` and `9007199254740993` is not
+/// `9007199254740992.0`; strings, booleans and null as they are; lists item by item in order;
+/// mappings key by key, the order not counted.
+pub fn same_json(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    use serde_json::Value as J;
+    match (a, b) {
+        (J::Number(x), J::Number(y)) => same_number(x, y),
+        (J::Array(x), J::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_json(p, q)),
+        (J::Object(x), J::Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same_json(v, w)))
         }
-        let normal = !(l.starts_with(' ') || l.starts_with('\t'));
-        match prev_normal {
-            None => out.push_str(&"\n".repeat(empties)),
-            Some(p) => {
-                if empties > 0 {
-                    let n = if p && normal { empties } else { empties + 1 };
-                    out.push_str(&"\n".repeat(n));
-                } else if p && normal {
-                    out.push(' ');
-                } else {
-                    out.push('\n');
-                }
-            }
-        }
-        empties = 0;
-        out.push_str(l);
-        prev_normal = Some(normal);
+        _ => a == b,
     }
-    out
+}
+
+fn same_number(x: &serde_json::Number, y: &serde_json::Number) -> bool {
+    // a whole number as i128, when it is one exactly
+    let whole = |n: &serde_json::Number| -> Option<i128> {
+        if let Some(i) = n.as_i64() {
+            return Some(i128::from(i));
+        }
+        if let Some(u) = n.as_u64() {
+            return Some(i128::from(u));
+        }
+        let f = n.as_f64()?;
+        // within ±2^127 a float that is whole converts exactly
+        (f.is_finite() && f.fract() == 0.0 && f.abs() < 1.7e38).then_some(f as i128)
+    };
+    match (whole(x), whole(y)) {
+        (Some(a), Some(b)) => a == b,
+        (None, None) => x.as_f64() == y.as_f64(),
+        _ => false,
+    }
+}
+
+/// A binary64 number as rule 9 writes a floating-point number: the shortest decimal that reads
+/// back as the same number, with a decimal point, and an exponent with a sign where there is one,
+/// as `2.0`, `-0.5` or `1.0e-9`; never `1e-9`, which the table reads as no number. `.inf`,
+/// `-.inf` and `.nan` for what is not finite.
+pub fn float_text(f: f64) -> String {
+    if f.is_nan() {
+        return ".nan".into();
+    }
+    if f.is_infinite() {
+        return if f > 0.0 { ".inf" } else { "-.inf" }.into();
+    }
+    // Rust's Debug form is the shortest that reads back: `2.0`, `0.001`, `1e-9`, `1.5e300`
+    let s = format!("{f:?}");
+    match s.split_once('e') {
+        Some((m, e)) => {
+            let m = if m.contains('.') { m.to_string() } else { format!("{m}.0") };
+            let e = if e.starts_with('-') { e.to_string() } else { format!("+{e}") };
+            format!("{m}e{e}")
+        }
+        None => s,
+    }
 }
 
 /// A manifest as JSON, by the table of 3.2.3 rule 9: integers and finite floats as numbers,
@@ -910,6 +1068,19 @@ pub fn to_json(node: &Node) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Numbers by their exact values (16.4; review 8, M27).
+    #[test]
+    fn the_same_value() {
+        use serde_json::json;
+        assert!(same_json(&json!(125), &json!(125.0)));
+        assert!(!same_json(&json!(9007199254740993i64), &json!(9007199254740992.0)));
+        assert!(same_json(&json!(9007199254740992i64), &json!(9007199254740992.0)));
+        assert!(!same_json(&json!(5.0e-324), &json!(0)));
+        assert!(same_json(&json!({"a": [1, 2.0], "b": "x"}), &json!({"b": "x", "a": [1.0, 2]})));
+        assert!(!same_json(&json!([1, 2]), &json!([2, 1])));
+        assert!(!same_json(&json!("1"), &json!(1)));
+    }
 
     fn ok(s: &str) -> Node {
         match parse(s.as_bytes()) {
@@ -973,13 +1144,24 @@ k: a#b
         }
         assert!(plain_value("1234567890123456789").is_err());
         assert_eq!(plain_value("123456789012345678").unwrap(), Value::Int(123456789012345678));
+        // finite as binary64, rounded to the nearest (review 8, M19): the greatest finite number,
+        // what rounds down to it, and what rounds up to infinity
+        assert_eq!(plain_value("1.7976931348623157e+308").unwrap(), Value::Float(f64::MAX));
+        assert_eq!(plain_value("1.7976931348623158e+308").unwrap(), Value::Float(f64::MAX));
+        assert!(plain_value("1.7976931348623159e+308").is_err());
+        assert!(plain_value("1.0e+309").is_err());
+        assert!(plain_value("-1.0e+309").is_err());
+        assert_eq!(plain_value("1.0e-400").unwrap(), Value::Float(0.0));
+        // a digit is 0 to 9: other digits start a plain string
+        assert_eq!(plain_value("\u{0663}\u{0663}").unwrap(), Value::Str("\u{0663}\u{0663}".into()));
+        assert_eq!(plain_value("\u{FF11}x").unwrap(), Value::Str("\u{FF11}x".into()));
     }
 
     #[test]
     fn a_manifest() {
         let n = ok("type: imp\nlicense: MIT\n# a comment\nip: ip_ea44863a8d2f242bc651caf709d45a27e7531d9d\n\
                     uses:\n  dp:\n    ip: x\n    impl: z\nsupply: [1.62, 1.8, 1.98]\nmetric: {abs: 0.05, unit: LSB}\n\
-                    list:\n- a\n- 'b # not a comment'\n- k: 1\n  j: 2\n- - deep\nempty:\ntext: |\n  one\n  two\n\nnext: \"x\\ty\"\n");
+                    list:\n- a\n- 'b # not a comment'\n- k: 1\n  j: 2\n-\n  - deep\nempty:\ntext: |\n  one\n  two\n\nnext: \"x\\ty\"\n");
         assert_eq!(n.get("type").unwrap().as_str(), Some("imp"));
         assert_eq!(n.get("uses").unwrap().get("dp").unwrap().get("impl").unwrap().as_str(), Some("z"));
         assert_eq!(n.get("supply").unwrap().as_seq().unwrap().len(), 3);
@@ -1004,9 +1186,9 @@ k: a#b
 
     #[test]
     fn folded() {
-        let n = ok("a: >-\n  one\n  two\n\n  three\n    more\nb: 1\n");
-        assert_eq!(n.get("a").unwrap().as_str(), Some("one two\nthree\n  more"));
-        assert_eq!(n.get("b").unwrap().value, Value::Int(1));
+        assert!(bad("a: >-\n  one\n  two\n").contains("folded"));
+        assert!(bad("a: >\n  one\n").contains("folded"));
+        assert_eq!(ok("a: |-\n  one\n  two\n").get("a").unwrap().as_str(), Some("one\ntwo"));
     }
 
     #[test]

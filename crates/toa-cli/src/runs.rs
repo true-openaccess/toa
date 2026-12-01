@@ -1,1343 +1,1541 @@
-//! `toa assemble` and `toa run` (7.6; `tb`, `evd`).
+//! The subcommands of the type tools beyond `check`, `label`, `schema` and `template`
+//! (docs/toa-commands.md 4.2 to 4.4): `toa-tpl tests` and `assemble`, `toa-ckt assemble`,
+//! `toa-evd new`, `assemble` and `compare`. None of them runs a simulator or an analysis script
+//! (4.5); assembling writes a run directory and its handoff file `toa-run.json` (4.3).
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use serde_json::{json, Value};
-use toa_core::manifest::Node;
-use toa_repo::assemble::{self, AssembleError, Finder, Input, LocalFiles};
-use toa_repo::fetch::{self, FetchError, Fetcher};
+use serde_json::{json, Map, Value};
+use toa_core::manifest::{self, Key, Node};
+use toa_core::{name, tree, Problem};
+use toa_repo::assemble::{self, Assembled, Found, Hashes, Input, LocalFiles, Objects, Owner};
+use toa_repo::find::Finder;
+use toa_repo::run;
+use toa_repo::rundir::{self, Prepared};
 
-use super::{could_not_run, open_git, take_flag, take_hosts, take_value, usage_error, Out};
+use crate::args::{flag, value, Opt, Parsed};
+use crate::global::{self, Global};
+use crate::out::{slashed, usage_error, Out};
 
-/// Finds objects as `toa fetch` does.
-struct Fetch<'a, 'b>(&'b mut Fetcher<'a>);
+/// The options of a subcommand of `toa-<prefix>` handled here.
+pub(crate) fn options(prefix: &str, sub: &str) -> Option<&'static [Opt]> {
+    const ASSEMBLE_TPL: &[Opt] = &[
+        value(Some('t'), "test"),
+        flag(Some('k'), "keep"),
+        flag(Some('f'), "force"),
+        flag(None, "no-plan"),
+        value(Some('o'), "out"),
+        flag(Some('n'), "dry-run"),
+        value(None, "sample"),
+        value(None, "mode"),
+        flag(None, "lang-switch"),
+    ];
+    const ASSEMBLE_EVD: &[Opt] = &[
+        value(Some('o'), "out"),
+        flag(Some('n'), "dry-run"),
+        value(None, "sample"),
+        value(None, "mode"),
+        flag(None, "lang-switch"),
+    ];
+    const ASSEMBLE_CKT: &[Opt] = &[value(Some('o'), "out"), flag(Some('n'), "dry-run")];
+    const NEW: &[Opt] = &[value(Some('o'), "out")];
+    Some(match (prefix, sub) {
+        ("tpl", "tests") => &[],
+        ("tpl", "assemble") => ASSEMBLE_TPL,
+        ("ckt", "assemble") => ASSEMBLE_CKT,
+        ("evd", "new") => NEW,
+        ("evd", "assemble") => ASSEMBLE_EVD,
+        ("evd", "compare") => &[],
+        _ => return None,
+    })
+}
 
-impl Finder for Fetch<'_, '_> {
-    fn find(&mut self, name: &str) -> Result<PathBuf, String> {
-        self.0.fetch(name, None).map(|f| f.path).map_err(|e| e.to_string())
+/// The usage lines of the subcommands of `toa-<prefix>` handled here.
+pub(crate) fn usage_lines(prefix: &str) -> &'static str {
+    match prefix {
+        "tpl" => {
+            "  toa-tpl tests PLAN        the tests the plan expands to, and the input of each, every value with the\n\
+             \x20                          config it comes from\n\
+             \x20 toa-tpl assemble PLAN [-t TEST]... [-k [-f] [--no-plan]] [-o DIR] [-n] [--sample K]\n\
+             \x20                 [--mode each|batch] [--lang-switch]\n\
+             \x20                          a run directory for each test (7.6, Annex D) and its toa-run.json; -k freezes\n\
+             \x20                          the drafts first, so that the run may make an evidence record\n"
+        }
+        "ckt" => {
+            "  toa-ckt assemble CKT [-o DIR] [-n]\n\
+             \x20                          the whole tree of the circuit as one set of netlists, renamed as 7.6 says,\n\
+             \x20                          and its toa-run.json (kind circuit)\n"
+        }
+        "evd" => {
+            "  toa-evd new RUNDIR [-o DIR]   the draft of the record of an official run, from its toa-run.json\n\
+             \x20 toa-evd assemble RECORD [-o DIR] [-n] [--sample K] [--mode each|batch] [--lang-switch]\n\
+             \x20                          the input of a record written out again, to run it again\n\
+             \x20 toa-evd compare A B       two records compared as 16.4 says\n\
+             \x20 toa-evd check --fix DRAFT...   the statistics of a Monte Carlo record computed from its\n\
+             \x20                       samples.csv (16.3) and written into evd.yaml, nothing else changed; then checked\n"
+        }
+        _ => "",
     }
 }
 
-/// The arguments `toa assemble` and `toa run` share.
-pub(crate) struct Common {
-    tb: String,
-    dut: String,
-    preset: Option<(String, Option<usize>)>,
-    conditions: Option<PathBuf>,
-    probes: BTreeMap<String, String>,
-    map: Option<PathBuf>,
+pub(crate) fn run(out: &mut Out, prefix: &str, sub: &str, p: &Parsed, g: &Global) -> Option<ExitCode> {
+    let me = format!("toa-{prefix}");
+    let r = match (prefix, sub) {
+        ("tpl", "tests") => tests(out, p, g),
+        ("tpl", "assemble") => tpl_assemble(out, p, g),
+        ("ckt", "assemble") => ckt_assemble(out, p, g),
+        ("evd", "new") => evd_new(out, p, g),
+        ("evd", "assemble") => evd_assemble(out, p, g),
+        _ => evd_compare(out, p, g),
+    };
+    match r {
+        Ok(()) => None,
+        Err(Fail::Usage(m)) => Some(usage_error(&me, &m)),
+        Err(Fail::Incomplete(m)) => {
+            out.incomplete(m);
+            None
+        }
+        Err(Fail::Problems(ps)) => {
+            out.problems(&ps);
+            None
+        }
+    }
+}
+
+/// How a subcommand stops.
+enum Fail {
+    Usage(String),
+    /// It cannot be done: a missing object, a directory it may not write.
+    Incomplete(String),
+    /// Problems found: nothing was written.
+    Problems(Vec<Problem>),
+}
+
+fn incomplete(m: impl Into<String>) -> Fail {
+    Fail::Incomplete(m.into())
+}
+
+// ------------------------------------------------------------------ finding
+
+/// Objects found as 2.4 says (verified first), and drafts by the names sealing them now would
+/// give (7.6), or by the objects frozen from them.
+struct Objs {
+    finder: RefCell<Finder>,
+    /// Draft name -> its directory and its would-be name.
+    drafts: BTreeMap<String, (PathBuf, String)>,
+    /// Draft name -> the object frozen from it.
+    frozen: BTreeMap<String, String>,
+    found: BTreeMap<String, Found>,
+}
+
+impl Objs {
+    fn dir(&self, n: &str) -> Option<PathBuf> {
+        self.finder.borrow_mut().find(n)
+    }
+}
+
+impl Objects for Objs {
+    fn find(&mut self, n: &str) -> Result<Found, String> {
+        if let Some(f) = self.found.get(n) {
+            return Ok(f.clone());
+        }
+        let f = if let Some(o) = self.frozen.get(n).cloned() {
+            let d = self.dir(&o).ok_or_else(|| format!("the object {o} frozen from {n} is not found"))?;
+            let mut f = assemble::read_found(&o, &o, &d)?;
+            f.name = n.to_string();
+            f
+        } else if let Some((d, would)) = self.drafts.get(n) {
+            assemble::read_found(n, would, d)?
+        } else if name::is_draft_name(n) {
+            return Err(format!("the draft {n} is not here (it is looked for beside the draft that names it)"));
+        } else {
+            let d = self.dir(n).ok_or_else(|| not_here(&mut self.finder.borrow_mut(), n))?;
+            assemble::read_found(n, n, &d)?
+        };
+        self.found.insert(n.to_string(), f.clone());
+        Ok(f)
+    }
+}
+
+impl toa_types::Lookup for Objs {
+    fn manifest(&self, n: &str) -> Option<Node> {
+        let d = self.dir(n)?;
+        manifest::parse(&std::fs::read(d.join(tree::MANIFEST)).ok()?).ok()
+    }
+    fn type_file(&self, n: &str) -> Option<Node> {
+        let d = self.dir(n)?;
+        let tf = tree::type_file(name::prefix_of(n)?);
+        manifest::parse_as(&std::fs::read(d.join(&tf)).ok()?, &tf).ok()
+    }
+    fn file(&self, n: &str, path: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.dir(n)?.join(path)).ok()
+    }
+}
+
+/// Why an object is not found (2.4): here but not verifying, said with why; else not here.
+fn not_here(finder: &mut Finder, n: &str) -> String {
+    let r = finder.rejected(n);
+    if r.is_empty() {
+        format!("{n} is not on this machine: fetch it first (toa fetch {n})")
+    } else {
+        format!("{n} was found, but does not verify: {}", r.join("; "))
+    }
+}
+
+/// What is given: an object or a draft as a directory, or an object by name. Its directory, and
+/// the directory the drafts it names are in.
+struct Given {
+    name: String,
+    dir: PathBuf,
+    beside: PathBuf,
+}
+
+fn given(what: &str, prefix: &str, g: &Global) -> Result<(Given, Objs), Fail> {
+    let p = Path::new(what);
+    let (n, dir) = if p.is_dir() {
+        let leaf = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        if !(name::is_object_name(&leaf) || name::is_draft_name(&leaf)) {
+            return Err(Fail::Usage(format!("{what}: the directory is named neither as an object nor as a draft")));
+        }
+        (leaf, p.to_path_buf())
+    } else if name::is_object_name(what) {
+        (what.to_string(), PathBuf::new())
+    } else {
+        return Err(Fail::Usage(format!("{what} is neither an object name nor a directory of an object or draft")));
+    };
+    if name::prefix_of(&n) != Some(prefix) {
+        return Err(Fail::Usage(format!("{what} is not of the type {prefix}")));
+    }
+    let direct: Vec<PathBuf> = if p.is_dir() { vec![toa_repo::find::parent_of(p)] } else { Vec::new() };
+    let finder = g.finder(direct).map_err(Fail::Usage)?;
+    let objs =
+        Objs { finder: RefCell::new(finder), drafts: BTreeMap::new(), frozen: BTreeMap::new(), found: BTreeMap::new() };
+    let dir = if dir.as_os_str().is_empty() {
+        objs.dir(&n).ok_or_else(|| incomplete(not_here(&mut objs.finder.borrow_mut(), &n)))?
+    } else {
+        if name::is_object_name(&n) {
+            let v = toa_repo::fs::verify_dir(&dir).map_err(|e| incomplete(format!("{what}: {e}")))?;
+            if toa_core::problem::has_errors(&v.problems) {
+                return Err(Fail::Problems(v.problems));
+            }
+        }
+        dir
+    };
+    let beside = toa_repo::find::parent_of(&dir);
+    Ok((Given { name: n, dir, beside }, objs))
+}
+
+/// The file lines of the workspace, matching file dependencies to this machine (7.6).
+fn local_files(out: &Out, g: &Global) -> Option<LocalFiles> {
+    let w = g.workspace().unwrap_or_default();
+    let mut lf: Option<LocalFiles> = None;
+    for l in crate::sources::read_lists(out, &w) {
+        let more = LocalFiles::of_workspace(&l);
+        match &mut lf {
+            None => lf = Some(more),
+            Some(x) => x.entries.extend(more.entries),
+        }
+    }
+    lf
+}
+
+fn seal_options(
+    g: &Global,
+    select: Vec<String>,
+    dry_run: bool,
+    names_only: bool,
+    force: bool,
+) -> toa_repo::seal::SealOptions {
+    let w = g.workspace().unwrap_or_default();
+    toa_repo::seal::SealOptions {
+        dry_run,
+        names_only,
+        lookup: w.deep(),
+        lists: w.lists.clone(),
+        select,
+        force,
+        tools: Some(g.tools()),
+    }
+}
+
+fn stop_of(out: &mut Out, s: toa_repo::seal::Stop, what: &str) -> Fail {
+    match s {
+        toa_repo::seal::Stop::Problems(ps) => {
+            out.note(format!("{what}: nothing was assembled"));
+            Fail::Problems(ps)
+        }
+        e => incomplete(format!("{what}: {e}")),
+    }
+}
+
+/// The names sealing the drafts now would give, for the draft `n` beside the others (7.6).
+fn would_be(out: &mut Out, g: &Global, beside: &Path, n: &str) -> Result<BTreeMap<String, (PathBuf, String)>, Fail> {
+    let git = g.sealing_git();
+    let f = toa_repo::seal::freeze(git.as_ref(), beside, &seal_options(g, vec![n.to_string()], true, true, false))
+        .map_err(|s| stop_of(out, s, "the names sealing the drafts now would give cannot be computed (7.6)"))?;
+    Ok(f.objects
+        .into_iter()
+        .map(|(d, o, p, back)| (d.clone(), (if back { p } else { p.with_file_name(&d) }, o)))
+        .collect())
+}
+
+// ------------------------------------------------------------------ toa-tpl tests
+
+fn tpl_of(f: &Found) -> Result<(Vec<toa_types::Test>, Vec<Problem>), Fail> {
+    let ty = f.type_file.as_ref().ok_or_else(|| incomplete(format!("{} has no tpl.yaml", f.name)))?;
+    Ok(toa_types::expand(ty))
+}
+
+/// Each value of a test's input, with the config it comes from: maps are walked, other values
+/// are leaves.
+fn with_from(test: &toa_types::Test, configs: &[(Key, Node)]) -> Value {
+    fn leaves(n: &Node, at: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+        match n.as_map() {
+            Some(m) if !m.is_empty() => {
+                for (k, v) in m {
+                    at.push(k.text.clone());
+                    leaves(v, at, out);
+                    at.pop();
+                }
+            }
+            _ => out.push(at.clone()),
+        }
+    }
+    let mut from: BTreeMap<Vec<String>, String> = BTreeMap::new();
+    for c in &test.configs {
+        let Some((_, n)) = configs.iter().find(|(k, _)| &k.text == c) else { continue };
+        let mut ls = Vec::new();
+        leaves(n, &mut Vec::new(), &mut ls);
+        // rule 1 (15.2): a single value is the rightmost config's, so is where it comes from
+        for l in ls {
+            from.insert(l, c.clone());
+        }
+    }
+    fn build(n: &Node, at: &mut Vec<String>, from: &BTreeMap<Vec<String>, String>) -> Value {
+        match n.as_map() {
+            Some(m) if !m.is_empty() => {
+                let mut o = Map::new();
+                for (k, v) in m {
+                    at.push(k.text.clone());
+                    o.insert(k.text.clone(), build(v, at, from));
+                    at.pop();
+                }
+                Value::Object(o)
+            }
+            _ => json!({"value": manifest::to_json(n), "from": from.get(at)}),
+        }
+    }
+    build(&test.input, &mut Vec::new(), &from)
+}
+
+fn tests(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
+    let [plan] = p.pos.as_slice() else { return Err(Fail::Usage("tests takes one test plan".into())) };
+    let (gv, _) = given(plan, "tpl", g)?;
+    let f = assemble::read_found(&gv.name, &gv.name, &gv.dir).map_err(incomplete)?;
+    let (all, problems) = tpl_of(&f)?;
+    let ps: Vec<Problem> = problems.into_iter().map(|x| x.of(&f.name)).collect();
+    out.problems(&ps);
+    let configs = f.type_file.as_ref().and_then(|t| t.get("configs")).and_then(Node::as_map).unwrap_or(&[]);
+    for t in &all {
+        let inputs = with_from(t, configs);
+        let mut text = format!("{}  ({})", t.name, t.configs.join(" + "));
+        for k in ["dut", "tbn", "adp"] {
+            if let Some(v) = inputs.get(k) {
+                text.push_str(&format!(
+                    "\n  {k}: {} (from {})",
+                    v["value"].as_str().unwrap_or(""),
+                    v["from"].as_str().unwrap_or("?")
+                ));
+            }
+        }
+        out.line("test", json!({"name": t.name, "configs": t.configs, "inputs": inputs}), text);
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ assembling
+
+/// The options of assembling a run.
+struct RunOpts {
     out: Option<PathBuf>,
     dry_run: bool,
-    workspace: Option<PathBuf>,
-    offline: bool,
-    hosts: Vec<String>,
-    yes: bool,
+    sample: Option<i64>,
+    mode: Option<String>,
+    lang_switch: bool,
 }
 
-impl Common {
-    fn take(args: &mut Vec<String>, what: &str) -> Result<Common, String> {
-        let preset = match take_value(args, "--preset")? {
-            Some(p) => Some(match p.split_once(':') {
-                Some((n, i)) => (
-                    n.to_string(),
-                    Some(
-                        i.parse::<usize>()
-                            .map_err(|_| format!("--preset {p}: NAME or NAME:INDEX, the index from 0"))?,
-                    ),
-                ),
-                None => (p, None),
-            }),
+impl RunOpts {
+    fn of(p: &Parsed) -> Result<RunOpts, Fail> {
+        let sample = match p.value("sample") {
+            Some(k) => match k.parse::<i64>() {
+                Ok(k) if k >= 1 => Some(k),
+                _ => return Err(Fail::Usage(format!("--sample {k}: a sample number, from 1"))),
+            },
             None => None,
         };
-        let conditions = take_value(args, "--conditions")?.map(PathBuf::from);
-        let mut probes = BTreeMap::new();
-        while let Some(p) = take_value(args, "--probe")? {
-            let Some((k, v)) = p.split_once('=') else { return Err(format!("--probe {p}: PROBE=NET")) };
-            probes.insert(k.to_string(), v.to_string());
+        let mode = p.value("mode").map(String::from);
+        if let Some(m) = &mode {
+            if !toa_types::MODES.contains(&m.as_str()) {
+                return Err(Fail::Usage(format!("--mode {m}: each or batch")));
+            }
         }
-        let map = take_value(args, "--map")?.map(PathBuf::from);
-        let out = take_value(args, "--out")?.map(PathBuf::from);
-        let workspace = take_value(args, "--workspace")?.map(PathBuf::from);
-        let hosts = take_hosts(args)?;
-        let dry_run = take_flag(args, "--dry-run");
-        let offline = take_flag(args, "--offline");
-        let yes = take_flag(args, "--yes");
-        if preset.is_some() == conditions.is_some() {
-            return Err(format!(
-                "{what} takes the conditions from --preset NAME[:INDEX] or from --conditions FILE, one of them"
-            ));
-        }
-        let positional: Vec<&String> = args.iter().filter(|a| !a.starts_with('-')).collect();
-        if positional.len() != 2 || args.len() != 2 {
-            return Err(format!(
-                "{what} takes a testbench and a circuit, each a name or a directory; unknown: {args:?}"
-            ));
-        }
-        Ok(Common {
-            tb: args[0].clone(),
-            dut: args[1].clone(),
-            preset,
-            conditions,
-            probes,
-            map,
-            out,
-            dry_run,
-            workspace,
-            offline,
-            hosts,
-            yes,
+        Ok(RunOpts {
+            out: p.value("out").map(PathBuf::from),
+            dry_run: p.has("dry-run"),
+            sample,
+            mode,
+            lang_switch: p.has("lang-switch"),
         })
     }
 }
 
-/// What the shared part resolved: the objects, the sets of conditions to run and the map.
-pub(crate) struct Resolved {
-    pub tb: PathBuf,
-    pub dut: PathBuf,
-    pub tb_name: String,
-    /// (label, set): the label names the set, such as `nom` or `supply-1`.
-    pub sets: Vec<(String, Value)>,
-    pub map: LocalFiles,
+/// One run to assemble.
+struct Job {
+    /// The test's name in the plan, also with `--no-plan`; for a record, its test or its name.
+    name: String,
+    test: Option<String>,
+    /// The plan named in the record (`references`), and in the handoff.
+    plan: Option<String>,
+    /// The record run again, for `toa-evd assemble`.
+    record: Option<String>,
+    title: String,
+    input: Input,
+    owner: Owner,
+    /// The default directory: `toa-runs/<short title>/<test>/`.
+    default_dir: PathBuf,
+    /// The readable name of the plan (6.2), from the source list beside it.
+    plan_label: Option<String>,
 }
 
-/// Find an object: a directory as it is, a name as `toa fetch` finds it. The library a
-/// directory given is in (its repository, or here when it is in none) is looked in for the
-/// circuits of the tree.
-fn locate(f: &mut Fetcher, git: &dyn toa_repo::git::Git, what: &str) -> Result<PathBuf, ExitCode> {
-    let dir = Path::new(what);
-    if dir.is_dir() {
-        let root = match git.toplevel(dir) {
-            Ok(Some(top)) => top,
-            _ => PathBuf::from("."),
-        };
-        if !f.local.contains(&root) {
-            f.local.push(root);
-        }
-        return Ok(PathBuf::from(what));
-    }
-    if !toa_core::name::is_object_name(what) {
-        return Err(usage_error(&format!("'{what}' is neither an object name nor a directory")));
-    }
-    match f.fetch(what, None) {
-        Ok(x) => Ok(x.path),
-        Err(FetchError::Local(m)) => Err(could_not_run(&m)),
-        Err(e) => {
-            eprintln!("toa: {what}: {e}");
-            Err(ExitCode::from(4))
-        }
-    }
+/// The `label` the source list beside an object gives it (5.1, 6.2).
+fn label_beside(dir: &Path) -> Option<String> {
+    let n = dir.file_name()?.to_str()?;
+    let list = dir.with_file_name(format!("{n}{}", toa_core::source::SUFFIX));
+    let b = std::fs::read(list).ok()?;
+    let r = toa_core::source::read(&b, false, toa_core::source::Kind::Other, toa_core::source::MAX_SIDECAR_LIST, "");
+    toa_core::source::merged_objects(&r.lines).into_iter().find(|o| o.object == n)?.label
 }
 
-fn read_conditions(file: &Path) -> Result<Value, String> {
-    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
-        return Ok(v);
-    }
-    toa_core::manifest::parse(&bytes)
-        .map(|n| toa_core::manifest::to_json(&n))
-        .map_err(|p| format!("{}: neither JSON nor TOA YAML: {}", file.display(), p[0]))
+/// The short name in a readable name `<module>/<short name>.g<n>` (15.6).
+fn short_of_label(label: &str) -> Option<String> {
+    toa_repo::derive::short_of_label(label)
 }
 
-fn fetcher<'a>(git: &'a dyn toa_repo::git::Git, c: &Common) -> Result<Fetcher<'a>, ExitCode> {
-    use std::io::IsTerminal;
-    let Some(cache) = fetch::cache_dir() else { return Err(could_not_run(&"no cache directory: set TOA_CACHE")) };
-    let mut f = Fetcher::new(git, cache);
-    f.offline = c.offline;
-    f.allowed.extend(c.hosts.iter().cloned());
-    if let Ok(Some(top)) = git.toplevel(Path::new(".")) {
-        f.local.push(top);
-    }
-    if let Some(w) = c.workspace.clone().or_else(|| fetch::find_workspace(Path::new("."))) {
-        match fetch::read_workspace(&w) {
-            Ok(w) => f.use_workspace(w),
-            Err(e) => eprintln!("toa: the workspace list {} cannot be read: {e}", w.display()),
-        }
-    }
-    if c.yes {
-        f.ask = Some(Box::new(|_: &str| true));
-    } else if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
-        f.ask = Some(Box::new(|host: &str| {
-            eprint!("toa: connect to {host}? It is not in your own workspace list. [y/N] ");
-            let mut line = String::new();
-            std::io::stdin().read_line(&mut line).is_ok() && matches!(line.trim(), "y" | "Y" | "yes")
-        }));
-    }
-    Ok(f)
+/// The tag of the record's draft (docs/toa-commands.md 4.2): the short name of the plan's
+/// readable name and the test's name made short; else, as 3.2 makes a tag, from the title.
+fn record_tag(job: &Job, a: &Assembled) -> String {
+    fit_tag(record_tag_whole(job, a))
 }
 
-/// Resolve the objects, the conditions and the local file map.
-fn resolve(c: &Common, f: &mut Fetcher, git: &dyn toa_repo::git::Git) -> Result<Resolved, ExitCode> {
-    let tb = locate(f, git, &c.tb)?;
-    let dut = locate(f, git, &c.dut)?;
-    let loaded = match assemble::load(&tb) {
-        Ok(l) => l,
-        Err(ps) => {
-            for p in ps {
-                eprintln!("{}: {p}", tb.display());
-            }
-            return Err(ExitCode::from(1));
-        }
-    };
-    let tb_name = loaded.manifest.get("name").and_then(toa_core::manifest::Node::as_str).unwrap_or("tb").to_string();
-    let sets: Vec<(String, Value)> = match (&c.preset, &c.conditions) {
-        (Some((p, index)), _) => {
-            let Some(all) = assemble::preset_sets(&loaded.manifest, p) else {
-                return Err(usage_error(&format!("{} has no preset {p}", loaded.name)));
-            };
-            let many = all.len() > 1
-                || loaded.manifest.get("presets").and_then(|x| x.get(p)).and_then(|x| x.as_seq()).is_some();
-            match index {
-                Some(i) => match all.get(*i) {
-                    Some(s) => vec![(format!("{p}-{i}"), s.clone())],
-                    None => return Err(usage_error(&format!("the preset {p} has {} sets, from 0", all.len()))),
-                },
-                None if many => all.into_iter().enumerate().map(|(i, s)| (format!("{p}-{i}"), s)).collect(),
-                None => vec![(p.clone(), all[0].clone())],
-            }
-        }
-        (None, Some(file)) => match read_conditions(file) {
-            Ok(v) => vec![("conditions".into(), v)],
-            Err(m) => return Err(usage_error(&m)),
-        },
-        (None, None) => unreachable!("checked when the arguments were taken"),
-    };
-    let map_file = c.map.clone().or_else(|| {
-        let ws = c.workspace.clone().or_else(|| fetch::find_workspace(Path::new(".")))?;
-        let f = ws.parent()?.join(assemble::LOCAL_FILES_NAME);
-        f.is_file().then_some(f)
-    });
-    let map = match map_file {
-        Some(m) => match assemble::read_local_files(&m) {
-            Ok(m) => m,
-            Err(e) => return Err(could_not_run(&e)),
-        },
-        None => LocalFiles::default(),
-    };
-    Ok(Resolved { tb, dut, tb_name, sets, map })
-}
-
-pub(crate) fn assemble_cmd(out: &mut Out, mut args: Vec<String>) -> ExitCode {
-    let sample = match take_value(&mut args, "--sample") {
-        Ok(None) => None,
-        Ok(Some(k)) => match k.parse::<i64>() {
-            Ok(k) if k >= 1 => Some(k),
-            _ => return usage_error(&format!("--sample {k}: the number of a sample, 1 or more")),
-        },
-        Err(m) => return usage_error(&m),
-    };
-    let c = match Common::take(&mut args, "assemble") {
-        Ok(c) => c,
-        Err(m) => return usage_error(&m),
-    };
-    let git_box = match open_git() {
-        Ok(g) => g,
-        Err(code) => return code,
-    };
-    let mut f = match fetcher(git_box.as_ref(), &c) {
-        Ok(f) => f,
-        Err(code) => return code,
-    };
-    let r = match resolve(&c, &mut f, git_box.as_ref()) {
-        Ok(r) => r,
-        Err(code) => return code,
-    };
-    if r.sets.len() > 1 {
-        return usage_error(&format!(
-            "the preset has {} sets: assemble one with --preset NAME:INDEX (toa run runs them all)",
-            r.sets.len()
-        ));
-    }
-    let (label, set) = r.sets[0].clone();
-    let dir = c.out.clone().unwrap_or_else(|| PathBuf::from(format!("{}-{label}", r.tb_name)));
-    // a Monte Carlo simulation: all its samples in one simulation, or the one of --sample
-    let monte_carlo = match (set.get("statistics"), sample) {
-        (Some(st), k) => match assemble::Samples::of(st, k) {
-            Ok(s) => Some(s),
-            Err(m) => return usage_error(&m),
-        },
-        (None, Some(_)) => return usage_error("--sample is for a Monte Carlo simulation: conditions with statistics"),
-        (None, None) => None,
-    };
-    let input = Input {
-        tb: r.tb.clone(),
-        dut: r.dut.clone(),
-        conditions: set,
-        probes: c.probes.clone(),
-        map: r.map.clone(),
-        out: dir,
-        dry_run: c.dry_run,
-        monte_carlo,
-    };
-    match assemble::assemble(&input, &mut Fetch(&mut f)) {
-        Ok(a) => {
-            report(out, &a, c.dry_run);
-            out.finish()
-        }
-        Err(AssembleError::Problems(ps)) => {
-            for p in &ps {
-                out.problem("", p);
-            }
-            out.finish()
-        }
-        Err(AssembleError::Io(m)) => could_not_run(&m),
-    }
-}
-
-/// Tell what was assembled.
-pub(crate) fn report(out: &Out, a: &assemble::Assembled, dry_run: bool) {
-    let dir = a.dir.display().to_string();
-    let models: Vec<Value> = a
-        .models
-        .iter()
-        .map(|m| json!({"file": m.item.get("file"), "process": m.process, "path": m.path.display().to_string(), "sections": m.sections}))
-        .collect();
-    let externals: Vec<Value> = a
-        .externals
-        .iter()
-        .map(|e| json!({"object": e.object, "name": e.name, "path": e.path.display().to_string()}))
-        .collect();
-    let renamed: Vec<Value> = a.renamed.iter().map(|(o, f, t)| json!({"object": o, "from": f, "to": t})).collect();
-    let mut text = format!(
-        "{}{dir}: {} on {}, {} circuit(s), entry {}",
-        if dry_run { "would assemble " } else { "assembled " },
-        a.tb.name,
-        a.tree.first().map(|t| t.1.as_str()).unwrap_or(""),
-        a.tree.len(),
-        a.entry
-    );
-    for (o, f, t) in &a.renamed {
-        text.push_str(&format!("\n  renamed in {o}: subcircuit {f} -> {t}"));
-    }
-    for m in &a.models {
-        text.push_str(&format!(
-            "\n  model {} ({}): {}",
-            m.item.get("file").and_then(Value::as_str).unwrap_or(""),
-            m.process,
-            m.path.display()
-        ));
-    }
-    for e in &a.externals {
-        text.push_str(&format!("\n  external {} of {}: {}", e.name, e.object, e.path.display()));
-    }
-    out.line(
-        "assembled",
-        json!({"dir": dir, "entry": a.entry, "tb": a.tb.name, "dut": a.tree.first().map(|t| t.1.clone()),
-            "tree": a.tree.iter().map(|(p, o, i)| json!({"path": p, "object": o, "ifc": i})).collect::<Vec<_>>(),
-            "models": models, "externals": externals, "renamed": renamed, "probes": a.probes, "dry_run": dry_run}),
-        text,
-    );
-}
-
-// ------------------------------------------------------------------ toa run
-
-/// The objects of a run, for checking the draft of its evidence record.
-struct Dirs(BTreeMap<String, PathBuf>);
-
-impl toa_repo::types::Lookup for Dirs {
-    fn manifest(&self, name: &str) -> Option<Node> {
-        let b = std::fs::read(self.0.get(name)?.join("toa.yaml")).ok()?;
-        toa_core::manifest::parse(&b).ok()
-    }
-    fn file_sha256(&self, name: &str, path: &str) -> Option<String> {
-        std::fs::read(self.0.get(name)?.join(path)).ok().map(|b| toa_repo::run::sha256(&b))
-    }
-}
-
-/// A word of a command as an evidence record may hold it: no local path (`evd`, environment).
-fn public_word(w: &str) -> String {
-    let p = Path::new(w);
-    if p.is_absolute() || w.starts_with('~') {
-        p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+/// The plan's short name and the test's: a test named after its plan (as Maestro exports them)
+/// does not say the plan twice.
+fn join_tag(plan: &str, test: &str) -> String {
+    if test == plan || test.starts_with(&format!("{plan}-")) {
+        test.to_string()
     } else {
-        w.to_string()
+        format!("{plan}-{test}")
     }
 }
 
-/// The name of the simulator for the record: the program of the command when it is a simulator
-/// this tool knows; else the one that `run` of the testbench names (a wrapper given with
-/// `--command` still runs that simulator); else the program of the command.
-fn simulator_name(argv: &[String], run_line: &str) -> String {
-    use toa_repo::run::{program, words, SIMULATORS};
-    let used = argv.first().map(|w| program(w)).unwrap_or_default();
-    if SIMULATORS.contains(&used.as_str()) {
-        return used;
+/// A tag short enough for `evd_draft-<tag>` to be a draft name (2.4, at most 64 characters): one
+/// too long is cut, and the first 8 hexadecimal digits of the SHA-256 of the whole tag added, so
+/// that two long tags stay apart.
+fn fit_tag(tag: String) -> String {
+    let room = toa_core::tree::MAX_COMPONENT - "evd_draft-".len();
+    if tag.len() <= room {
+        return tag;
     }
-    match words(run_line).first().map(|w| program(w)) {
-        Some(r) if SIMULATORS.contains(&r.as_str()) => r,
-        _ => used,
-    }
+    let h = toa_core::hash::digest(toa_core::hash::Algorithm::Sha256, tag.as_bytes()).unwrap_or_default();
+    let cut: String = tag.chars().take(room - 9).collect();
+    format!("{}-{}", cut.trim_end_matches('-'), &toa_core::hash::hex(&h)[..8])
 }
 
-/// A short name for a record label: lower case, other characters as `-`.
-fn short_of(label: &str) -> String {
-    let s: String =
-        label.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-    s.trim_matches('-').chars().take(40).collect()
-}
-
-/// The UTC time as `YYYYMMDDTHHMMZ`.
-fn now_stamp() -> String {
-    let secs =
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let days = secs.div_euclid(86400);
-    let rem = secs.rem_euclid(86400);
-    // civil from days (Howard Hinnant)
-    let z = days + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}{m:02}{d:02}T{:02}{:02}Z", rem / 3600, (rem % 3600) / 60)
-}
-
-/// The version of Python, as `python --version` gives it.
-fn python_version(python: &str) -> Option<String> {
-    let o = std::process::Command::new(python).arg("--version").output().ok()?;
-    let t = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
-    t.split_whitespace().nth(1).map(str::to_string)
-}
-
-/// The Python this machine has: `python3`, else `python`.
-fn default_python() -> String {
-    for p in ["python3", "python"] {
-        if python_version(p).is_some() {
-            return p.into();
-        }
-    }
-    "python3".into()
-}
-
-fn node_str<'n>(n: &'n Node, path: &[&str]) -> Option<&'n str> {
-    let mut x = n;
-    for k in path {
-        x = x.get(k)?;
-    }
-    x.as_str()
-}
-
-/// Whether the user agrees to run the analysis script of the testbench, after it was shown
-/// (chapter 11): agreed before (by its SHA-256), given with `--agree`, or asked now.
-fn agree_to_script(
-    agreements: &mut toa_repo::run::Agreements,
-    tb: &assemble::Loaded,
-    tb_name: &str,
-    given: Option<&str>,
-) -> Result<bool, String> {
-    use std::io::IsTerminal;
-    let entry = node_str(&tb.manifest, &["analyze", "entry"]).ok_or("the testbench has no analyze.entry")?;
-    let bytes = std::fs::read(tb.dir.join(entry)).map_err(|e| format!("{entry}: {e}"))?;
-    let sha = toa_repo::run::sha256(&bytes);
-    if agreements.agreed(&sha) {
-        return Ok(true);
-    }
-    if let Some(g) = given {
-        if g.len() >= 12 && sha.starts_with(&g.to_ascii_lowercase()) {
-            agreements.agree(&sha, tb_name, &bytes).map_err(|e| e.to_string())?;
-            return Ok(true);
-        }
-        return Err(format!("--agree {g} is not the SHA-256 of {entry} of {} ({sha})", tb.name));
-    }
-    let shown = tb.dir.join(entry).display().to_string();
-    let text = String::from_utf8_lossy(&bytes).to_string();
-    if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
-        return Err(format!(
-            "the analysis script {shown} (SHA-256 {sha}) is code of the testbench author and has not been \
-             agreed to; read it, then run again with --agree {} (or --no-analysis)",
-            &sha[..16]
-        ));
-    }
-    match agreements.previous(tb_name) {
-        Some((h, old)) => {
-            eprintln!(
-                "toa: the analysis script of {} differs from the version you agreed to before ({}):",
-                tb.name,
-                &h[..12]
-            );
-            eprint!("{}", toa_repo::run::diff(&old, &text));
-        }
-        None => {
-            eprintln!("toa: the analysis script of {} ({shown}), to be run for the first time:", tb.name);
-            eprintln!("----------------------------------------------------------------------");
-            eprint!("{text}");
-            eprintln!("----------------------------------------------------------------------");
-        }
-    }
-    eprintln!(
-        "toa: it is code of the testbench author; toa runs it in a process and a directory of its own, \
-         which is no isolation (chapter 11)"
-    );
-    eprint!("toa: run this version (SHA-256 {})? [y/N] ", &sha[..16]);
-    let mut line = String::new();
-    let yes = std::io::stdin().read_line(&mut line).is_ok() && matches!(line.trim(), "y" | "Y" | "yes");
-    if yes {
-        agreements.agree(&sha, tb_name, &bytes).map_err(|e| e.to_string())?;
-    }
-    Ok(yes)
-}
-
-/// What `toa run` takes besides what `toa assemble` takes.
-struct RunArgs {
-    command: Option<String>,
-    /// How this machine starts the simulator (a sandbox, a job scheduler): never recorded.
-    launcher: Option<String>,
-    python: Option<String>,
-    agree: Option<String>,
-    evd_into: Option<PathBuf>,
-    license: Option<String>,
-    author: Option<String>,
-    short: Option<String>,
-    no_analysis: bool,
-    /// How to run the samples of a Monte Carlo simulation when its preset leaves it open.
-    mc_run: Option<String>,
-}
-
-impl RunArgs {
-    fn take(args: &mut Vec<String>) -> Result<RunArgs, String> {
-        Ok(RunArgs {
-            command: take_value(args, "--command")?,
-            launcher: take_value(args, "--launcher")?,
-            python: take_value(args, "--python")?,
-            agree: take_value(args, "--agree")?,
-            evd_into: take_value(args, "--evd-into")?.map(PathBuf::from),
-            license: take_value(args, "--license")?,
-            author: take_value(args, "--author")?,
-            short: take_value(args, "--short")?,
-            no_analysis: take_flag(args, "--no-analysis"),
-            mc_run: take_value(args, "--mc-run")?,
-        })
-    }
-}
-
-/// Run a program in a directory, its output into a log file.
-fn run_logged(
-    argv: &[String],
-    dir: &Path,
-    env: &[(String, String)],
-    log: &Path,
-) -> std::io::Result<std::process::ExitStatus> {
-    let out = std::fs::File::create(log)?;
-    let err = out.try_clone()?;
-    std::process::Command::new(&argv[0])
-        .args(&argv[1..])
-        .current_dir(dir)
-        .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .stdin(std::process::Stdio::null())
-        .stdout(out)
-        .stderr(err)
-        .status()
-}
-
-/// How a step of a set of conditions failed: the set fails, or the whole run stops.
-enum Fail {
-    Set(Vec<toa_core::Problem>),
-    Stop(ExitCode),
-}
-
-/// What one analysis gave.
-struct Analysis {
-    /// By the `id` of the metric.
-    metrics: BTreeMap<String, f64>,
-    missing: Vec<(String, String)>,
-    evidence: Vec<(String, String, Option<String>)>,
-    notes: Vec<String>,
-}
-
-/// What every set of conditions of a run shares.
-struct Ctx<'a> {
-    tb: &'a assemble::Loaded,
-    r: &'a Resolved,
-    c: &'a Common,
-    ra: &'a RunArgs,
-    run_line: String,
-    format: String,
-    python: String,
-    python_ver: Option<String>,
-    stamp: String,
-    /// The `id` of each metric of the testbench, in its order.
-    ids: Vec<String>,
-    many: bool,
-}
-
-impl Ctx<'_> {
-    fn input(&self, set: &Value, dir: &Path, monte_carlo: Option<assemble::Samples>) -> Input {
-        Input {
-            tb: self.r.tb.clone(),
-            dut: self.r.dut.clone(),
-            conditions: set.clone(),
-            probes: self.c.probes.clone(),
-            map: self.r.map.clone(),
-            out: dir.to_path_buf(),
-            dry_run: self.c.dry_run,
-            monte_carlo,
-        }
-    }
-
-    fn assemble(&self, f: &mut Fetcher, input: &Input) -> Result<assemble::Assembled, Fail> {
-        match assemble::assemble(input, &mut Fetch(f)) {
-            Ok(a) => Ok(a),
-            Err(AssembleError::Problems(ps)) => Err(Fail::Set(ps)),
-            Err(AssembleError::Io(m)) => Err(Fail::Stop(could_not_run(&m))),
-        }
-    }
-
-    /// The simulator's command for an assembled run: the user's, or the one of `run` pointed
-    /// at the entry file and the results.
-    fn command(&self, entry: &str) -> Result<toa_repo::run::Command, Fail> {
-        let (argv, env) = match &self.ra.command {
-            Some(cmd) => {
-                let w: Vec<String> = toa_repo::run::words(cmd)
-                    .into_iter()
-                    .map(|x| x.replace("{input}", entry).replace("{results}", "results"))
-                    .collect();
-                (w, Vec::new())
-            }
-            None => toa_repo::run::simulator_command(&self.run_line, entry, &self.format)
-                .map_err(|m| Fail::Stop(could_not_run(&m)))?,
-        };
-        if argv.is_empty() {
-            return Err(Fail::Stop(usage_error("--command is empty")));
-        }
-        Ok((argv, env))
-    }
-
-    /// What runs on this machine for the simulator's command `argv`: `argv` itself, or `argv`
-    /// inside the template of `--launcher`. Only `argv` goes into a record.
-    fn launched(&self, argv: &[String]) -> Vec<String> {
-        match &self.ra.launcher {
-            Some(t) => launch(t, argv),
-            None => argv.to_vec(),
-        }
-    }
-
-    /// The `would_run` line of a dry run: the command, and what runs it here when a launcher is given.
-    fn would_run(&self, mut line: Value, dir: &Path, argv: &[String], what: &str) -> (Value, String) {
-        let mut text = format!("  would run {what}in {}: {}", dir.display(), argv.join(" "));
-        if self.ra.launcher.is_some() {
-            let l = self.launched(argv);
-            text.push_str(&format!("\n  through the launcher, here: {}", l.join(" ")));
-            line["launched"] = json!(l);
-        }
-        (line, text)
-    }
-
-    /// Run the simulator in an assembled directory: its log, or the problem when it failed.
-    /// `argv` is the simulator's command as recorded; what runs is that command inside the
-    /// launcher, when one is given.
-    fn simulate(&self, argv: &[String], env: &[(String, String)], dir: &Path) -> Result<String, Fail> {
-        let _ = std::fs::create_dir_all(dir.join("results"));
-        let log_path = dir.join("simulator.log");
-        let argv = &self.launched(argv);
-        let status = run_logged(argv, dir, env, &log_path);
-        let log = std::fs::read_to_string(&log_path).unwrap_or_default();
-        match status {
-            Ok(s) if s.success() => Ok(log),
-            Ok(s) => Err(Fail::Set(vec![toa_core::Problem::error(
-                "E_RUN_SIMULATOR",
-                "7.6",
-                log_path.display().to_string(),
-                format!("the simulator exited with {s}; see the log"),
-            )])),
-            Err(e) => Err(Fail::Stop(could_not_run(&format!("{}: {e}", argv[0])))),
-        }
-    }
-
-    /// Run the analysis script on `results` in a process and directory (`cwd`) of its own, its
-    /// output into `output` and its log into `log`; what it gave.
-    fn analyze(
-        &self,
-        script: &Path,
-        results: &Path,
-        output: &Path,
-        cwd: &Path,
-        log: &Path,
-    ) -> Result<Analysis, toa_core::Problem> {
-        let _ = std::fs::create_dir_all(cwd);
-        let _ = std::fs::create_dir_all(output);
-        let argv = vec![
-            self.python.clone(),
-            script.display().to_string(),
-            results.display().to_string(),
-            output.display().to_string(),
-        ];
-        let st = run_logged(&argv, cwd, &[], log);
-        if !st.as_ref().is_ok_and(|s| s.success()) {
-            let why = st.map(|s| s.to_string()).unwrap_or_else(|e| e.to_string());
-            return Err(toa_core::Problem::error(
-                "E_RUN_ANALYSIS",
-                "types/tb",
-                log.display().to_string(),
-                format!("the analysis script failed ({why}); see the log"),
-            ));
-        }
-        // read exactly as written (serde_json with float_roundtrip)
-        let metrics_json: Value = std::fs::read(output.join("metrics.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or(Value::Null);
-        let (evidence, mut missing, notes) = toa_repo::run::evidence_of(output);
-        let mut metrics = BTreeMap::new();
-        for id in &self.ids {
-            match metrics_json.get(id).and_then(Value::as_f64).filter(|x| x.is_finite()) {
-                Some(x) => {
-                    metrics.insert(id.clone(), x);
-                }
-                None if missing.iter().any(|(k, _)| k == id) => {}
-                None => missing.push((id.clone(), "not in metrics.json as a number".into())),
-            }
-        }
-        missing.retain(|(k, _)| !metrics.contains_key(k));
-        Ok(Analysis { metrics, missing, evidence, notes })
-    }
-
-    /// Where the conditions of a set came from, for the description of its record: the preset
-    /// (and the index of the set in it), or the name of the file given with `--conditions`,
-    /// without its directory (no local path goes into a record).
-    fn conditions_said(&self, label: &str) -> String {
-        conditions_said(self.c.conditions.as_deref(), label)
-    }
-
-    /// The short name of a record label for a set.
-    fn short(&self, label: &str) -> String {
-        match &self.ra.short {
-            Some(s) if self.many => format!("{s}-{}", label.rsplit('-').next().unwrap_or("")),
-            Some(s) => s.clone(),
-            None => short_of(label),
-        }
-    }
-
-    /// Where the draft of the record goes: `evd/<interface name>/<stamp>-<short>/evd_draft-<short>`.
-    fn draft(&self, f: &mut Fetcher, into: &Path, short: &str) -> PathBuf {
-        let ifc = node_str(&self.tb.manifest, &["ifc"]).unwrap_or("");
-        let ifc_name = f
-            .fetch(ifc, None)
-            .ok()
-            .and_then(|x| assemble::load(&x.path).ok())
-            .and_then(|l| l.manifest.get("name").and_then(Node::as_str).map(str::to_string))
-            .unwrap_or_else(|| ifc.chars().take(12).collect());
-        into.join("evd").join(&ifc_name).join(format!("{}-{short}", self.stamp)).join(format!("evd_draft-{short}"))
-    }
-
-    /// A record, the parts the kinds share.
-    fn record(&self, lic: &str, short: &str, argv: &[String], log: &str, description: String) -> toa_repo::run::Record {
-        toa_repo::run::Record {
-            license: lic.to_string(),
-            author: self.ra.author.clone(),
-            short: short.to_string(),
-            stamp: self.stamp.clone(),
-            simulator: simulator_name(argv, &self.run_line),
-            simulator_version: toa_repo::run::simulator_version(log),
-            command: argv.iter().map(|w| public_word(w)).collect(),
-            python: self.python_ver.clone(),
-            system: Some(toa_repo::run::System::here()),
-            description: Some(description),
-            ..Default::default()
-        }
-    }
-}
-
-pub(crate) fn run_cmd(out: &mut Out, mut args: Vec<String>) -> ExitCode {
-    let ra = match RunArgs::take(&mut args) {
-        Ok(r) => r,
-        Err(m) => return usage_error(&m),
-    };
-    let c = match Common::take(&mut args, "run") {
-        Ok(c) => c,
-        Err(m) => return usage_error(&m),
-    };
-    if ra.evd_into.is_some() && ra.license.is_none() {
-        return usage_error("--evd-into needs --license: the licence of the evidence records");
-    }
-    if ra.evd_into.is_some() && ra.no_analysis {
-        return usage_error("an evidence record needs the metrics of the analysis: not with --no-analysis");
-    }
-    if let Some(l) = &ra.launcher {
-        if toa_repo::run::words(l).is_empty() {
-            return usage_error("--launcher is empty");
-        }
-    }
-    if let Some(w) = ra.command.as_deref().and_then(command_not_a_simulator) {
-        eprintln!("toa: warning: {w}");
-    }
-    if let Some(m) = &ra.mc_run {
-        if !toa_repo::types::RUNS.contains(&m.as_str()) {
-            return usage_error(&format!("--mc-run {m}: each or batch"));
-        }
-    }
-    let git_box = match open_git() {
-        Ok(g) => g,
-        Err(code) => return code,
-    };
-    let mut f = match fetcher(git_box.as_ref(), &c) {
-        Ok(f) => f,
-        Err(code) => return code,
-    };
-    let r = match resolve(&c, &mut f, git_box.as_ref()) {
-        Ok(r) => r,
-        Err(code) => return code,
-    };
-    let tb = match assemble::load(&r.tb) {
-        Ok(l) => l,
-        Err(ps) => {
-            for p in &ps {
-                out.problem("", p);
-            }
-            return out.finish();
-        }
-    };
-    let format = node_str(&tb.manifest, &["analyze", "results"]).unwrap_or("").to_string();
-    if !toa_repo::types::RESULTS.contains(&format.as_str()) {
-        return could_not_run(&format!(
-            "{} names no format of results (analyze.results, B36): it cannot be run",
-            tb.name
-        ));
-    }
-    // the analysis script is agreed to before anything runs
-    let Some(cache) = fetch::cache_dir() else { return could_not_run(&"no cache directory: set TOA_CACHE") };
-    let mut agreements = toa_repo::run::Agreements::open(&cache);
-    if !ra.no_analysis && !c.dry_run {
-        match agree_to_script(&mut agreements, &tb, &r.tb_name, ra.agree.as_deref()) {
-            Ok(true) => {}
-            Ok(false) => {
-                eprintln!("toa: not agreed; nothing was run");
-                return ExitCode::from(1);
-            }
-            Err(m) => {
-                eprintln!("toa: {m}");
-                return ExitCode::from(1);
+fn record_tag_whole(job: &Job, a: &Assembled) -> String {
+    let test = job.test.as_deref().map(toa_repo::derive::short_title).filter(|t| !t.is_empty());
+    let short = job.plan_label.as_deref().and_then(short_of_label);
+    match (short, test) {
+        (Some(p), Some(t)) => join_tag(&p, &t),
+        (Some(p), None) => p,
+        (None, t) => {
+            let from = job.plan.clone().unwrap_or_else(|| a.dut.hashed.clone());
+            let base = toa_repo::derive::default_tag(&from, &job.title);
+            match t {
+                Some(t) => format!("{base}-{t}"),
+                None => base,
             }
         }
     }
-    let python = ra.python.clone().unwrap_or_else(default_python);
-    let ids: Vec<String> = tb
-        .manifest
-        .get("metrics")
+}
+
+/// The files the owner lists beyond those `models` use (7.6): for a plan, beyond those any test
+/// of it uses.
+fn extras(owner: &Found, used: &[String]) -> Vec<String> {
+    toa_core::object::dependencies(&owner.manifest)
+        .file
+        .into_iter()
+        .map(|f| f.file)
+        .filter(|f| !used.contains(f))
+        .collect()
+}
+
+fn title_of(f: &Found) -> String {
+    f.manifest.get("title").and_then(Node::as_str).unwrap_or("").to_string()
+}
+
+fn short_dir(title: &str, fallback: &str) -> String {
+    let s = toa_repo::derive::short_title(title);
+    rundir::dir_names(&[if s.is_empty() { fallback.to_string() } else { s }]).remove(0)
+}
+
+/// The jobs of a plan: the tests selected (all when none is).
+fn plan_jobs(plan: &Found, selected: &[String], with_plan: bool) -> Result<Vec<Job>, Fail> {
+    let (all, problems) = tpl_of(plan)?;
+    if let Some(e) = problems.iter().find(|p| p.is_error()) {
+        return Err(Fail::Problems(vec![e.clone().of(&plan.name)]));
+    }
+    for t in selected {
+        if !all.iter().any(|x| &x.name == t) {
+            return Err(Fail::Usage(format!(
+                "the plan has no test {t}; its tests: {}",
+                all.iter().map(|x| x.name.as_str()).collect::<Vec<_>>().join(", ")
+            )));
+        }
+    }
+    let mut used: Vec<String> = Vec::new();
+    for t in &all {
+        for m in t.get("models").and_then(Node::as_seq).unwrap_or(&[]) {
+            if let Some(f) = m.get("file").and_then(Node::as_str) {
+                used.push(f.to_string());
+            }
+        }
+    }
+    let extra = extras(plan, &used);
+    let title = title_of(plan);
+    let base = PathBuf::from("toa-runs").join(short_dir(&title, "plan"));
+    let names: Vec<String> = all.iter().map(|t| t.name.clone()).collect();
+    let dirs = rundir::dir_names(&names);
+    let mut out = Vec::new();
+    for (t, d) in all.iter().zip(dirs) {
+        if !selected.is_empty() && !selected.contains(&t.name) {
+            continue;
+        }
+        let input = Input::of_test(t, &plan.type_bytes).map_err(|m| incomplete(format!("{}: {m}", t.name)))?;
+        out.push(Job {
+            name: t.name.clone(),
+            test: with_plan.then(|| t.name.clone()),
+            plan: with_plan.then(|| plan.hashed.clone()),
+            record: None,
+            title: if title.is_empty() { t.name.clone() } else { format!("{title}, {}", t.name) },
+            input,
+            owner: Owner { name: plan.name.clone(), manifest: plan.manifest.clone(), extras: extra.clone() },
+            default_dir: base.join(d),
+            plan_label: label_beside(&plan.dir),
+        });
+    }
+    if out.is_empty() {
+        return Err(incomplete("the plan has no test to assemble"));
+    }
+    Ok(out)
+}
+
+/// The mode of a Monte Carlo run: the plan's, else `--mode` (4.2).
+fn mc_mode(job: &Job, o: &RunOpts) -> Result<Option<String>, Fail> {
+    let Some(st) = &job.input.statistics else { return Ok(None) };
+    match (st.mode.as_deref(), o.mode.as_deref()) {
+        (Some(p), Some(u)) if p != u => {
+            Err(Fail::Usage(format!("the input runs the samples {p}, and --mode says {u}")))
+        }
+        (Some(p), _) => Ok(Some(p.to_string())),
+        (None, Some(u)) => Ok(Some(u.to_string())),
+        // only showing: each and batch need the same files (4.2)
+        (None, None) if o.dry_run => Ok(None),
+        (None, None) => Err(Fail::Usage(
+            "a Monte Carlo simulation that leaves how to run it to you: --mode each (one simulation for each sample) \
+             or --mode batch (all in one)"
+                .into(),
+        )),
+    }
+}
+
+fn metric_ids(a: &Assembled) -> Vec<String> {
+    a.tbn
+        .type_file
+        .as_ref()
+        .and_then(|t| t.get("metrics"))
         .and_then(Node::as_seq)
         .unwrap_or(&[])
         .iter()
         .filter_map(|m| m.get("id").and_then(Node::as_str).map(str::to_string))
-        .collect();
-    let x = Ctx {
-        tb: &tb,
-        r: &r,
-        c: &c,
-        ra: &ra,
-        run_line: node_str(&tb.manifest, &["run"]).unwrap_or("").to_string(),
-        format,
-        python_ver: if ra.no_analysis { None } else { python_version(&python) },
-        python,
-        stamp: now_stamp(),
-        ids,
-        many: r.sets.len() > 1,
-    };
-    let base = c.out.clone().unwrap_or_else(|| {
-        let p = c.preset.as_ref().map(|p| p.0.clone()).unwrap_or_else(|| "conditions".into());
-        PathBuf::from(format!("{}-{p}", r.tb_name))
-    });
-    let mut failed = 0;
-    for (label, set) in &r.sets {
-        let dir = if x.many { base.join(label) } else { base.clone() };
-        let done = match set.get("statistics") {
-            Some(st) => run_mc(&x, &mut f, out, label, set, st, &dir),
-            None => run_sim(&x, &mut f, out, label, set, &dir),
-        };
-        match done {
-            Ok(()) => {}
-            Err(Fail::Set(ps)) => {
-                for p in &ps {
-                    out.problem(label, p);
-                }
-                failed += 1;
-            }
-            Err(Fail::Stop(code)) => return code,
-        }
-    }
-    if failed > 0 {
-        eprintln!("toa: {failed} of {} set(s) failed", r.sets.len());
-        return out.finish_as(1);
-    }
-    out.finish()
+        .collect()
 }
 
-/// One set of conditions without `statistics`: a record of the kind `sim`.
-fn run_sim(x: &Ctx, f: &mut Fetcher, out: &mut Out, label: &str, set: &Value, dir: &Path) -> Result<(), Fail> {
-    let a = x.assemble(f, &x.input(set, dir, None))?;
-    report(out, &a, x.c.dry_run);
-    let (argv, env) = x.command(&a.entry)?;
-    if x.c.dry_run {
-        let (line, text) = x.would_run(json!({"dir": dir.display().to_string(), "command": argv}), dir, &argv, "");
-        out.line("would_run", line, text);
-        return Ok(());
-    }
-    let log = x.simulate(&argv, &env, dir)?;
-    // conditions.json, then the analysis in a process and a directory of its own
-    let cj = toa_repo::run::conditions_json(&a.conditions, &a.probes);
-    let _ = std::fs::write(
-        dir.join("results/conditions.json"),
-        serde_json::to_string_pretty(&cj).unwrap_or_default() + "\n",
-    );
-    if x.ra.no_analysis {
-        out.line(
-            "ran",
-            json!({"dir": dir.display().to_string(), "analysis": false}),
-            format!("  simulated in {}", dir.display()),
-        );
-        return Ok(());
-    }
-    let entry = node_str(&x.tb.manifest, &["analyze", "entry"]).unwrap_or("");
-    let abs = std::path::absolute(dir).unwrap_or(dir.to_path_buf());
-    let output = abs.join("out");
-    let an = x
-        .analyze(
-            &abs.join("tb").join(entry),
-            &abs.join("results"),
-            &output,
-            &abs.join("analysis"),
-            &abs.join("analysis.log"),
-        )
-        .map_err(|p| Fail::Set(vec![p]))?;
-    for n in &an.notes {
-        eprintln!("{label}: note: {n}");
-    }
-    let mut line = json!({"dir": dir.display().to_string(), "metrics": an.metrics, "missing": an.missing});
-    let shown: Vec<String> = an.metrics.iter().map(|(k, v)| format!("{}.{k}={v}", x.r.tb_name)).collect();
-    let mut text = format!("  ran in {}: {}", dir.display(), shown.join(", "));
-    for (k, why) in &an.missing {
-        text.push_str(&format!("\n  not obtained: {}.{k} ({why})", x.r.tb_name));
-    }
-    // the draft of the evidence record
-    if let (Some(into), Some(lic)) = (&x.ra.evd_into, &x.ra.license) {
-        let s = x.short(label);
-        let draft = x.draft(f, into, &s);
-        let mut desc = format!(
-            "Made by toa run {}: {} on {}, {}.",
-            env!("CARGO_PKG_VERSION"),
-            x.r.tb_name,
-            a.tree.first().map(|t| t.1.as_str()).unwrap_or(""),
-            x.conditions_said(label)
-        );
-        if !an.missing.is_empty() {
-            let m: Vec<String> = an.missing.iter().map(|(k, w)| format!("{k} ({w})")).collect();
-            desc.push_str(&format!(" Metrics not obtained: {}.", m.join("; ")));
+/// `conditions` of the handoff: the record's conditions, the models with their files here, the
+/// probes with their full paths (4.3).
+fn conditions(a: &Assembled, mode: Option<&str>, sample: Option<i64>) -> Value {
+    let mut c = a.conditions(mode);
+    if let Some(ms) = c.get_mut("models").and_then(Value::as_array_mut) {
+        for (m, u) in ms.iter_mut().zip(&a.models) {
+            m["path"] = json!(rundir::shown(&u.path));
+            m["sha256"] = json!(u.sha256);
         }
-        let mut rec = x.record(lic, &s, &argv, &log, desc);
-        rec.metrics = an.metrics.clone();
-        rec.missing = an.missing.clone();
-        rec.evidence = an.evidence.clone();
-        let problems = write_record(&a, &rec, &output, &draft).map_err(|m| Fail::Stop(could_not_run(&m)))?;
-        for p in &problems {
-            out.problem(&draft.display().to_string(), p);
-        }
-        line["evd"] = json!(draft.display().to_string());
-        text.push_str(&format!("\n  evidence record draft: {}", draft.display()));
     }
-    out.line("ran", line, text);
+    let mut probes = Vec::new();
+    for (at, full) in &a.probes {
+        let probe = at.split_once('.').map(|(_, p)| p).unwrap_or(at);
+        let net = a.nets.iter().find(|(k, _)| k.eq_ignore_ascii_case(probe));
+        probes.push(
+            json!({"name": net.map(|(k, _)| k.as_str()).unwrap_or(probe), "net": net.map(|(_, v)| v), "path": full}),
+        );
+    }
+    c["probes"] = Value::Array(probes);
+    c["probe_nets"] = json!(a.probe_nets());
+    if let Some(k) = sample {
+        c["sample"] = json!(k);
+    }
+    c
+}
+
+fn objects_json(objects: &[(String, String, PathBuf)]) -> Value {
+    Value::Array(
+        objects
+            .iter()
+            .map(|(n, o, d)| {
+                let d = std::path::absolute(d).unwrap_or_else(|_| d.clone());
+                json!({"name": n, "object": o, "path": rundir::shown(&d)})
+            })
+            .collect(),
+    )
+}
+
+fn files_json(a: &[assemble::UsedFile], check_only: &[assemble::CheckOnly]) -> (Value, Value) {
+    let f = a
+        .iter()
+        .map(|u| json!({"path": u.path, "object": u.object, "file": u.file, "rewritten": u.rewritten}))
+        .collect();
+    let c = check_only
+        .iter()
+        .map(|c| json!({"what": c.what, "object": c.object, "file": c.file, "path": c.path, "sha256": c.sha256}))
+        .collect();
+    (Value::Array(f), Value::Array(c))
+}
+
+/// The handoff of a run (4.3), but `written`, which is added when the files are known.
+fn handoff(a: &Assembled, job: &Job, kind: &str, frozen: &BTreeMap<String, String>, mode: Option<&str>) -> Value {
+    let tbn_yaml = a.tbn.type_file.as_ref();
+    let sim = run::simulator_of(a.lang);
+    let flags = tbn_yaml.and_then(|t| run::flags_of(t, sim));
+    let analyze = tbn_yaml.and_then(|t| t.get("analyze"));
+    // only paths inside the testbench are joined to it (3.1, chapter 11)
+    let inside = |p: &&str| toa_core::tree::rel_path_problem(p).is_none();
+    let entry = analyze.and_then(|x| x.get("entry")).and_then(Node::as_str).filter(inside);
+    let at = |p: &str| {
+        let d = std::path::absolute(&a.tbn.dir).unwrap_or_else(|_| a.tbn.dir.clone());
+        d.join(p)
+    };
+    let sha = |p: &Path| std::fs::read(p).ok().map(|b| rundir::sha256(&b));
+    let packages = analyze.and_then(|x| x.get("packages")).and_then(Node::as_str).filter(inside);
+    let (files, check_only) = files_json(&a.files, &a.check_only);
+    let mut h = json!({
+        "toa": rundir::FORMAT,
+        "kind": kind,
+        "inputs": {"dut": a.dut.hashed, "tbn": a.tbn.hashed},
+        "frozen": frozen,
+        "top": a.top,
+        "files": files,
+        "check_only": check_only,
+        "simulator": {"name": sim, "flags": flags, "results": "results", "format": a.results},
+        "analysis": {
+            "entry": entry.map(|e| rundir::shown(&at(e))),
+            "sha256": entry.and_then(|e| sha(&at(e))),
+            "python": analyze.and_then(|x| x.get("python")).and_then(Node::as_str),
+            "packages": packages.map(|e| rundir::shown(&at(e))),
+            "packages_sha256": packages.and_then(|e| sha(&at(e))),
+        },
+        "conditions": conditions(a, mode, None),
+        // conditions.json as 14.3 writes it, to be copied as it is; a Monte Carlo sample's
+        // `sample` is added by whoever runs, in its directory
+        "conditions_json": {"conditions": a.conditions(mode), "probes": a.probes},
+        "declared_files": a.file_items.iter().map(|f| {
+            let mut m = Map::new();
+            m.insert("file".into(), json!(f.file));
+            if !f.matches.is_empty() {
+                m.insert("match".into(), json!(f.matches));
+            }
+            if let Some(s) = &f.sha256 {
+                m.insert("sha256".into(), json!(s));
+            }
+            Value::Object(m)
+        }).collect::<Vec<_>>(),
+        "objects": objects_json(&a.objects),
+    });
+    if let Some(x) = &a.adp {
+        h["inputs"]["adp"] = json!(x.hashed);
+    }
+    if let Some(pl) = &job.plan {
+        h["plan"] = json!(pl);
+    }
+    if let Some(t) = &job.test {
+        h["test"] = json!(t);
+    }
+    if let Some(r) = &job.record {
+        h["record"] = json!(r);
+    }
+    if let Some(st) = &job.input.statistics {
+        h["statistics"] = st.json(mode.unwrap_or("each"));
+        if mode.is_none() {
+            h["statistics"].as_object_mut().map(|o| o.remove("mode"));
+        }
+    }
+    if !a.notices.is_empty() {
+        h["notices"] = json!(a.notices);
+    }
+    h
+}
+
+/// The draft of the record (`toa-evd new` writes it after checking the run directory): its
+/// name, and its two files.
+fn record_draft(a: &Assembled, job: &Job, mode: Option<&str>, o: &RunOpts) -> Value {
+    let r = run::Record {
+        title: job.title.clone(),
+        test: job.test.clone(),
+        plan: job.plan.clone(),
+        mode: mode.map(str::to_string),
+        // --sample K: the draft writes the sample made, as the handoff and the netlist do
+        range: o.sample.map(|k| (k, k)),
+        simulator: run::simulator_of(a.lang).to_string(),
+        note: o
+            .lang_switch
+            .then(|| "assembled with the language switched around the files of SPICE (Annex D.2)".to_string()),
+        ..Default::default()
+    };
+    let (m, t) = run::draft_texts(a, &r, &metric_ids(a));
+    json!({"draft": format!("evd_draft-{}", record_tag(job, a)), "toa.yaml": m, "evd.yaml": t})
+}
+
+/// Assemble one job into `dir`: for `mode: each`, a directory `sample-<k>/` for each sample.
+#[allow(clippy::too_many_arguments)]
+fn assemble_job(
+    out: &mut Out,
+    objs: &mut Objs,
+    map: Option<&LocalFiles>,
+    hashes: &mut Hashes,
+    job: &Job,
+    kind: &str,
+    o: &RunOpts,
+    dir: &Path,
+) -> Result<Pending, Fail> {
+    let mode = mc_usage(job, o)?;
+    let prepared = rundir::prepare(dir, kind).map_err(incomplete)?;
+    // --sample K: the input is that sample, one range for the netlist, the handoff and the draft
+    // of the record alike (7.6)
+    let mut narrowed = job.input.clone();
+    if let (Some(k), Some(st)) = (o.sample, narrowed.statistics.as_mut()) {
+        st.first = k;
+        st.last = k;
+    }
+    let input = &narrowed;
+    let opts =
+        |samples: Option<(i64, i64)>, out: PathBuf| assemble::Options { out, lang_switch: o.lang_switch, samples };
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let (a, mc) = match (&input.statistics, mode.as_deref()) {
+        (Some(st), Some("each")) => {
+            // the samples one by one, never all their numbers at once (Gemini R8-41)
+            let ks: Box<dyn Iterator<Item = i64>> = match o.sample {
+                Some(k) => Box::new(std::iter::once(k)),
+                None => Box::new(st.first..=st.last),
+            };
+            let mut first: Option<Assembled> = None;
+            let mut samples = Vec::new();
+            for k in ks {
+                // each sample in its own directory: what its entry file names is in it (7.6)
+                let sd = format!("sample-{k}");
+                let a = assemble::assemble(input, &job.owner, objs, map, hashes, &opts(Some((k, 1)), dir.join(&sd)))
+                    .map_err(Fail::Problems)?;
+                for (p, t) in &a.written {
+                    files.push((format!("{sd}/{p}"), t.clone().into_bytes()));
+                }
+                // the sample's own conditions.json, as 14.3 writes it with `sample`, to be copied
+                // into its results as it is (Virtuoso line 20)
+                samples.push(json!({"sample": k, "dir": sd, "top": format!("{sd}/{}", a.top),
+                                    "conditions": conditions(&a, mode.as_deref(), Some(k)),
+                                    "conditions_json": {"conditions": a.conditions(mode.as_deref()), "probes": a.probes, "sample": k}}));
+                first.get_or_insert(a);
+            }
+            let a = first.ok_or_else(|| incomplete("no sample to assemble"))?;
+            let (f, l) = o.sample.map(|k| (k, k)).unwrap_or((st.first, st.last));
+            (a, Some(json!({"mode": "each", "first": f, "last": l, "samples": samples})))
+        }
+        (Some(st), _) => {
+            if mode.is_none() {
+                out.note_of(
+                    &job.name,
+                    "the plan leaves how to run the samples open; shown as one simulation of all (each and batch need the same files)",
+                );
+            }
+            let range = o.sample.map(|k| (k, 1));
+            let a = assemble::assemble(input, &job.owner, objs, map, hashes, &opts(range, dir.to_path_buf()))
+                .map_err(Fail::Problems)?;
+            for (p, t) in &a.written {
+                files.push((p.clone(), t.clone().into_bytes()));
+            }
+            let (f, l) = o.sample.map(|k| (k, k)).unwrap_or((st.first, st.last));
+            (a, Some(json!({"mode": "batch", "first": f, "last": l})))
+        }
+        (None, _) => {
+            let a = assemble::assemble(input, &job.owner, objs, map, hashes, &opts(None, dir.to_path_buf()))
+                .map_err(Fail::Problems)?;
+            for (p, t) in &a.written {
+                files.push((p.clone(), t.clone().into_bytes()));
+            }
+            (a, None)
+        }
+    };
+    for n in &a.notices {
+        out.note(n);
+    }
+    let mut h = handoff(&a, job, kind, &objs.frozen, mode.as_deref());
+    // the statistics of the input as assembled: with --sample, that sample's range
+    if let Some(st) = &input.statistics {
+        h["statistics"] = st.json(mode.as_deref().unwrap_or("each"));
+        if mode.is_none() {
+            h["statistics"].as_object_mut().map(|o| o.remove("mode"));
+        }
+    }
+    if let Some(mc) = mc {
+        if mc["mode"] == "each" {
+            h["top"] = Value::Null;
+        }
+        h["mc"] = mc;
+    }
+    if kind == "run" {
+        h["record_draft"] = record_draft(&a, job, mode.as_deref(), o);
+    }
+    h["written"] = Value::Array(files.iter().map(|(p, b)| json!({"path": p, "sha256": rundir::sha256(b)})).collect());
+    Ok(Pending { dir: dir.to_path_buf(), prepared, files, h, top: a.top.clone() })
+}
+
+/// How the samples of a job are run, and `--sample` within the range of its input, for each and
+/// batch alike: the usage errors of a job, found before anything is frozen or written.
+fn mc_usage(job: &Job, o: &RunOpts) -> Result<Option<String>, Fail> {
+    let mode = mc_mode(job, o)?;
+    if let Some(st) = &job.input.statistics {
+        if let Some(k) = o.sample.filter(|k| *k < st.first || *k > st.last) {
+            return Err(Fail::Usage(format!("--sample {k}: the samples are {} to {}", st.first, st.last)));
+        }
+    }
+    Ok(mode)
+}
+
+/// `--sample` and `--mode` are for Monte Carlo tests: a usage error when no test of the call is one.
+fn monte_carlo_options(jobs: &[Job], o: &RunOpts) -> Result<(), Fail> {
+    if (o.sample.is_some() || o.mode.is_some()) && !jobs.iter().any(|j| j.input.statistics.is_some()) {
+        return Err(Fail::Usage("--sample and --mode are for Monte Carlo tests, and none is assembled here".into()));
+    }
     Ok(())
 }
 
-/// The command that runs on this machine: the simulator's command `argv` inside the template of
-/// `--launcher`. A word `{command}` stands for the words of `argv`, a word `{args}` for those
-/// after its program; inside a longer word they stand for those words joined by spaces. A
-/// template with neither is a prefix: `argv` follows it.
-fn launch(template: &str, argv: &[String]) -> Vec<String> {
-    let rest = argv.get(1..).unwrap_or(&[]);
-    let words = toa_repo::run::words(template);
-    let placed = words.iter().any(|w| w.contains("{command}") || w.contains("{args}"));
-    let mut out = Vec::new();
-    for w in words {
-        match w.as_str() {
-            "{command}" => out.extend(argv.iter().cloned()),
-            "{args}" => out.extend(rest.iter().cloned()),
-            _ => out.push(w.replace("{command}", &argv.join(" ")).replace("{args}", &rest.join(" "))),
+/// A run directory assembled in memory, to be written.
+struct Pending {
+    dir: PathBuf,
+    prepared: Prepared,
+    files: Vec<(String, Vec<u8>)>,
+    h: Value,
+    top: String,
+}
+
+/// Write the run directories of one call: all of them, or none (docs/toa-commands.md 2.8).
+fn finish_write(out: &mut Out, all: &[Pending], dry: bool) -> Result<(), Fail> {
+    for p in all {
+        rundir::preflight(&p.dir, &p.prepared, &p.files).map_err(incomplete)?;
+    }
+    if !dry && !all.is_empty() {
+        global::writing();
+        let mut done: Vec<rundir::Undo> = Vec::new();
+        for p in all {
+            match rundir::write(&p.dir, &p.prepared, &p.files, &p.h) {
+                Ok(u) => done.push(u),
+                Err(m) => {
+                    let left: Vec<String> = done.into_iter().rev().filter_map(|u| rundir::undo(u).err()).collect();
+                    let tail = if left.is_empty() {
+                        "the directories written before it in this call were taken back".to_string()
+                    } else {
+                        format!("TAKING BACK FAILED: {}", left.join("; "))
+                    };
+                    return Err(incomplete(format!("{m}; {tail}")));
+                }
+            }
         }
     }
-    if !placed {
-        out.extend(argv.iter().cloned());
+    for p in all {
+        let shown = slashed(&p.dir.to_string_lossy());
+        let kind = p.h["kind"].as_str().unwrap_or("").to_string();
+        out.line(
+            "assembled",
+            // one record, the handoff in `run` as it is (4.4)
+            json!({"dir": shown, "dry_run": dry, "files": p.files.iter().map(|(f, _)| f.clone()).collect::<Vec<_>>(), "run": p.h}),
+            format!(
+                "{}{shown}/{} (kind {kind}{})",
+                if dry { "would assemble " } else { "assembled " },
+                p.top,
+                if let Prepared::Again { .. } = p.prepared { ", assembled again" } else { "" }
+            ),
+        );
+    }
+    Ok(())
+}
+
+/// The directory of a job: `-o` (with several jobs, a directory for each under it), else the
+/// default, `debug/` or the next `run-<n>/` (4.2).
+fn dir_of(job: &Job, o: &RunOpts, many: bool, kind: &str) -> PathBuf {
+    let base = match (&o.out, many) {
+        (Some(d), false) => return d.clone(),
+        (Some(d), true) => d.join(job.default_dir.file_name().unwrap_or_default()),
+        (None, _) => job.default_dir.clone(),
+    };
+    match kind {
+        "run" => rundir::next_run(&base),
+        _ => base.join("debug"),
+    }
+}
+
+fn tpl_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
+    let [plan] = p.pos.as_slice() else {
+        return Err(Fail::Usage("assemble takes one test plan: a directory or an object name".into()));
+    };
+    let o = RunOpts::of(p)?;
+    let keep = p.has("keep");
+    let no_plan = p.has("no-plan");
+    if p.has("force") && !keep {
+        return Err(Fail::Usage("-f lets errors of content checks pass when freezing: only with -k".into()));
+    }
+    if no_plan && !keep {
+        return Err(Fail::Usage("--no-plan freezes only the inputs of the tests: only with -k".into()));
+    }
+    let selected = p.values("test");
+    let (gv, mut objs) = given(plan, "tpl", g)?;
+    let plan_found = assemble::read_found(&gv.name, &gv.name, &gv.dir).map_err(incomplete)?;
+    let problems = assemble::run_object_problems(&plan_found, &objs);
+    if !problems.is_empty() {
+        return Err(Fail::Problems(problems));
+    }
+    let draft_plan = name::is_draft_name(&gv.name);
+    // the tests first, from the plan as it is, to know what --no-plan freezes
+    let pre = plan_jobs(&plan_found, &selected, true)?;
+    // the usage of --sample and --mode, before anything is frozen: freezing names no sample
+    // (Gemini R8-41)
+    monte_carlo_options(&pre, &o)?;
+    for j in &pre {
+        mc_usage(j, &o)?;
+    }
+    let input_drafts: Vec<String> = {
+        let mut v: Vec<String> = Vec::new();
+        for j in &pre {
+            for n in [Some(&j.input.dut), Some(&j.input.tbn), j.input.adp.as_ref()].into_iter().flatten() {
+                if name::is_draft_name(n) && !v.contains(n) {
+                    v.push(n.clone());
+                }
+            }
+        }
+        v
+    };
+    let has_drafts = draft_plan || !input_drafts.is_empty();
+    let kind = if has_drafts && !keep { "debug" } else { "run" };
+    let mut plan_found = plan_found;
+    if has_drafts && keep {
+        // freeze the drafts used, level by level down, then assemble from the objects (7.6)
+        let select = if no_plan { input_drafts.clone() } else { vec![gv.name.clone()] };
+        let select: Vec<String> = select.into_iter().filter(|n| name::is_draft_name(n)).collect();
+        if !select.is_empty() {
+            let git = g.sealing_git();
+            if !o.dry_run {
+                global::writing();
+            }
+            let f = toa_repo::seal::freeze(
+                git.as_ref(),
+                &gv.beside,
+                &seal_options(g, select, o.dry_run, false, p.has("force")),
+            )
+            .map_err(|s| stop_of(out, s, "the drafts could not be frozen"))?;
+            out.problems(&f.warnings);
+            for (a, b) in &f.unchecked {
+                out.unchecked(a.clone(), b.clone());
+            }
+            for n in &f.notices {
+                out.note(n);
+            }
+            for (d, ob, at, there) in &f.objects {
+                let how = if f.back.contains(d) {
+                    "unchanged"
+                } else if *there {
+                    "existing"
+                } else {
+                    "new"
+                };
+                let shown = slashed(&at.to_string_lossy());
+                out.line(
+                    "frozen",
+                    json!({"draft": d, "object": ob, "how": how, "path": shown}),
+                    format!("{}{d} -> {ob} at {shown}", if o.dry_run { "would freeze " } else { "froze " }),
+                );
+                if o.dry_run {
+                    objs.drafts.insert(d.clone(), (if *there { at.clone() } else { at.with_file_name(d) }, ob.clone()));
+                } else {
+                    objs.frozen.insert(d.clone(), ob.clone());
+                }
+            }
+            // the objects frozen are beside the drafts: found there (2.4)
+            let finder = g.finder(vec![gv.beside.clone()]).map_err(Fail::Usage)?;
+            objs.finder = RefCell::new(finder);
+            if !no_plan {
+                if let Some(ob) = objs.frozen.get(&gv.name).cloned() {
+                    let d =
+                        objs.dir(&ob).ok_or_else(|| incomplete(format!("{ob} frozen from the plan is not found")))?;
+                    plan_found = assemble::read_found(&ob, &ob, &d).map_err(incomplete)?;
+                } else if let Some((d, would)) = objs.drafts.get(&gv.name).cloned() {
+                    plan_found = assemble::read_found(&gv.name, &would, &d).map_err(incomplete)?;
+                }
+            }
+        }
+    } else if has_drafts {
+        objs.drafts = would_be(out, g, &gv.beside, &gv.name)?;
+        if let Some((_, h)) = objs.drafts.get(&gv.name) {
+            plan_found.hashed = h.clone();
+        }
+    }
+    let jobs = plan_jobs(&plan_found, &selected, !no_plan)?;
+    let map = local_files(out, g);
+    let mut hashes = Hashes::new();
+    let many = jobs.len() > 1;
+    monte_carlo_options(&jobs, &o)?;
+    // every test assembled before any is written: all of them, or none (2.8)
+    let mut pending = Vec::new();
+    let mut failed = false;
+    for j in &jobs {
+        let dir = dir_of(j, &o, many, kind);
+        match assemble_job(out, &mut objs, map.as_ref(), &mut hashes, j, kind, &o, &dir) {
+            Ok(p) => pending.push(p),
+            Err(Fail::Problems(ps)) => {
+                failed = true;
+                out.problems(
+                    &ps.into_iter()
+                        .map(|mut x| {
+                            x.more.test = Some(j.name.clone());
+                            x
+                        })
+                        .collect::<Vec<_>>(),
+                );
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    if failed {
+        if !o.dry_run && !pending.is_empty() {
+            out.note("no run directory was written: a test above could not be assembled");
+        }
+        return Ok(());
+    }
+    finish_write(out, &pending, o.dry_run)
+}
+
+// ------------------------------------------------------------------ toa-ckt assemble
+
+fn ckt_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
+    let [ckt] = p.pos.as_slice() else {
+        return Err(Fail::Usage("assemble takes one circuit netlist: a directory or an object name".into()));
+    };
+    let dry = p.has("dry-run");
+    let (gv, mut objs) = given(ckt, "ckt", g)?;
+    if name::is_draft_name(&gv.name) {
+        objs.drafts = would_be(out, g, &gv.beside, &gv.name)?;
+    }
+    let map = local_files(out, g);
+    let mut hashes = Hashes::new();
+    let f = objs.find(&gv.name).map_err(incomplete)?;
+    let dir = p
+        .value("out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("toa-runs").join(short_dir(&title_of(&f), "circuit")).join("circuit"));
+    let c = assemble::assemble_circuit(&gv.name, &mut objs, map.as_ref(), &mut hashes, &dir).map_err(Fail::Problems)?;
+    for n in &c.notices {
+        out.note(n);
+    }
+    let prepared = rundir::prepare(&dir, "circuit").map_err(incomplete)?;
+    let files: Vec<(String, Vec<u8>)> = c.written.iter().map(|(p, t)| (p.clone(), t.clone().into_bytes())).collect();
+    let (fj, cj) = files_json(&c.files, &c.check_only);
+    let mut h = json!({
+        "toa": rundir::FORMAT,
+        "kind": "circuit",
+        "inputs": {"ckt": c.hashed},
+        "subckt": c.subckt,
+        "top": c.top,
+        "files": fj,
+        "check_only": cj,
+        "renamed": c.renamed.iter().map(|(o, a, b)| json!({"object": o, "name": a, "run": b})).collect::<Vec<_>>(),
+        "objects": objects_json(&c.objects),
+    });
+    if !c.notices.is_empty() {
+        h["notices"] = json!(c.notices);
+    }
+    h["written"] = Value::Array(files.iter().map(|(p, b)| json!({"path": p, "sha256": rundir::sha256(b)})).collect());
+    finish_write(out, &[Pending { dir, prepared, files, h, top: c.top.clone() }], dry)
+}
+
+// ------------------------------------------------------------------ toa-evd new
+
+/// What checking the record's draft finds: the objects the handoff lists, by object name; what
+/// it does not list, such as the test plan, as 2.4 finds it (the workspace, `-w` too).
+struct Listed {
+    listed: BTreeMap<String, PathBuf>,
+    finder: RefCell<Finder>,
+}
+
+impl Listed {
+    fn dir(&self, n: &str) -> Option<PathBuf> {
+        self.listed.get(n).cloned().or_else(|| self.finder.borrow_mut().find(n))
+    }
+}
+
+impl toa_types::Lookup for Listed {
+    fn manifest(&self, n: &str) -> Option<Node> {
+        manifest::parse(&std::fs::read(self.dir(n)?.join(tree::MANIFEST)).ok()?).ok()
+    }
+    fn type_file(&self, n: &str) -> Option<Node> {
+        let tf = tree::type_file(name::prefix_of(n)?);
+        manifest::parse_as(&std::fs::read(self.dir(n)?.join(&tf)).ok()?, &tf).ok()
+    }
+    fn file(&self, n: &str, path: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.dir(n)?.join(path)).ok()
+    }
+}
+
+fn evd_problem(at: impl Into<String>, m: impl Into<String>) -> Problem {
+    Problem::error("E_EVD_RUN", "7.6", at, m)
+}
+
+fn evd_new(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
+    let [rundir_arg] = p.pos.as_slice() else {
+        return Err(Fail::Usage(
+            "new takes one run directory, assembled by toa-tpl assemble -k or toa-evd assemble".into(),
+        ));
+    };
+    let dir = PathBuf::from(rundir_arg);
+    let shown = slashed(rundir_arg);
+    let no_handoff = || Fail::Usage(format!("{shown} has no {} toa can read: not a run directory", rundir::HANDOFF));
+    match toa_repo::fs::check_real_dir(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(no_handoff()),
+        Err(e) => return Err(Fail::Problems(vec![evd_problem(&shown, e.to_string())])),
+    }
+    let h: Value = toa_repo::fs::read_plain(&dir.join(rundir::HANDOFF), u64::MAX)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .ok_or_else(no_handoff)?;
+    if h["toa"] != rundir::FORMAT {
+        return Err(incomplete(format!("{shown}/{}: not of the format {}", rundir::HANDOFF, rundir::FORMAT)));
+    }
+    match h["kind"].as_str().unwrap_or("") {
+        "run" => {}
+        "debug" => {
+            return Err(Fail::Problems(vec![evd_problem(
+                &shown,
+                "assembled from drafts, only for debugging: a record is written only of a run of objects; assemble it \
+                 again with toa-tpl assemble -k, which freezes the drafts first (7.6)",
+            )]))
+        }
+        k => {
+            return Err(Fail::Problems(vec![evd_problem(
+                &shown,
+                format!("a run directory of the kind {k}: no record is written of it"),
+            )]))
+        }
+    }
+    // the objects as listed, by their files; the files toa wrote, by their SHA-256
+    let mut problems = Vec::new();
+    let mut listed: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let handoff_at = format!("{shown}/{}", rundir::HANDOFF);
+    for o in h["objects"].as_array().into_iter().flatten() {
+        // read strictly: an entry without its object and path, or an object twice, is not as
+        // toa wrote it
+        let (Some(n), Some(at)) = (o["object"].as_str(), o["path"].as_str()) else {
+            problems.push(evd_problem(&handoff_at, format!("an entry of objects without object and path: {o}")));
+            continue;
+        };
+        if listed.contains_key(n) {
+            problems.push(evd_problem(&handoff_at, format!("{n} is listed twice in objects")));
+            continue;
+        }
+        let d = PathBuf::from(at);
+        let leaf = d.file_name().and_then(|x| x.to_str()).unwrap_or("");
+        match toa_repo::fs::verify_dir(&d) {
+            Ok(v) if leaf == n && !toa_core::problem::has_errors(&v.problems) => {
+                listed.insert(n.to_string(), d);
+            }
+            Ok(_) => problems
+                .push(evd_problem(at, format!("{n} does not verify from its files: changed since it was assembled"))),
+            Err(e) => problems.push(evd_problem(at, format!("{n}: {e}"))),
+        }
+    }
+    for (path, why) in rundir::changed(&dir, &h) {
+        problems.push(evd_problem(format!("{shown}/{path}"), why));
+    }
+    if !problems.is_empty() {
+        out.note("the run directory is not as assembled: no record is written");
+        return Err(Fail::Problems(problems));
+    }
+    let rd = &h["record_draft"];
+    let (Some(draft), Some(m), Some(t)) = (rd["draft"].as_str(), rd["toa.yaml"].as_str(), rd["evd.yaml"].as_str())
+    else {
+        return Err(incomplete(format!("{shown}/{}: no record_draft", rundir::HANDOFF)));
+    };
+    // one name of a draft of a record, nothing else: never a path (chapter 11)
+    if !(name::is_draft_name(draft) && name::prefix_of(draft) == Some("evd")) {
+        return Err(Fail::Problems(vec![evd_problem(
+            format!("{shown}/{}", rundir::HANDOFF),
+            format!("record_draft.draft is {draft:?}, not the name of a draft of a record: not as toa wrote it"),
+        )]));
+    }
+    // the draft names what the handoff says was run, among the objects just verified, under the
+    // conditions it gives: a draft that came apart from the run is not written
+    let mut mismatch = draft_against_run(t, &h, &listed);
+    mismatch.extend(manifest_against_run(m, &h));
+    if !mismatch.is_empty() {
+        out.note("the draft of the record does not say what the run directory ran: it is not written");
+        return Err(Fail::Problems(mismatch.into_iter().map(|m| evd_problem(&handoff_at, m)).collect()));
+    }
+    let finder = RefCell::new(g.finder(Vec::new()).map_err(Fail::Usage)?);
+    let (ps, fill) = run::check_draft(m.as_bytes(), t.as_bytes(), &Listed { listed, finder }).map_err(incomplete)?;
+    let ps: Vec<Problem> = ps.into_iter().map(|x| x.of(draft)).collect();
+    if toa_core::problem::has_errors(&ps) {
+        out.note("the draft of the record does not pass the checks of evd: it is not written (16.6)");
+        return Err(Fail::Problems(ps));
+    }
+    out.problems(&ps);
+    let into = p.value("out").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    if std::path::absolute(&into).ok().zip(std::path::absolute(&dir).ok()).is_some_and(|(a, b)| a.starts_with(&b)) {
+        return Err(Fail::Usage("the draft is written outside the run directory (4.2): give another -o".into()));
+    }
+    // a name not taken, `-<k>` counted within the 64 characters of a draft name (2.4); never
+    // over a link either
+    let mut target = into.join(draft);
+    let mut k = 2;
+    while std::fs::symlink_metadata(&target).is_ok() {
+        let suffix = format!("-{k}");
+        let keep = 64usize.saturating_sub(suffix.len()).min(draft.len());
+        let mut stem = draft[..keep].to_string();
+        while stem.ends_with('-') {
+            stem.pop();
+        }
+        let n = format!("{stem}{suffix}");
+        if !name::is_draft_name(&n) {
+            return Err(incomplete(format!("no draft name is left for {draft}")));
+        }
+        target = into.join(n);
+        k += 1;
+    }
+    global::writing();
+    std::fs::create_dir_all(&into).map_err(|e| incomplete(format!("{}: {e}", into.display())))?;
+    let tmp = toa_repo::tmp::name_in(&into).map_err(|e| incomplete(format!("{}: {e}", into.display())))?;
+    let r = (|| -> std::io::Result<()> {
+        std::fs::create_dir_all(&tmp)?;
+        std::fs::write(tmp.join(tree::MANIFEST), m)?;
+        std::fs::write(tmp.join("evd.yaml"), t)?;
+        std::fs::rename(&tmp, &target)
+    })();
+    if r.is_err() {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+    toa_repo::tmp::done(&into);
+    r.map_err(|e| incomplete(format!("{}: {e}", target.display())))?;
+    let path = slashed(&target.to_string_lossy());
+    let name = target.file_name().and_then(|x| x.to_str()).unwrap_or(draft).to_string();
+    out.line(
+        "record",
+        json!({"draft": name, "path": path, "fill": fill}),
+        format!(
+            "wrote the draft {path}: fill in each {} as the run gave it ({}), add the evidence, then toa seal",
+            run::FILL,
+            fill.join(", ")
+        ),
+    );
+    Ok(())
+}
+
+/// How the `evd.yaml` of a record's draft differs from the run its handoff describes: `dut`, `tbn`,
+/// `adp` as in `inputs`, each an object verified from its files, and `conditions` (the
+/// statistics of the samples run) as in `conditions_json`.
+fn draft_against_run(evd_yaml: &str, h: &Value, listed: &BTreeMap<String, PathBuf>) -> Vec<String> {
+    let mut out = Vec::new();
+    let t = match manifest::parse_as(evd_yaml.as_bytes(), "evd.yaml") {
+        Ok(t) => manifest::to_json(&t),
+        Err(_) => return vec!["record_draft's evd.yaml cannot be read".into()],
+    };
+    for f in ["dut", "tbn", "adp"] {
+        let (want, got) = (&h["inputs"][f], &t[f]);
+        if want != got {
+            out.push(format!("record_draft names {f} {got}, the run {want}"));
+        }
+        if let Some(n) = got.as_str() {
+            if !listed.contains_key(n) {
+                out.push(format!("{n}, the {f} of the record, is not among the objects of the run"));
+            }
+        }
+    }
+    let run = &h["conditions_json"]["conditions"];
+    let mut drafted = t["conditions"].clone();
+    // the draft writes every item, empty too (16.2); the run leaves empty ones out
+    if let Some(m) = drafted.as_object_mut() {
+        m.retain(|_, v| !(v.as_object().is_some_and(|o| o.is_empty()) || v.as_array().is_some_and(|a| a.is_empty())));
+    }
+    // the samples too: the handoff, the netlists and the draft say one range (7.6, --sample)
+    if run != &drafted {
+        out.push(format!("record_draft's conditions {drafted} are not the run's {run}"));
+    }
+    // the test, and the probes, as the run had them
+    if t["test"] != h["test"] {
+        out.push(format!("record_draft's test {} is not the run's {}", t["test"], h["test"]));
+    }
+    let run_probes: Map<String, Value> = h["conditions"]["probe_nets"].as_object().cloned().unwrap_or_else(|| {
+        h["conditions"]["probes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| Some((p["name"].as_str()?.to_string(), p["net"].clone())))
+            .collect()
+    });
+    let drafted_probes = t["probes"].as_object().cloned().unwrap_or_default();
+    if run_probes != drafted_probes {
+        out.push(format!(
+            "record_draft's probes {} are not the run's {}",
+            Value::Object(drafted_probes),
+            Value::Object(run_probes)
+        ));
     }
     out
 }
 
-/// The warning for a `--command` whose program is not a simulator this tool knows: the record
-/// carries that command as the simulator's, and a wrapper of this machine belongs in `--launcher`.
-fn command_not_a_simulator(command: &str) -> Option<String> {
-    use toa_repo::run::{program, words, SIMULATORS};
-    let p = program(words(command).first()?);
-    if SIMULATORS.contains(&p.as_str()) {
-        return None;
-    }
-    Some(format!(
-        "--command runs {p}, not a simulator toa knows ({}); the evidence record will carry this command \
-         as the simulator's command line. A wrapper of this machine (a sandbox, a job scheduler) belongs \
-         in --launcher, which is never recorded",
-        SIMULATORS.join(", ")
-    ))
-}
-
-/// See [`Ctx::conditions_said`].
-fn conditions_said(file: Option<&Path>, label: &str) -> String {
-    match file {
-        Some(f) => {
-            let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            format!("conditions from the file {name}")
-        }
-        None => format!("conditions {label}"),
-    }
-}
-
-/// Move a file; a file already at `to` is never replaced. Where a rename cannot (another file
-/// system), it is copied and then removed, so that it is never in neither place.
-fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    if std::fs::symlink_metadata(to).is_ok() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            format!("{} is there already", to.display()),
+/// How the `toa.yaml` of a record's draft differs from the run: its files depended on are the
+/// ones declared for the run (`declared_files`), and it refers to the plan run.
+fn manifest_against_run(toa_yaml: &str, h: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    let Ok(m) = manifest::parse(toa_yaml.as_bytes()).map(|n| manifest::to_json(&n)) else {
+        return vec!["record_draft's toa.yaml cannot be read".into()];
+    };
+    let files = m["dependencies"]["file"].as_array().cloned().unwrap_or_default();
+    let want = h["declared_files"].as_array().cloned().unwrap_or_default();
+    if files != want {
+        out.push(format!(
+            "record_draft's dependencies.file {} are not the run's {}",
+            Value::Array(files),
+            Value::Array(want)
         ));
     }
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
+    if let Some(plan) = h["plan"].as_str() {
+        let refs = m["references"]["toa"].as_array().cloned().unwrap_or_default();
+        if !refs.iter().any(|r| r.as_str() == Some(plan)) {
+            out.push(format!("record_draft does not refer to the plan {plan} run"));
+        }
     }
-    std::fs::copy(from, to)?;
-    std::fs::remove_file(from)
+    out
 }
 
-fn samples_word(n: usize) -> String {
-    if n == 1 {
-        "1 sample".into()
-    } else {
-        format!("{n} samples")
-    }
-}
+// ------------------------------------------------------------------ toa-evd assemble
 
-/// One set of conditions with `statistics`: a Monte Carlo simulation, a record of the kind `mc`
-/// (7.6). With `run: batch` one simulation of all the samples, split by sample; with `each`, one
-/// simulation for each. Each sample gets `samples/<k>/results` with `conditions.json`, and the
-/// analysis script is called on it; then `evidence/samples.csv` and the statistics.
-fn run_mc(
-    x: &Ctx,
-    f: &mut Fetcher,
-    out: &mut Out,
-    label: &str,
-    set: &Value,
-    st: &Value,
-    dir: &Path,
-) -> Result<(), Fail> {
-    let stop = |m: String| Fail::Stop(usage_error(&m));
-    let mode = match (st.get("run").and_then(Value::as_str), x.ra.mc_run.as_deref()) {
-        (Some(p), Some(u)) if p != u => {
-            return Err(stop(format!("{label}: the preset runs the samples {p}, and --mc-run says {u}")))
-        }
-        (Some(p), _) => p.to_string(),
-        (None, Some(u)) => u.to_string(),
-        (None, None) => {
-            return Err(stop(format!(
-                "{label} is a Monte Carlo simulation that leaves how to run it to you: --mc-run each (one \
-                 simulation for each sample) or --mc-run batch (all in one)"
-            )))
-        }
+fn evd_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
+    let [record] = p.pos.as_slice() else {
+        return Err(Fail::Usage("assemble takes one evidence record: a directory or an object name".into()));
     };
-    if x.format != "psfascii" {
-        return Err(Fail::Stop(could_not_run(&format!(
-            "{label}: the results of a Monte Carlo simulation are split by sample from the files of psfascii; \
-             this tool cannot split {}",
-            x.format
-        ))));
+    let o = RunOpts::of(p)?;
+    let (gv, mut objs) = given(record, "evd", g)?;
+    let f = assemble::read_found(&gv.name, &gv.name, &gv.dir).map_err(incomplete)?;
+    let problems = assemble::run_object_problems(&f, &objs);
+    if !problems.is_empty() {
+        return Err(Fail::Problems(problems));
     }
-    let all = assemble::Samples::of(st, None)
-        .map_err(|m| Fail::Set(vec![toa_core::Problem::error("E_CONDITIONS", "7.6", "statistics", m)]))?;
-    let wanted: Vec<i64> = (all.first..all.first + all.count).collect();
-    let stats_run = toa_repo::run::statistics_as_run(st, &mode);
-    // the simulations: (directory, the one sample it runs when each)
-    let mut sims: Vec<(PathBuf, Option<i64>)> = Vec::new();
-    let mut first_a: Option<assemble::Assembled> = None;
-    if mode == "batch" {
-        let a = x.assemble(f, &x.input(set, dir, Some(all.clone())))?;
-        report(out, &a, x.c.dry_run);
-        sims.push((dir.to_path_buf(), None));
-        first_a = Some(a);
-    } else {
-        if dir.exists() && std::fs::read_dir(dir).map(|mut r| r.next().is_some()).unwrap_or(true) {
-            return Err(Fail::Set(vec![toa_core::Problem::error(
-                "E_ASSEMBLE_EXISTS",
-                "7.6",
-                dir.display().to_string(),
-                "the directory of the run is not empty",
-            )]));
-        }
-        for k in &wanted {
-            let one = assemble::Samples::of(st, Some(*k))
-                .map_err(|m| Fail::Set(vec![toa_core::Problem::error("E_CONDITIONS", "7.6", "statistics", m)]))?;
-            let d = dir.join("runs").join(k.to_string());
-            let a = x.assemble(f, &x.input(set, &d, Some(one)))?;
-            if first_a.is_none() {
-                report(out, &a, x.c.dry_run);
-                first_a = Some(a);
-            }
-            sims.push((d, Some(*k)));
-        }
-    }
-    let Some(a) = first_a else { return Ok(()) };
-    let (argv, env) = x.command(&a.entry)?;
-    if x.c.dry_run {
-        let (line, text) = x.would_run(
-            json!({"dir": dir.display().to_string(), "command": argv, "simulations": sims.len(), "samples": wanted.len(), "run": mode}),
-            dir,
-            &argv,
-            &format!("{} simulation(s) of {} sample(s) ({mode}) ", sims.len(), wanted.len()),
-        );
-        out.line("would_run", line, text);
-        return Ok(());
-    }
-    // simulate, and gather the results of each sample under samples/<k>/results
-    let abs = std::path::absolute(dir).unwrap_or(dir.to_path_buf());
-    let mut log = String::new();
-    let mut have: BTreeMap<i64, PathBuf> = BTreeMap::new();
-    let mut sim_failed: Vec<String> = Vec::new();
-    for (d, single) in &sims {
-        match x.simulate(&argv, &env, d) {
-            Ok(l) => log = l,
-            Err(Fail::Set(ps)) => {
-                // its samples have no results, unless the simulator wrote some
-                sim_failed.extend(ps.iter().map(|p| format!("{}: {}", p.path, p.message)));
-                log = std::fs::read_to_string(d.join("simulator.log")).unwrap_or_default();
-            }
-            Err(e) => return Err(e),
-        }
-        for (k, files) in toa_repo::run::split_samples(&d.join("results"), *single) {
-            if !wanted.contains(&k) {
-                continue;
-            }
-            let to = abs.join("samples").join(k.to_string()).join("results");
-            std::fs::create_dir_all(&to).map_err(|e| Fail::Stop(could_not_run(&format!("{}: {e}", to.display()))))?;
-            // moved, not copied: the results of a large run are kept once (a file is either here or
-            // still where the simulator wrote it, never lost)
-            for (from, name) in files {
-                move_file(&from, &to.join(&name))
-                    .map_err(|e| Fail::Stop(could_not_run(&format!("{}: {e}", from.display()))))?;
-            }
-            // conditions.json: the conditions with statistics, the probes, and the sample
-            let mut cond = a.conditions.clone();
-            cond["statistics"] = stats_run.clone();
-            let mut cj = toa_repo::run::conditions_json(&cond, &a.probes);
-            cj["sample"] = json!(k);
-            let _ = std::fs::write(
-                to.join("conditions.json"),
-                serde_json::to_string_pretty(&cj).unwrap_or_default() + "\n",
-            );
-            have.insert(k, to);
-        }
-    }
-    if have.is_empty() {
-        let mut ps = vec![toa_core::Problem::error(
-            "E_RUN_SIMULATOR",
-            "7.6",
-            dir.display().to_string(),
-            "no sample has results: see simulator.log",
-        )];
-        ps.extend(sim_failed.iter().map(|m| toa_core::Problem::warning("E_RUN_SIMULATOR", "7.6", "", m.clone())));
-        return Err(Fail::Set(ps));
-    }
-    for m in &sim_failed {
-        eprintln!("{label}: note: {m}");
-    }
-    if x.ra.no_analysis {
-        out.line(
-            "ran",
-            json!({"dir": dir.display().to_string(), "analysis": false, "samples": have.len(), "points": wanted.len()}),
-            format!("  simulated {} of {} sample(s) in {}", have.len(), wanted.len(), dir.display()),
-        );
-        return Ok(());
-    }
-    // the analysis script, once for each sample
-    let entry = node_str(&x.tb.manifest, &["analyze", "entry"]).unwrap_or("");
-    let script = std::path::absolute(&a.dir).unwrap_or(a.dir.clone()).join("tb").join(entry);
-    let mut rows: Vec<(i64, Vec<Option<f64>>)> = Vec::new();
-    let mut analysis_failed = 0;
-    for k in &wanted {
-        let values: Vec<Option<f64>> = match have.get(k) {
-            None => vec![None; x.ids.len()],
-            Some(results) => {
-                let sd = abs.join("samples").join(k.to_string());
-                match x.analyze(&script, results, &sd.join("out"), &sd.join("analysis"), &sd.join("analysis.log")) {
-                    Ok(an) => x.ids.iter().map(|id| an.metrics.get(id).copied()).collect(),
-                    Err(p) => {
-                        analysis_failed += 1;
-                        if analysis_failed <= 3 {
-                            eprintln!("{label}: sample {k}: {}", p.message);
-                        }
-                        vec![None; x.ids.len()]
-                    }
-                }
-            }
+    let ty = f.type_file.as_ref().ok_or_else(|| incomplete(format!("{} has no evd.yaml", f.name)))?;
+    let input = Input::of_record(ty, &f.type_bytes).map_err(|m| incomplete(format!("{}: {m}", f.name)))?;
+    let used: Vec<String> = input.models.iter().map(|m| m.file.clone()).collect();
+    let plan =
+        toa_core::object::references(&f.manifest).objects().into_iter().find(|n| name::prefix_of(n) == Some("tpl"));
+    let test = ty.get("test").and_then(Node::as_str).map(str::to_string);
+    let title = title_of(&f);
+    let plan_label = plan.as_deref().and_then(|p| objs.dir(p)).and_then(|d| label_beside(&d));
+    let job = Job {
+        name: test.clone().unwrap_or_else(|| f.name.clone()),
+        test,
+        plan,
+        record: Some(f.hashed.clone()),
+        title: title.clone(),
+        owner: Owner { name: f.name.clone(), manifest: f.manifest.clone(), extras: extras(&f, &used) },
+        input,
+        default_dir: PathBuf::from("toa-runs").join(short_dir(&title, "record")),
+        plan_label,
+    };
+    let map = local_files(out, g);
+    let mut hashes = Hashes::new();
+    let dir = dir_of(&job, &o, false, "run");
+    monte_carlo_options(std::slice::from_ref(&job), &o)?;
+    let p = assemble_job(out, &mut objs, map.as_ref(), &mut hashes, &job, "run", &o, &dir)?;
+    finish_write(out, &[p], o.dry_run)
+}
+
+// ------------------------------------------------------------------ toa-evd compare
+
+fn evd_compare(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
+    use toa_repo::compare::{self, Outcome, StatRow};
+    let [a, b] = p.pos.as_slice() else {
+        return Err(Fail::Usage("compare takes two evidence records, each a directory or an object name".into()));
+    };
+    let mut recs = Vec::new();
+    // the objects found from either record's place: the testbench may be beside either (2.4)
+    let mut lookups: Vec<Objs> = Vec::new();
+    for r in [a, b] {
+        let (gv, objs) = given(r, "evd", g)?;
+        let f = assemble::read_found(&gv.name, &gv.name, &gv.dir).map_err(incomplete)?;
+        let evd = f.type_file.clone().ok_or_else(|| incomplete(format!("{} has no evd.yaml", f.name)))?;
+        // samples.csv read as the check of a record reads it: one line for each sample of the
+        // range, in order, a number twice refused (16.3)
+        let range = {
+            let st = evd.get("conditions").and_then(|c| c.get("statistics"));
+            let int = |k: &str| {
+                st.and_then(|s| s.get(k)).and_then(|n| match n.value {
+                    toa_core::manifest::Value::Int(i) => Some(i),
+                    _ => None,
+                })
+            };
+            let first = int("first").unwrap_or(1);
+            (first, int("last").or(int("points")).unwrap_or(first))
         };
-        rows.push((*k, values));
+        let samples = if evd.get("kind").and_then(Node::as_str) == Some("mc") {
+            match toa_repo::fs::read_plain(&gv.dir.join("evidence/samples.csv"), u64::MAX) {
+                Ok(b) => Some(
+                    toa_types::mc::check_samples(&b, None, range.0, range.1)
+                        .map_err(|m| incomplete(format!("{}: evidence/samples.csv: {m}", f.name)))?,
+                ),
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+        recs.push(compare::Rec { name: f.name.clone(), manifest: f.manifest.clone(), evd, samples });
+        lookups.push(objs);
     }
-    if analysis_failed > 3 {
-        eprintln!("{label}: the analysis failed for {analysis_failed} samples in all");
-    }
-    // samples.csv, and the statistics computed from it
-    let samples = toa_repo::types::mc::Samples {
-        metrics: x.ids.iter().map(|id| format!("{}.{id}", x.r.tb_name)).collect(),
-        rows,
+    let tbn = recs[0].evd.get("tbn").and_then(Node::as_str).unwrap_or("").to_string();
+    let tbn_yaml = lookups.iter().find_map(|o| toa_types::Lookup::type_file(o, &tbn)).ok_or_else(|| {
+        incomplete(format!("the testbench {tbn} is not on this machine: fetch it first (toa fetch {tbn})"))
+    })?;
+    // records that cannot be compared are no usage error: the command was right, the records
+    // are what they are (2.7)
+    let c = compare::compare(&recs[0], &recs[1], &tbn_yaml).map_err(incomplete)?;
+    let result = match c.verdict {
+        Some(v) => v.word(),
+        None => "statistics",
     };
-    let csv = samples.text();
-    let csv_path = abs.join(toa_repo::types::mc::SAMPLES);
-    if let Some(d) = csv_path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| Fail::Stop(could_not_run(&format!("{}: {e}", d.display()))))?;
+    let mut text = format!("first: {}\nsecond: {}\ncompared: {}\nresult: {result}", recs[0].name, recs[1].name, c.how);
+    for d in &c.differences {
+        text.push_str(&format!("\n  differs: {}: {} | {}", d.field, d.a, d.b));
     }
-    std::fs::write(&csv_path, &csv).map_err(|e| Fail::Stop(could_not_run(&format!("{}: {e}", csv_path.display()))))?;
-    let read = toa_repo::types::mc::Samples::parse(csv.as_bytes())
-        .map_err(|m| Fail::Stop(could_not_run(&format!("samples.csv does not read back: {m}"))))?;
-    let stats: Vec<(String, toa_repo::types::mc::Stats)> = read
-        .metrics
-        .iter()
-        .map(|m| (m.clone(), toa_repo::types::mc::stats(&read.column(m).unwrap_or_default())))
-        .collect();
-    let shown: Vec<String> = stats
-        .iter()
-        .map(|(m, s)| match (s.mean, s.sigma) {
-            (Some(mean), Some(sigma)) => format!("{m} mean={mean} sigma={sigma} (n={})", s.n),
-            (Some(mean), None) => format!("{m} mean={mean} (n={})", s.n),
-            _ => format!("{m}: no sample gave it"),
-        })
-        .collect();
-    let mut line = json!({"dir": dir.display().to_string(), "run": mode, "points": wanted.len(),
-        "simulated": have.len(), "samples": csv_path.display().to_string(),
-        "metrics": stats.iter().map(|(m, s)| (m.clone(), toa_repo::run::stats_json(s))).collect::<serde_json::Map<_, _>>()});
-    let mut text = format!(
-        "  ran {} sample(s) ({mode}) in {}: {} with results\n  {}",
-        wanted.len(),
-        dir.display(),
-        have.len(),
-        shown.join("\n  ")
-    );
-    if let (Some(into), Some(lic)) = (&x.ra.evd_into, &x.ra.license) {
-        let s = x.short(label);
-        let draft = x.draft(f, into, &s);
-        let failed_sims = wanted.len() - have.len();
-        let mut desc = format!(
-            "Made by toa run {}: {} on {}, {}, a Monte Carlo simulation of {} samples, {}.",
-            env!("CARGO_PKG_VERSION"),
-            x.r.tb_name,
-            a.tree.first().map(|t| t.1.as_str()).unwrap_or(""),
-            x.conditions_said(label),
-            wanted.len(),
-            if mode == "batch" { "all in one simulation" } else { "one simulation for each" }
-        );
-        if failed_sims > 0 {
-            desc.push_str(&format!(" The simulation of {} failed.", samples_word(failed_sims)));
-        }
-        if analysis_failed > 0 {
-            desc.push_str(&format!(" The analysis script failed for {}.", samples_word(analysis_failed)));
-        }
-        let mut rec = x.record(lic, &s, &argv, &log, desc);
-        rec.evidence = vec![(toa_repo::types::mc::SAMPLES.to_string(), "table".to_string(), None)];
-        rec.mc = Some(toa_repo::run::McRecord { statistics: stats_run.clone(), stats });
-        let problems = write_record(&a, &rec, &abs, &draft).map_err(|m| Fail::Stop(could_not_run(&m)))?;
-        for p in &problems {
-            out.problem(&draft.display().to_string(), p);
-        }
-        line["evd"] = json!(draft.display().to_string());
-        text.push_str(&format!("\n  evidence record draft: {}", draft.display()));
+    // numbers are compared by their exact values, and shown in the shortest form that reads back
+    // as the same number, as 3.2.3 rule 9 writes one (Virtuoso line 20): never a long decimal
+    let num = |x: Option<f64>| x.map(toa_core::manifest::float_text).unwrap_or_else(|| "-".into());
+    // a metric's value as written: a whole number stays one
+    let val = |x: &Option<Value>| match x {
+        Some(Value::Number(n)) if n.is_f64() => n.as_f64().map(toa_core::manifest::float_text).unwrap_or_default(),
+        Some(v) => v.to_string(),
+        None => "-".into(),
+    };
+    let mut metrics = Vec::new();
+    for (id, k, x, y, oc) in &c.metrics {
+        let word = match oc {
+            Some(Outcome::Agrees) => "within tolerance",
+            Some(Outcome::Differs) => "differs",
+            Some(Outcome::Neither) | None => "neither",
+        };
+        text.push_str(&format!(
+            "\n  {id}{}: {} | {}: {word}",
+            k.map(|k| format!(" (sample {k})")).unwrap_or_default(),
+            val(x),
+            val(y)
+        ));
+        metrics.push(json!({"metric": id, "sample": k, "a": x, "b": y, "outcome": word}));
     }
-    out.line("ran", line, text);
+    let mut stats = Vec::new();
+    for s in &c.stats {
+        let side = |i: usize| {
+            let pick = |p: (Option<f64>, Option<f64>)| if i == 0 { p.0 } else { p.1 };
+            json!({"n": if i == 0 { s.n.0 } else { s.n.1 }, "failed_fraction": pick(s.failed_fraction),
+                   "mean": pick(s.mean), "sigma": pick(s.sigma)})
+        };
+        text.push_str(&format!(
+            "\n  {}: n {} | {}, mean {} | {} (second minus first {}), sigma {} | {}",
+            s.id,
+            s.n.0,
+            s.n.1,
+            num(s.mean.0),
+            num(s.mean.1),
+            num(StatRow::diff(s.mean)),
+            num(s.sigma.0),
+            num(s.sigma.1)
+        ));
+        stats.push(json!({"metric": s.id, "a": side(0), "b": side(1),
+            "difference": {"failed_fraction": StatRow::diff(s.failed_fraction), "mean": StatRow::diff(s.mean), "sigma": StatRow::diff(s.sigma)}}));
+    }
+    for a in &c.advice {
+        text.push_str(&format!("\n  note: {a}"));
+    }
+    let mut rec = json!({
+        "a": recs[0].name, "b": recs[1].name, "how": c.how, "result": result,
+        "differences": c.differences.iter().map(|d| json!({"field": d.field, "a": d.a, "b": d.b})).collect::<Vec<_>>(),
+        "metrics": metrics,
+        "advice": c.advice,
+    });
+    if c.verdict.is_none() {
+        rec["stats"] = Value::Array(stats);
+    }
+    out.line("compare", rec, text);
     Ok(())
-}
-
-/// Write the draft of an evidence record, checked as `evd` asks; the problems found.
-fn write_record(
-    a: &assemble::Assembled,
-    rec: &toa_repo::run::Record,
-    output: &Path,
-    draft: &Path,
-) -> Result<Vec<toa_core::Problem>, String> {
-    if draft.exists() {
-        return Err(format!("{} is there already", draft.display()));
-    }
-    let yaml = toa_repo::run::evd_manifest(a, rec);
-    let m = toa_core::manifest::parse(yaml.as_bytes())
-        .map_err(|p| format!("the manifest written does not read back: {}", p[0]))?;
-    let lock_text = serde_json::to_string_pretty(&a.lock).unwrap_or_default() + "\n";
-    let mut files: Vec<(String, Vec<u8>)> =
-        vec![("toa.yaml".into(), yaml.into_bytes()), ("lock.json".into(), lock_text.into_bytes())];
-    for (p, _, _) in &rec.evidence {
-        files.push((p.clone(), std::fs::read(output.join(p)).map_err(|e| format!("{p}: {e}"))?));
-    }
-    let mut dirs = a.objects.clone();
-    dirs.insert(a.tb.name.clone(), a.tb.dir.clone());
-    let o = toa_repo::types::Object { manifest: &m, files: &files, lock: Some(&a.lock) };
-    let problems = toa_repo::types::check(toa_repo::types::EVD, &o, &Dirs(dirs));
-    for (p, b) in &files {
-        let to = draft.join(p);
-        if let Some(d) = to.parent() {
-            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-        }
-        std::fs::write(&to, b).map_err(|e| format!("{}: {e}", to.display()))?;
-    }
-    Ok(problems)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn v(s: &[&str]) -> Vec<String> {
-        s.iter().map(|w| w.to_string()).collect()
+    #[test]
+    fn values_with_their_configs() {
+        let y = b"configs:\n  main: {tbn: tbn_x, dut: ckt_y, parameters: {vdd: 1.8}}\n  hot: {options: {temp: 125}, parameters: {vb: 0.5}}\ntests:\n- [main, hot]\n";
+        let n = manifest::parse(y).unwrap();
+        let (ts, ps) = toa_types::expand(&n);
+        assert!(ps.is_empty(), "{ps:?}");
+        let c = n.get("configs").and_then(Node::as_map).unwrap();
+        let v = with_from(&ts[0], c);
+        assert_eq!(v["tbn"], json!({"value": "tbn_x", "from": "main"}));
+        assert_eq!(v["parameters"]["vb"], json!({"value": 0.5, "from": "hot"}));
+        assert_eq!(v["options"]["temp"]["from"], "hot");
+        // both write vdd: the right one's value, and it is where it comes from (15.2, rule 1)
+        let y = b"configs:\n  main: {tbn: tbn_x, dut: ckt_y, parameters: {vdd: 1.8}}\n  low: {parameters: {vdd: 1.6}}\ntests:\n- [main, low]\n";
+        let n = manifest::parse(y).unwrap();
+        let (ts, _) = toa_types::expand(&n);
+        let v = with_from(&ts[0], n.get("configs").and_then(Node::as_map).unwrap());
+        assert_eq!(v["parameters"]["vdd"], json!({"value": 1.6, "from": "low"}));
     }
 
     #[test]
-    fn the_launcher_around_the_command() {
-        let argv = v(&["spectre", "input.scs", "+escchars", "-raw", "results"]);
-        assert_eq!(
-            launch("my-sandbox --read-only /models {args}", &argv),
-            v(&["my-sandbox", "--read-only", "/models", "input.scs", "+escchars", "-raw", "results"])
-        );
-        assert_eq!(
-            launch("srun -n1 {command}", &argv),
-            v(&["srun", "-n1", "spectre", "input.scs", "+escchars", "-raw", "results"])
-        );
-        // no placeholder: a prefix
-        assert_eq!(launch("srun -n1", &argv), launch("srun -n1 {command}", &argv));
-        // inside a longer word: joined by spaces
-        assert_eq!(
-            launch("sh -c \"cd . && {command}\"", &argv),
-            v(&["sh", "-c", "cd . && spectre input.scs +escchars -raw results"])
-        );
+    fn record_tags_fit_a_draft_name() {
+        // a long plan label and test name: cut, with a hash of the whole, still a draft name (2.4)
+        let long = format!("{}-gain-tt-hot-and-much-more-of-a-test-name", "strongarm-comparator-signoff-plan");
+        let t = fit_tag(long.clone());
+        assert!(name::is_draft_name(&format!("evd_draft-{t}")), "{t}");
+        assert_ne!(fit_tag(format!("{long}-2")), t, "two long tags stay apart");
+        assert_eq!(fit_tag("short".into()), "short");
     }
 
     #[test]
-    fn a_command_that_is_not_a_simulator() {
-        assert!(command_not_a_simulator("spectre {input} +aps").is_none());
-        assert!(command_not_a_simulator("/opt/cadence/bin/spectre {input}").is_none());
-        let w = command_not_a_simulator("my-sandbox --read-only /models {input}").unwrap();
-        assert!(w.contains("my-sandbox") && w.contains("--launcher"), "{w}");
-    }
-
-    #[test]
-    fn where_the_conditions_came_from() {
-        assert_eq!(conditions_said(None, "vcm_sweep-3"), "conditions vcm_sweep-3");
-        let f = Path::new("some").join("dir").join("mc.yaml");
-        assert_eq!(conditions_said(Some(&f), "conditions"), "conditions from the file mc.yaml");
-    }
-
-    #[test]
-    fn results_are_moved_never_lost() {
-        let d = std::env::temp_dir().join(format!("toa-move-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("to")).unwrap();
-        std::fs::write(d.join("a"), b"one").unwrap();
-        move_file(&d.join("a"), &d.join("to/a")).unwrap();
-        assert!(!d.join("a").exists());
-        assert_eq!(std::fs::read(d.join("to/a")).unwrap(), b"one");
-        // a file there already is not replaced, and the one to move stays where it is
-        std::fs::write(d.join("b"), b"two").unwrap();
-        assert!(move_file(&d.join("b"), &d.join("to/a")).is_err());
-        assert_eq!(std::fs::read(d.join("b")).unwrap(), b"two");
-        assert_eq!(std::fs::read(d.join("to/a")).unwrap(), b"one");
-        let _ = std::fs::remove_dir_all(&d);
+    fn the_plan_once_in_a_tag() {
+        // the plan once: tb-l3-comparator-1-nom, not tb-l3-comparator-tb-l3-comparator-1-nom
+        let p = short_of_label("l3-comparator/tb-l3-comparator.g1").unwrap();
+        assert_eq!(join_tag(&p, "tb-l3-comparator-1-nom"), "tb-l3-comparator-1-nom");
+        assert_eq!(join_tag("plan", "gain-tt-hot"), "plan-gain-tt-hot");
     }
 }

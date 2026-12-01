@@ -14,7 +14,17 @@ TOA=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 WHAT=${2:-all}
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d)
-trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+cleanup() {
+  local status=$?
+  kill $(jobs -p) 2>/dev/null || true
+  wait || true
+  if (( status == 0 )); then
+    rm -rf -- "$W"
+  else
+    printf 'Test scratch retained at %s\n' "$W" >&2
+  fi
+}
+trap cleanup EXIT
 export GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.org
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -23,9 +33,9 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 mkdir -p "$W/work/doc/a/doc_draft-a" "$W/srv"
 git -C "$W/work" init -q -b main
 printf '* -text\n' > "$W/work/.gitattributes"
-printf 'type: doc\nlicense: CC0-1.0\ntitle: A document fetched over the network\n' > "$W/work/doc/a/doc_draft-a/toa.yaml"
+printf 'toa: 1\ntype: doc\nlicense: CC0-1.0\ntitle: A document fetched over the network\n' > "$W/work/doc/a/doc_draft-a/toa.yaml"
 printf 'hello\n' > "$W/work/doc/a/doc_draft-a/README.md"
-"$TOA" --git=system seal "$W/work"
+"$TOA" --git=system seal "$W/work/doc/a"
 NAME=$(ls "$W/work/doc/a" | grep '^doc_[0-9a-f]*$')
 git -C "$W/work" add -A && git -C "$W/work" commit -qm one
 git clone -q --bare "$W/work" "$W/srv/lib.git"
@@ -35,11 +45,11 @@ echo "object $NAME"
 # fetch NAME from ADDRESS with each git; the files must be the same
 fetch_both() {
   local label=$1 address=$2
-  printf '{"toa": "source/1"}\n{"object": "%s", "sources": [{"git": "%s", "path": "doc/a/%s"}]}\n' \
+  printf '{"toa": "source/2"}\n{"object": "%s", "sources": [{"git": "%s", "path": "doc/a/%s"}]}\n' \
     "$NAME" "$address" "$NAME" > "$W/workspace-$label.source.jsonl"
   for g in system builtin; do
-    TOA_CACHE="$W/cache-$label-$g" "$TOA" --git=$g fetch "$NAME" --workspace "$W/workspace-$label.source.jsonl" \
-      --into "$W/out-$label-$g" || fail "$label: the $g git did not fetch"
+    "$TOA" --git=$g fetch "$NAME" --workspace "$W/workspace-$label.source.jsonl" \
+      --out "$W/out-$label-$g" || fail "$label: the $g git did not fetch"
     test -f "$W/out-$label-$g/$NAME/README.md" || fail "$label: the $g git wrote nothing"
   done
   diff -r "$W/out-$label-system" "$W/out-$label-builtin" || fail "$label: the two gits fetched different files"
@@ -74,15 +84,15 @@ if [ "$WHAT" = https ] || [ "$WHAT" = all ]; then
   after=$(wc -l < "$W/proxy.log")
   [ $((after - before)) -ge 2 ] || fail "https: the proxy saw $((after - before)) connection(s), not one per git"
 
-  # without the certificate: refused by both, exit code 4 (not fetched)
+  # without the certificate: refused by both, exit code 1 (not fetched: incomplete)
   git config --global --unset http.sslCAInfo
   for g in system builtin; do
     set +e
-    TOA_CACHE="$W/cache-untrusted-$g" "$TOA" --git=$g fetch "$NAME" --workspace "$W/workspace-https.source.jsonl" \
-      --into "$W/out-untrusted-$g" 2>"$W/untrusted-$g.txt"
+    "$TOA" --git=$g fetch "$NAME" --workspace "$W/workspace-https.source.jsonl" \
+      --out "$W/out-untrusted-$g" 2>"$W/untrusted-$g.txt"
     code=$?
     set -e
-    [ $code = 4 ] || { cat "$W/untrusted-$g.txt"; fail "an untrusted certificate: the $g git gave exit code $code"; }
+    [ $code = 1 ] || { cat "$W/untrusted-$g.txt"; fail "an untrusted certificate: the $g git gave exit code $code"; }
   done
   echo "ok https without the certificate: refused by both"
 fi

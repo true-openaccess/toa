@@ -20,7 +20,8 @@ them:
 - the parts the build makes: html_lang, fonts, lang_menu, preview_bar, href_spec, home (the way to
   the language's pages: empty on them), and on the translation page the tables made from
   scripts/i18n/status.py and the glossaries, status_langs, status_<surface> (one row of the table,
-  the id of the surface with every run of other characters than a-z as _, such as status_site_pages),
+  the id of the surface with every run of other characters than a-z and 0-9 as _, such as
+  status_spec_0_2 or status_site_pages),
   glossary_head and glossary_rows; timeline (the latest three events, on the home page) and
   timeline_all (every event, on the timeline page), made from site/src/timeline.json, whose texts are
   groups too, translated in i18n/<lang>/site/timeline.json.json and counted with the page that shows
@@ -54,7 +55,7 @@ Usage, from the root of the repository (the folder toa/), standard library only:
     python site/build.py --check              check the sources and catalogs, write nothing
     python site/build.py --out DIR            build into DIR instead
     python site/build.py --incubating         also build the languages not published yet
-    python site/build.py --spec-href URL      where the pages link the standard (default spec/0.1/)
+    python site/build.py --spec-href URL      where the pages link the standard (default spec/0.2/)
     python site/build.py --preview            say on every page that the site is a preview
     python site/build.py --note TEXT          a line at the top of every page, such as "mockup"
     python site/build.py --no-analytics       leave out the analytics tag, as for a local mockup
@@ -84,7 +85,7 @@ THRESHOLD = 0.8
 
 EN_GROUP_RE = re.compile(r"<en(?:\s+ctx=([A-Za-z0-9_-]+))?>(.*?)</en>", re.S)
 EN_TAG_RE = re.compile(r"</?en\b[^>]*>")
-FIELD_RE = re.compile(r"\{\{([a-z_]+)\}\}")
+FIELD_RE = re.compile(r"\{\{([a-z0-9_]+)\}\}")
 MESSAGE_FIELD_RE = re.compile(r"\{([a-z_]+)\}")
 CJK_RE = re.compile(r"[　-〿㐀-䶿一-鿿＀-￯]")
 BUILT = {"html_lang", "fonts", "lang_menu", "preview_bar", "href_spec", "home", "analytics", "analytics_foot",
@@ -92,7 +93,7 @@ BUILT = {"html_lang", "fonts", "lang_menu", "preview_bar", "href_spec", "home", 
 # The timeline: its data, the parts of the pages that show it, and how many the home page shows.
 TIMELINE = SRC / "timeline.json"
 TIMELINE_FIELDS = {"timeline": 3, "timeline_all": None}
-DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+DATE_RE = re.compile(r"\d{4}-\d{2}(?:-\d{2})?")
 # Every page carries this tag, as Cloudflare gave it: the only place its token is written.
 ANALYTICS = ("<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' "
              "data-cf-beacon='{\"token\": \"4a066cd3bb5a4232b6ef867802baa592\"}'></script><!-- End Cloudflare Web Analytics -->")
@@ -125,7 +126,7 @@ def write(path, text):
 
 
 class Site:
-    def __init__(self, incubating=False, spec_href="spec/0.1/", note=None, preview=False, analytics=True):
+    def __init__(self, incubating=False, spec_href="spec/0.2/", note=None, preview=False, analytics=True):
         reg = read_json(I18N / "languages.json")
         self.default = reg.get("default", "en")
         self.all = reg["languages"]
@@ -251,7 +252,7 @@ class Site:
                 continue
             ids.add(e["id"])
             if not isinstance(e.get("date"), str) or not DATE_RE.fullmatch(e["date"]):
-                self.problems.append(f"{where}: date must be YYYY-MM-DD")
+                self.problems.append(f"{where}: date must be YYYY-MM-DD or YYYY-MM")
                 continue
             for key in ("title", "text", "link"):
                 v = e.get(key)
@@ -387,7 +388,7 @@ class Site:
                 cls = "ok" if share >= 1 and not r.stale else "part" if share >= THRESHOLD else "low"
                 cells.append(f'<td class="prog {cls}"><span class="bar"><span style="width:{share:.1%}"></span></span>'
                              f'<b>{share:.0%}</b> <span class="faint">{html.escape(detail)}</span></td>')
-            out["status_" + re.sub(r"[^a-z]+", "_", sid).strip("_")] = "".join(cells)
+            out["status_" + re.sub(r"[^a-z0-9]+", "_", sid).strip("_")] = "".join(cells)
         # The glossaries: the English terms of TOA, with each language's rendering.
         glossaries = {}
         for l in langs:
@@ -555,7 +556,7 @@ def main(argv=None):
     p.add_argument("--out", type=Path, default=ROOT / "site" / "dist")
     p.add_argument("--check", action="store_true")
     p.add_argument("--incubating", action="store_true")
-    p.add_argument("--spec-href", default="spec/0.1/")
+    p.add_argument("--spec-href", default="spec/0.2/")
     p.add_argument("--note")
     p.add_argument("--preview", action="store_true")
     p.add_argument("--no-analytics", action="store_true")

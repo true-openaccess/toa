@@ -17,12 +17,12 @@
 //!   written: they differ. Neither written: no hint. The `authors` of a circuit's `origin` take no
 //!   part.
 //! - **The two are not related:** neither is in the `base` or the `history` of the other, and
-//!   neither refers to the other (3.3: an object name in the manifest, in `lock.json`, or an
+//!   neither refers to the other (3.3: an object name in the manifest, in `history.json`, or an
 //!   object of `members.source.jsonl`).
 //! - **The file is not left out.** Not compared:
 //!   - licence texts: names starting with `LICENSE` or `COPYING`, and files under a directory
 //!     `LICENSES/`;
-//!   - `history.json` and `lock.json` at the top of the object;
+//!   - `history.json` at the top of the object;
 //!   - files shorter than [`MIN_SIZE`] (256) bytes;
 //!   - a file of O that an object of O's lineage (its `base` and `history`) found here holds too;
 //!   - **a common file**, such as a template or a common include: the number 8.3 leaves to the
@@ -39,12 +39,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use toa_core::library::{self as lib, Listed};
-use toa_core::manifest::Node;
 use toa_core::problem::Problem;
 use toa_core::source::{Line, Source};
 use toa_core::{history, manifest, object, tree};
-
-use crate::git::Git;
 
 /// The code of the hint (8.3 gives none).
 pub const CODE: &str = "I_SAME_FILES";
@@ -75,7 +72,7 @@ pub struct Place {
 pub struct Candidate {
     pub name: String,
     pub author: Option<String>,
-    /// Every object name it refers to or descends from: its manifest, `history.json`, `lock.json`
+    /// Every object name it refers to or descends from: its manifest, `history.json`
     /// and `members.source.jsonl`.
     pub named: BTreeSet<String>,
     /// Its lineage: `base` and `history`.
@@ -95,7 +92,11 @@ pub struct Found {
 
 impl Found {
     /// A library read, by its label; its index.
+    /// The index of a library by its label: one read before under the same label is the same.
     pub fn library(&mut self, label: &str) -> usize {
+        if let Some(i) = self.libraries.iter().position(|l| l == label) {
+            return i;
+        }
         self.libraries.push(label.to_string());
         self.libraries.len() - 1
     }
@@ -119,9 +120,10 @@ impl Found {
 /// How P is known to be earlier than O.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Basis {
-    /// Along first parents of this library, which holds both.
+    /// Held earlier in this library, which holds both: in the base of `toa check`, or first seen
+    /// earlier by an index.
     Library(usize),
-    /// By the committer dates.
+    /// By the times an index first saw them.
     Dates,
 }
 
@@ -142,63 +144,44 @@ pub struct Same {
     pub common: BTreeSet<String>,
 }
 
-/// Read the objects of a library at a commit. Problems reading it leave objects out; this is
-/// only a hint.
-pub fn read_library(git: &dyn Git, repo: &Path, commit: &str, label: &str, into: &mut Found) {
+/// The objects of a listing of a directory (a checkout), as [`read_library`] reads those of a
+/// commit: `order_of` gives each object's place in time within the library (smaller is earlier;
+/// the same is the same time: no hint between them), `read` the bytes of a file.
+pub fn read_listing(
+    listing: &[Listed],
+    read: &dyn Fn(&Listed, u64) -> Option<Vec<u8>>,
+    label: &str,
+    order_of: &dyn Fn(&str) -> Option<usize>,
+    into: &mut Found,
+) {
     let idx = into.library(label);
-    let Ok(listing) = git.list_tree(repo, commit, crate::library::Limits::default().max_entries) else { return };
-    let mut first: BTreeMap<String, (usize, Option<i64>)> = BTreeMap::new();
-    if let Ok(adds) = git.additions(repo, commit, None, &["*/toa.yaml"]) {
-        for (i, a) in adds.iter().enumerate() {
-            for p in &a.paths {
-                first.entry(p.clone()).or_insert((i, crate::index::epoch(&a.date)));
-            }
-        }
-    }
-    for f in lib::objects(&listing) {
+    for f in lib::objects(listing) {
         let members: Vec<&Listed> = f.members.iter().map(|&i| &listing[i]).collect();
         let rel = |e: &Listed| e.path[f.path.len() + 1..].to_string();
-        let read = |file: &str, max: u64| {
-            members.iter().find(|e| e.is_blob() && rel(e) == file).and_then(|e| git.read_blob(repo, &e.id, max).ok())
-        };
+        let get =
+            |file: &str, max: u64| members.iter().find(|e| e.is_blob() && rel(e) == file).and_then(|e| read(e, max));
         let Some(manifest) =
-            read(tree::MANIFEST, toa_core::manifest::MAX_BYTES as u64).and_then(|b| manifest::parse(&b).ok())
+            get(tree::MANIFEST, toa_core::manifest::MAX_BYTES as u64).and_then(|b| manifest::parse(&b).ok())
         else {
             continue;
         };
-        let mut named: BTreeSet<String> =
-            object::references(&manifest).into_iter().filter(|r| !r.draft).map(|r| r.name).collect();
-        let mut lineage: BTreeSet<String> = manifest
-            .get("base")
-            .and_then(Node::as_seq)
-            .unwrap_or(&[])
-            .iter()
-            .filter_map(Node::as_str)
-            .map(str::to_string)
-            .collect();
-        if let Some(h) = read(tree::HISTORY, 1 << 20).and_then(|b| history::read(&b).ok()) {
+        let mut named: BTreeSet<String> = object::dependencies(&manifest).objects().into_iter().collect();
+        named.extend(object::references(&manifest).objects());
+        let mut lineage: BTreeSet<String> = object::base(&manifest).into_iter().collect();
+        if let Some(h) = get(tree::HISTORY, 1 << 20).and_then(|b| history::read(&b).ok()) {
             lineage.extend(h.history);
         }
         named.extend(lineage.iter().cloned());
-        if let Some(lock) =
-            read(tree::LOCK, 16 << 20).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        {
-            named.extend(object::lock_references(&lock).into_iter().filter(|r| !r.draft).map(|r| r.name));
-        }
-        if let Some(b) = read(tree::MEMBERS, toa_core::members::MAX_BYTES as u64) {
-            named.extend(toa_core::members::references(&b).into_iter().filter(|r| !r.draft).map(|r| r.name));
-        }
         let author = manifest.get("author").and_then(|n| n.as_str()).map(str::to_string);
         let files =
             members.iter().filter(|e| e.is_blob()).map(|e| (rel(e), e.id.clone(), e.size.unwrap_or(0))).collect();
-        let (order, date) = first.get(&format!("{}/{}", f.path, tree::MANIFEST)).copied().unzip();
         into.add(Candidate {
             name: f.name.clone(),
             author,
             named,
             lineage,
             files,
-            places: vec![Place { library: idx, path: f.path.clone(), order, date: date.flatten() }],
+            places: vec![Place { library: idx, path: f.path.clone(), order: order_of(&f.name), date: None }],
         });
     }
 }
@@ -237,8 +220,8 @@ pub fn local_libraries(workspace: &Path) -> Vec<(PathBuf, String, String)> {
     out
 }
 
-/// Whether a file of an object is compared (8.3): not a licence text, not `history.json` or
-/// `lock.json`, and at least [`MIN_SIZE`] bytes.
+/// Whether a file of an object is compared (8.3): not a licence text, not `history.json`, and at
+/// least [`MIN_SIZE`] bytes.
 fn counts(path: &str, size: u64) -> bool {
     let leaf = path.rsplit('/').next().unwrap_or(path);
     let under_licenses = path.split('/').rev().skip(1).any(|d| d == "LICENSES");
@@ -246,7 +229,7 @@ fn counts(path: &str, size: u64) -> bool {
         && !leaf.starts_with("LICENSE")
         && !leaf.starts_with("COPYING")
         && !under_licenses
-        && !matches!(path, tree::HISTORY | tree::LOCK)
+        && path != tree::HISTORY
 }
 
 /// An `author` as 8.3 compares it: no white space at the ends, each run inside one space, and
@@ -267,14 +250,12 @@ fn first_date(c: &Candidate) -> Option<i64> {
 
 /// Whether `p` is earlier than `o`, and how that was told.
 fn earlier(p: &Candidate, o: &Candidate) -> Option<Basis> {
-    let shared = p
-        .places
-        .iter()
-        .filter_map(|x| o.places.iter().find(|y| y.library == x.library).map(|y| (x, y)))
-        .min_by_key(|(x, _)| x.library);
-    if let Some((x, y)) = shared {
-        return match (x.order, y.order) {
-            (Some(a), Some(b)) if a < b => Some(Basis::Library(x.library)),
+    // the first library both are in; in it, the earliest of each one's copies
+    let first_of = |c: &Candidate, l: usize| c.places.iter().filter(|x| x.library == l).filter_map(|x| x.order).min();
+    let shared = p.places.iter().map(|x| x.library).filter(|l| o.places.iter().any(|y| y.library == *l)).min();
+    if let Some(l) = shared {
+        return match (first_of(p, l), first_of(o, l)) {
+            (Some(a), Some(b)) if a < b => Some(Basis::Library(l)),
             _ => None,
         };
     }
@@ -414,11 +395,9 @@ pub fn hints(found: &Found) -> Vec<Problem> {
         let b = &found.objects[first.object];
         let there = place_of(b, first.basis);
         let how = match first.basis {
-            Basis::Library(0) => "first held by an earlier commit along the first parents of this library".to_string(),
-            Basis::Library(l) => {
-                format!("first held by an earlier commit along the first parents of {}", found.libraries[l])
-            }
-            Basis::Dates => "by the committer dates, which their committers wrote".to_string(),
+            Basis::Library(0) => "held earlier in this library: in the base it is checked against".to_string(),
+            Basis::Library(l) => format!("held earlier in {}: seen there first", found.libraries[l]),
+            Basis::Dates => "by the times an index first saw them".to_string(),
         };
         let files: Vec<&str> = first.files.iter().map(|(h, _)| h.as_str()).collect();
         let more = match s.earlier.len() - 1 {
@@ -531,14 +510,13 @@ mod tests {
         let mut a = cand(A, 0, Some("Bob"), 2, &[net]);
         a.named.insert(B.into());
         assert!(hints(&two(a, cand(B, 0, Some("Alice"), 1, &[net]))).is_empty());
-        // small files, licence texts, history.json and lock.json do not count
+        // small files, licence texts and history.json do not count
         let left_out = [
             ("n.scs", "1111", 100),
             ("LICENSE", "2222", 4000),
             ("COPYING.txt", "4444", 4000),
             ("LICENSES/CC0-1.0.txt", "5555", 4000),
             ("history.json", "6666", 4000),
-            ("lock.json", "7777", 4000),
         ];
         assert!(hints(&two(cand(A, 0, Some("Bob"), 2, &left_out), cand(B, 0, Some("Alice"), 1, &left_out))).is_empty());
         // a file its own lineage holds too: declared where it came from
@@ -550,7 +528,7 @@ mod tests {
         assert!(r.iter().all(|p| p.path != format!("x/{A}")), "{r:?}");
         // in another library, by date; only the objects of the library checked get hints
         let r = hints(&two(cand(A, 0, Some("Bob"), 2, &[net]), cand(B, 1, Some("Alice"), 1, &[net])));
-        assert!(r.len() == 1 && r[0].message.contains("committer dates"), "{r:?}");
+        assert!(r.len() == 1 && r[0].message.contains("an index first saw them"), "{r:?}");
         assert!(hints(&two(cand(A, 1, Some("Bob"), 2, &[net]), cand(B, 1, Some("Alice"), 1, &[net]))).is_empty());
     }
 
@@ -573,6 +551,10 @@ mod tests {
         f.add(cand(B, 0, Some("Alice"), 7, &[net]));
         assert_eq!(f.objects.len(), 2);
         assert!(compute(&f).get(&0).is_none_or(|s| s.earlier.is_empty()), "B later in the library holding both");
+        // two copies of B in the library holding both: the earlier copy counts, whichever was read first
+        let mut f = found(1, vec![cand(A, 0, Some("Bob"), 5, &[net]), cand(B, 0, Some("Alice"), 7, &[net])]);
+        f.add(cand(B, 0, Some("Alice"), 1, &[net]));
+        assert_eq!(compute(&f)[&0].earlier[0].object, 1, "B's first copy is earlier than A");
     }
 
     #[test]

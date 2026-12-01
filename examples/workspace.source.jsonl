@@ -1,4 +1,4 @@
-{"toa": "source/1"}
+{"toa": "source/2"}
 {"include": "library.source.jsonl", "group": "official", "branch": "main", "sources": [{"git": "https://example.org/toa-examples/official.git"}, {"local": "official"}]}
 {"include": "library.source.jsonl", "group": "lee", "branch": "main", "sources": [{"git": "https://example.org/toa-examples/lee.git"}, {"local": "lee"}]}
 {"include": "library.source.jsonl", "group": "alice", "branch": "main", "sources": [{"git": "https://example.org/toa-examples/alice.git"}, {"local": "alice"}]}

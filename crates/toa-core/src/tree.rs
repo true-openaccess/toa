@@ -14,18 +14,17 @@ use crate::problem::Problem;
 pub const MANIFEST: &str = "toa.yaml";
 /// The lineage file at the top of an object (3.4).
 pub const HISTORY: &str = "history.json";
-/// The lock file at the top of an object (3.3).
-pub const LOCK: &str = "lock.json";
-/// The list of members at the top of an object (3.3).
-pub const MEMBERS: &str = "members.source.jsonl";
+/// The text for people at the top of an object (3.5).
+pub const README: &str = "README.md";
 
-/// Limits of 3.1.
+/// The type file of a prefix, `<prefix>.yaml` at the top of an object (3.5).
+pub fn type_file(prefix: &str) -> String {
+    format!("{prefix}.yaml")
+}
+
+/// The longest name of a file or directory (3.1 item 3). Nothing else of an object is limited
+/// in size (3.1 item 6).
 pub const MAX_COMPONENT: usize = 64;
-pub const MAX_DEPTH: usize = 6;
-pub const MAX_PATH: usize = 80;
-pub const MAX_FILES: usize = 2000;
-pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
-pub const MAX_OBJECT_BYTES: u64 = 50 * 1024 * 1024;
 
 /// What a member of a tree is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,15 +81,40 @@ pub fn component_problem(name: &str, leading_dot: bool) -> Option<String> {
         return Some("a name starts with a letter, a digit or an underscore".into());
     }
     if b[b.len() - 1] == b'.' {
-        return Some("a name does not end with a dot".into());
+        return Some("the name ends with a dot, which a name does not (3.1)".into());
     }
     let stem = name.split('.').next().unwrap_or("").to_ascii_lowercase();
-    let reserved = RESERVED_WINDOWS.contains(&stem.as_str())
+    if is_windows_device(&stem) {
+        return Some(format!("'{stem}' is a reserved name on Windows"));
+    }
+    None
+}
+
+/// Whether a stem (a name up to its first dot, in lower case) is one Windows keeps for a device:
+/// `con`, `prn`, `aux`, `nul`, and `com` or `lpt` with one digit, `0` to `9`. One rule for every
+/// place a name is judged (review 8, S20).
+pub fn is_windows_device(stem: &str) -> bool {
+    RESERVED_WINDOWS.contains(&stem)
         || ((stem.starts_with("com") || stem.starts_with("lpt"))
             && stem.len() == 4
-            && stem.as_bytes()[3].is_ascii_digit());
-    if reserved {
-        return Some(format!("'{stem}' is a reserved name on Windows"));
+            && stem.as_bytes()[3].is_ascii_digit())
+}
+
+/// Why a path written in a file cannot name a file inside an object or a run directory, or `None`
+/// when it can: relative, `/` between levels, and every level a name of 3.1 item 3 (so no `..`,
+/// no drive, no device name, no control character). Every path read from a file a tool did not
+/// write itself is checked so before it is opened, made or removed (chapter 11).
+pub fn rel_path_problem(path: &str) -> Option<String> {
+    if path.is_empty() {
+        return Some("an empty path".into());
+    }
+    if path.starts_with('/') || path.contains('\\') || path.as_bytes().get(1) == Some(&b':') {
+        return Some(format!("'{}' is not a relative path with '/' between levels", path.escape_debug()));
+    }
+    for c in path.split('/') {
+        if let Some(why) = component_problem(c, false) {
+            return Some(format!("'{}': {why}", path.escape_debug()));
+        }
     }
     None
 }
@@ -98,6 +122,13 @@ pub fn component_problem(name: &str, leading_dot: bool) -> Option<String> {
 /// The problems of a set of entries as an object tree (3.1). An empty result means the tree is
 /// well-formed. Every problem names the path it is about.
 pub fn check(entries: &[Entry], source: Source) -> Vec<Problem> {
+    check_object(entries, source, None)
+}
+
+/// As [`check`], and with the object's prefix its type file `<prefix>.yaml` is a plain file too
+/// (3.1 item 2).
+pub fn check_object(entries: &[Entry], source: Source, prefix: Option<&str>) -> Vec<Problem> {
+    let type_file = prefix.map(type_file);
     let mut problems = Vec::new();
     let mut err = |code, path: &str, msg: String| problems.push(Problem::error(code, "3.1", path, msg));
 
@@ -106,8 +137,6 @@ pub fn check(entries: &[Entry], source: Source) -> Vec<Problem> {
     let mut nonempty: BTreeSet<&str> = BTreeSet::new();
     // per directory: lowercased name -> first spelling, for item 4
     let mut folded: BTreeMap<(&str, String), &str> = BTreeMap::new();
-    let mut files = 0usize;
-    let mut total: u64 = 0;
     let mut has_manifest = false;
 
     for e in entries {
@@ -117,7 +146,7 @@ pub fn check(entries: &[Entry], source: Source) -> Vec<Problem> {
             continue;
         }
         if path.is_empty() || path.split('/').any(str::is_empty) {
-            err("E_TREE_NAME", path, "a path has no empty levels".into());
+            err("E_TREE_NAME", path, "the path has an empty level, which a path does not have (3.1)".into());
             continue;
         }
         let (parent, leaf) = path.rsplit_once('/').unwrap_or(("", path));
@@ -137,32 +166,22 @@ pub fn check(entries: &[Entry], source: Source) -> Vec<Problem> {
         } else {
             folded.insert(key, leaf);
         }
-        // item 6: depth and length
-        if path.matches('/').count() > MAX_DEPTH {
-            err("E_TREE_DEPTH", path, format!("more than {MAX_DEPTH} levels of directories"));
-        }
-        if path.len() > MAX_PATH {
-            err("E_TREE_PATH_LENGTH", path, format!("a path inside an object has at most {MAX_PATH} characters"));
-        }
 
         match e.kind {
             Kind::Dir => {
                 dirs.insert(path);
             }
             Kind::File => {
-                files += 1;
-                total = total.saturating_add(e.size);
-                if e.size > MAX_FILE_BYTES {
-                    err("E_TREE_FILE_SIZE", path, format!("a file has at most {MAX_FILE_BYTES} bytes"));
-                }
                 if e.executable == Some(true) {
                     err(
                         "E_TREE_EXECUTABLE",
                         path,
-                        "a file in an object has no executable bit; clear it with chmod a-x <file>, in git also with \
-                         git update-index --chmod=-x <file> (files copied from Windows, by tar for example, often \
-                         have it, a script that starts with #! in particular)"
-                            .into(),
+                        format!(
+                            "the file has the executable bit, which a file in an object does not have (3.1): clear it \
+                             with chmod a-x {path}, in git also with git update-index --chmod=-x {path} (files \
+                             copied from Windows, by tar for example, often have it, a script that starts with #! in \
+                             particular)"
+                        ),
                     );
                 }
                 if path == MANIFEST {
@@ -174,7 +193,7 @@ pub fn check(entries: &[Entry], source: Source) -> Vec<Problem> {
             }
         }
         // item 2: the files with a fixed meaning at the top are plain files
-        if (path == MANIFEST || path == HISTORY || path == LOCK || path == MEMBERS) && e.kind != Kind::File {
+        if (path == MANIFEST || path == HISTORY || type_file.as_deref() == Some(path)) && e.kind != Kind::File {
             err("E_TREE_KIND", path, format!("'{path}' at the top of an object is a plain file"));
         }
     }
@@ -184,7 +203,7 @@ pub fn check(entries: &[Entry], source: Source) -> Vec<Problem> {
     }
     for d in &dirs {
         if !nonempty.contains(d) {
-            err("E_TREE_EMPTY_DIR", d, "an object has no empty directories".into());
+            err("E_TREE_EMPTY_DIR", d, "the directory is empty: an object has no empty directories (3.1)".into());
         }
     }
     if source == Source::Listing {
@@ -203,12 +222,6 @@ pub fn check(entries: &[Entry], source: Source) -> Vec<Problem> {
             }
         }
     }
-    if files > MAX_FILES {
-        err("E_TREE_FILE_COUNT", "", format!("an object has at most {MAX_FILES} files"));
-    }
-    if total > MAX_OBJECT_BYTES {
-        err("E_TREE_OBJECT_SIZE", "", format!("an object has at most {MAX_OBJECT_BYTES} bytes"));
-    }
     problems
 }
 
@@ -218,6 +231,23 @@ mod tests {
 
     fn codes(entries: &[Entry], source: Source) -> Vec<&'static str> {
         check(entries, source).into_iter().map(|p| p.code).collect()
+    }
+
+    /// A message says what is wrong with the file it names, then the rule: never the rule alone,
+    /// which reads as the opposite of what was found.
+    #[test]
+    fn messages_say_what_was_found() {
+        let mut x = Entry::file("run.sh", 5);
+        x.executable = Some(true);
+        let e = [Entry::file("toa.yaml", 20), x, Entry::dir("empty")];
+        let ps = check(&e, Source::FileSystem);
+        let msg = |c: &str| ps.iter().find(|p| p.code == c).map(|p| p.message.clone()).unwrap_or_default();
+        assert!(msg("E_TREE_EXECUTABLE").starts_with("the file has the executable bit"), "{ps:?}");
+        assert!(msg("E_TREE_EXECUTABLE").contains("chmod a-x"));
+        assert!(msg("E_TREE_EMPTY_DIR").starts_with("the directory is empty"), "{ps:?}");
+        assert!(component_problem("x.", false).is_some_and(|m| m.starts_with("the name ends with a dot")));
+        let m = crate::manifest::parse(b"toa: 1\r\n").unwrap_err();
+        assert!(m[0].message.starts_with("the manifest has a CR"), "{m:?}");
     }
 
     #[test]
@@ -258,11 +288,15 @@ mod tests {
         let mut x = Entry::file("run.sh", 1);
         x.executable = Some(true);
         assert_eq!(codes(&[Entry::file("toa.yaml", 1), x], Source::FileSystem), ["E_TREE_EXECUTABLE"]);
+        // no limit on depth, length, count or size (3.1 item 6)
         let deep = "a/b/c/d/e/f/g/h.txt";
-        let mut e = vec![Entry::file("toa.yaml", 1), Entry::file(deep, 1)];
+        let mut e = vec![Entry::file("toa.yaml", 1), Entry::file(deep, 1 << 30)];
         for d in ["a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/e", "a/b/c/d/e/f", "a/b/c/d/e/f/g"] {
             e.push(Entry::dir(d));
         }
-        assert_eq!(codes(&e, Source::Listing), ["E_TREE_DEPTH"]);
+        assert!(codes(&e, Source::Listing).is_empty());
+        // the type file is a plain file
+        let e = [Entry::file("toa.yaml", 1), Entry::dir("ckt.yaml"), Entry::file("ckt.yaml/x", 1)];
+        assert_eq!(check_object(&e, Source::Listing, Some("ckt")).len(), 1);
     }
 }

@@ -12,7 +12,7 @@ use crate::problem::Problem;
 use crate::tree::component_problem;
 
 /// The header line, the first line of a list.
-pub const HEADER: &str = "source/1";
+pub const HEADER: &str = "source/2";
 /// Suffix of every source list.
 pub const SUFFIX: &str = ".source.jsonl";
 /// The library list at the root of a library, and the directory of its volumes (5.2).
@@ -21,17 +21,19 @@ pub const LIBRARY_VOLUMES: &str = "library.source";
 /// The default name of a workspace list (8.1).
 pub const WORKSPACE_LIST: &str = "workspace.source.jsonl";
 
-/// Limits of 5.1 and 5.2.
-pub const MAX_LINE: usize = 64 * 1024;
-pub const MAX_SIDECAR_LIST: usize = 1024 * 1024;
-pub const MAX_VOLUME: usize = 16 * 1024 * 1024;
-pub const MAX_SOURCES: usize = 3;
-pub const MAX_ADDRESS: usize = 512;
-pub const MAX_LOCAL: usize = 1024;
-pub const MAX_TEXT: usize = 256;
-pub const MAX_INCLUDE: usize = 256;
-pub const MAX_GROUP: usize = 128;
-pub const MAX_INCLUDE_DEPTH: usize = 8;
+/// What this tool reads. The standard fixes only what a tool must at least read (Annex A.1: 1 MiB
+/// for a list beside an object, 16 MiB for a volume of a library list); lengths, counts and
+/// depths are the tool's (Annex A.2). These are this tool's, generous.
+pub const MAX_LINE: usize = 1024 * 1024;
+pub const MAX_SIDECAR_LIST: usize = 16 * 1024 * 1024;
+pub const MAX_VOLUME: usize = 64 * 1024 * 1024;
+/// The sources of one line this tool keeps, in order; it tries them in order (7.3).
+pub const MAX_SOURCES: usize = 16;
+pub const MAX_ADDRESS: usize = 2048;
+pub const MAX_LOCAL: usize = 4096;
+pub const MAX_TEXT: usize = 4096;
+pub const MAX_INCLUDE: usize = 1024;
+pub const MAX_INCLUDE_DEPTH: usize = 16;
 
 /// Where an object or a list can be had (5.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,7 +47,10 @@ pub enum Source {
 pub struct ObjectLine {
     pub object: String,
     pub label: Option<String>,
-    pub refs: Option<Vec<String>>,
+    /// Cached: the object's `base` (3.4).
+    pub base: Option<String>,
+    /// Cached: the object's `dependencies.toa` (3.3).
+    pub dependencies: Option<Vec<String>>,
     pub license: Option<String>,
     pub group: Option<String>,
     pub removed: bool,
@@ -64,10 +69,25 @@ pub struct IncludeLine {
     pub branch: Option<String>,
 }
 
+/// A line that matches a file dependency to a file of this machine (7.6): only in the lists of
+/// this machine, never in a library.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FileLine {
+    /// The file name of the file dependency (3.3).
+    pub file: String,
+    /// The file of this machine, relative to the directory of the list that holds the line, or
+    /// absolute; empty when it is still to be filled in.
+    pub path: String,
+    /// Only for these objects (object or draft names), when written.
+    pub object: Option<Vec<String>>,
+    pub sha256: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
     Object(ObjectLine),
     Include(IncludeLine),
+    File(FileLine),
 }
 
 /// What kind of list, for the strict reading: which local paths and fields it may hold (5.1, 5.3).
@@ -78,11 +98,11 @@ pub enum Kind {
     /// `library.source.jsonl` or one of its volumes: local sources are paths inside the library,
     /// and `removed` may appear.
     Library,
-    /// Any other list on a publication branch.
+    /// Any other list on a publication branch, or fetched from an address.
     Other,
-    /// `members.source.jsonl` at the top of an object (3.3): object lines only, no `removed` or
-    /// `latest`, only `git` sources; read strictly within the limits of an object.
-    Members,
+    /// A list of this machine: the workspace list, and the lists it includes from this machine
+    /// (without `sources`, or by `local` sources). Only these hold file lines.
+    Local,
 }
 
 // ------------------------------------------------------------------ syntax of the fields
@@ -146,7 +166,10 @@ pub fn address_problem(a: &str) -> Option<String> {
     }
     for seg in path.split('/') {
         if seg.is_empty() || seg == "." || seg == ".." {
-            return Some("the path of an address has no empty, '.' or '..' levels".into());
+            return Some(
+                "the path of the address has an empty, '.' or '..' level, which the path of an address does not have"
+                    .into(),
+            );
         }
         if !seg.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'~' | b'-')) {
             return Some("the path of an address is letters, digits, '.', '_', '~', '-' and '/'".into());
@@ -197,14 +220,8 @@ pub fn names_path_problem(p: &str) -> Option<String> {
     p.split('/').find_map(|seg| component_problem(seg, false).map(|w| format!("'{seg}': {w}")))
 }
 
-/// A group (5.1): 1 to 4 levels, each by 3.1 item 3, at most 128 characters.
+/// A group (5.1): one or more levels, each by 3.1 item 3.
 pub fn group_problem(g: &str) -> Option<String> {
-    if g.len() > MAX_GROUP {
-        return Some(format!("a group has at most {MAX_GROUP} characters"));
-    }
-    if g.split('/').count() > 4 {
-        return Some("a group has 1 to 4 levels".into());
-    }
     names_path_problem(g)
 }
 
@@ -240,8 +257,18 @@ pub fn local_problem(p: &str) -> Option<String> {
     if p.contains('\\') {
         return Some("a local path has '/' between levels".into());
     }
+    // `C:foo` is relative to the current directory of drive C on Windows: no path a list can mean
+    // the same everywhere (Gemini R7-76)
+    let b = p.as_bytes();
+    if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && b.get(2) != Some(&b'/') {
+        return Some(
+            "a drive letter is followed by '/': C:foo is relative to a current directory of that drive".into(),
+        );
+    }
     if p.chars().any(|c| c.is_control() || is_format_char(c)) {
-        return Some("a local path has no control or invisible format characters".into());
+        return Some(
+            "the local path has a control or invisible format character, which a local path does not have".into(),
+        );
     }
     None
 }
@@ -281,7 +308,9 @@ pub fn read_source(v: &Value, include: bool) -> Result<Option<Source>, String> {
         };
         let path = match m.get("path") {
             None => None,
-            Some(_) if include => return Err("a git source of an include line has no path".into()),
+            Some(_) if include => {
+                return Err("this git source of an include line has a path, which such a source does not have".into())
+            }
             Some(Value::String(p)) => match names_path_problem(p) {
                 None => Some(p.clone()),
                 Some(w) => return Err(w),
@@ -311,6 +340,9 @@ pub struct Reading {
     /// True when the whole list was set aside (too large, unknown header version).
     pub ignored: bool,
     pub problems: Vec<Problem>,
+    /// What the lenient reading left out that the user should hear of: file lines in a list that
+    /// is not of this machine.
+    pub warnings: Vec<String>,
 }
 
 struct Ctx<'a> {
@@ -318,6 +350,7 @@ struct Ctx<'a> {
     kind: Kind,
     file: &'a str,
     problems: Vec<Problem>,
+    warnings: Vec<String>,
 }
 
 impl Ctx<'_> {
@@ -328,10 +361,17 @@ impl Ctx<'_> {
     }
 }
 
+pub use crate::json::DUPLICATE_JSON_MEMBER;
+
+/// Read a source-related JSON value with unique, decoded member names in every object.
+pub fn read_json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
+    crate::json::read(bytes, true)
+}
+
 /// Read a list. `strict` gives the reading of a publication branch; `limit` is the largest list
 /// size for this kind of list; `file` names it in problems.
 pub fn read(bytes: &[u8], strict: bool, kind: Kind, limit: usize, file: &str) -> Reading {
-    let mut cx = Ctx { strict, kind, file, problems: Vec::new() };
+    let mut cx = Ctx { strict, kind, file, problems: Vec::new(), warnings: Vec::new() };
     let mut out = Reading::default();
     if bytes.len() > limit {
         out.ignored = true;
@@ -349,17 +389,17 @@ pub fn read(bytes: &[u8], strict: bool, kind: Kind, limit: usize, file: &str) ->
         }
     };
     if text.starts_with('\u{feff}') {
-        cx.problem(1, "a list has no byte order mark");
+        cx.problem(1, "the list starts with a byte order mark, which a list does not have");
     }
     if text.contains('\r') {
-        cx.problem(0, "a list has LF line ends only");
+        cx.problem(0, "the list has a CR: its lines end in LF only");
     }
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = text.split('\n').enumerate().peekable();
     // the header
     let mut first_is_header = false;
     if let Some((_, first)) = lines.peek() {
-        if let Ok(Value::Object(m)) = serde_json::from_str::<Value>(first.trim_end_matches('\r')) {
+        if let Ok(Value::Object(m)) = read_json(first.trim_end_matches('\r').as_bytes()) {
             if let Some(v) = m.get("toa") {
                 first_is_header = true;
                 if v.as_str() != Some(HEADER) {
@@ -394,16 +434,98 @@ pub fn read(bytes: &[u8], strict: bool, kind: Kind, limit: usize, file: &str) ->
             cx.problem(n, format!("a line has at most {MAX_LINE} bytes"));
             continue;
         }
-        let Ok(Value::Object(m)) = serde_json::from_str::<Value>(raw) else {
-            cx.problem(n, "a line is a JSON object");
-            continue;
+        let m = match read_json(raw.as_bytes()) {
+            Ok(Value::Object(m)) => m,
+            Err(e) if e.to_string().starts_with(DUPLICATE_JSON_MEMBER) => {
+                if cx.strict {
+                    cx.problem(n, e.to_string());
+                } else {
+                    let path = if cx.file.is_empty() { String::new() } else { format!("{}: ", cx.file) };
+                    cx.warnings.push(format!("{path}line {n}: {e}"));
+                }
+                continue;
+            }
+            _ => {
+                cx.problem(n, "a line is a JSON object");
+                continue;
+            }
         };
         if let Some(line) = read_line(&m, n, &mut cx) {
             out.lines.push(line);
         }
     }
     out.problems = cx.problems;
+    out.warnings = cx.warnings;
     out
+}
+
+/// A file line (7.6): `file` a file name, `path` a string (empty: still to be filled in), and
+/// `object` and `sha256` when written; only in a list of this machine.
+fn read_file_line(m: &Map<String, Value>, n: usize, cx: &mut Ctx) -> Option<Line> {
+    if cx.kind != Kind::Local {
+        if cx.strict {
+            cx.problem(
+                n,
+                "a file line, which only a list of this machine has (the workspace list and the lists it includes from this machine): a library holds no local path (7.6)",
+            );
+        } else {
+            cx.warnings.push(format!(
+                "{}line {n}: a file line in a list that is not of this machine is left out",
+                if cx.file.is_empty() { String::new() } else { format!("{}: ", cx.file) }
+            ));
+        }
+        if !cx.strict {
+            return None;
+        }
+    }
+    for k in m.keys() {
+        if !["file", "path", "object", "sha256"].contains(&k.as_str()) {
+            cx.problem(n, format!("{k}: a file line has file, path, object and sha256"));
+        }
+    }
+    let Some(file) = m.get("file").and_then(Value::as_str).filter(|f| crate::object::file_name_ok(f)) else {
+        cx.problem(n, "file must be a valid file dependency name (3.3.1)");
+        return None;
+    };
+    let Some(path) = m.get("path").and_then(Value::as_str) else {
+        cx.problem(n, "path is a string: the file of this machine, or empty while it is to be filled in");
+        return None;
+    };
+    // absolute, or relative to the list's directory; `/` between levels; empty: to be filled in
+    if let Some(w) = (!path.is_empty()).then(|| local_problem(path)).flatten() {
+        cx.problem(n, format!("path: {w}"));
+        return None;
+    }
+    let mut line = FileLine { file: file.to_string(), path: path.to_string(), ..Default::default() };
+    if let Some(v) = m.get("object") {
+        match v.as_array().and_then(|a| {
+            a.iter()
+                .map(|x| x.as_str().filter(|s| name::is_object_name(s) || name::is_draft_name(s)).map(str::to_string))
+                .collect::<Option<Vec<_>>>()
+        }) {
+            Some(o) if !o.is_empty() => line.object = Some(o),
+            _ => {
+                cx.problem(n, "object is a list of object or draft names");
+                return None;
+            }
+        }
+    }
+    if let Some(v) = m.get("sha256") {
+        match v
+            .as_str()
+            .filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+        {
+            Some(h) => line.sha256 = Some(h.to_string()),
+            None => {
+                cx.problem(n, "sha256 is 64 lowercase hexadecimal digits");
+                return None;
+            }
+        }
+    }
+    if cx.kind != Kind::Local {
+        return None;
+    }
+    Some(Line::File(line))
 }
 
 fn read_sources(v: Option<&Value>, include: bool, n: usize, cx: &mut Ctx) -> Vec<Source> {
@@ -432,23 +554,30 @@ fn check_locals(sources: &[Source], n: usize, cx: &mut Ctx) {
     for s in sources {
         if let Source::Local(p) = s {
             match cx.kind {
-                Kind::Sidecar => cx.problem(n, "a list beside an object has no local sources on a publication branch; run `toa publish` to tidy it before publishing (5.3)"),
+                Kind::Sidecar => cx.problem(n, "a local source, which a list beside an object does not have on a publication branch; run `toa source --publish` to tidy it before publishing (5.3)"),
                 Kind::Library => {
                     if let Some(w) = names_path_problem(p) {
                         cx.problem(n, format!("a local source in a library list is a path inside the library: {w}"));
                     }
                 }
-                Kind::Members => cx.problem(n, "a list of members has only git sources (3.3)"),
-                Kind::Other => {}
+                Kind::Other | Kind::Local => {}
             }
         }
     }
 }
 
 fn read_line(m: &Map<String, Value>, n: usize, cx: &mut Ctx) -> Option<Line> {
+    // a line with file is a file line, whose object is a list of the objects it is for
+    if m.contains_key("file") {
+        if m.contains_key("include") {
+            cx.problem(n, "a line has exactly one of object, include and file");
+            return None;
+        }
+        return read_file_line(m, n, cx);
+    }
     match (m.get("object"), m.get("include")) {
         (Some(_), Some(_)) | (None, None) => {
-            cx.problem(n, "a line has either object or include");
+            cx.problem(n, "a line has exactly one of object, include and file");
             None
         }
         (Some(o), None) => {
@@ -471,12 +600,18 @@ fn read_line(m: &Map<String, Value>, n: usize, cx: &mut Ctx) -> Option<Line> {
                     }
                 }
             }
-            if let Some(v) = m.get("refs") {
+            if let Some(v) = m.get("base") {
+                match v.as_str().filter(|s| name::is_object_name(s)) {
+                    Some(b) => line.base = Some(b.to_string()),
+                    None => cx.problem(n, "base is an object name"),
+                }
+            }
+            if let Some(v) = m.get("dependencies") {
                 match v.as_array().and_then(|a| {
                     a.iter().map(|x| x.as_str().filter(|s| name::is_object_name(s)).map(str::to_string)).collect()
                 }) {
-                    Some(refs) => line.refs = Some(refs),
-                    None => cx.problem(n, "refs is a list of object names"),
+                    Some(d) => line.dependencies = Some(d),
+                    None => cx.problem(n, "dependencies is a list of object names"),
                 }
             }
             if let Some(v) = m.get("group") {
@@ -488,7 +623,9 @@ fn read_line(m: &Map<String, Value>, n: usize, cx: &mut Ctx) -> Option<Line> {
             }
             if let Some(v) = m.get("removed") {
                 match v {
-                    Value::Bool(true) if cx.kind == Kind::Library || !cx.strict => line.removed = true,
+                    // written anywhere but in a library list, it means nothing (5.2)
+                    Value::Bool(true) if cx.kind == Kind::Library => line.removed = true,
+                    Value::Bool(true) if !cx.strict => {}
                     Value::Bool(true) => cx.problem(n, "removed appears only in a library list"),
                     _ => cx.problem(n, "removed is true"),
                 }
@@ -505,10 +642,6 @@ fn read_line(m: &Map<String, Value>, n: usize, cx: &mut Ctx) -> Option<Line> {
             line.sources = read_sources(m.get("sources"), false, n, cx);
             check_locals(&line.sources, n, cx);
             Some(Line::Object(line))
-        }
-        (None, Some(_)) if cx.kind == Kind::Members => {
-            cx.problem(n, "a list of members has no include lines: an object that never changes cannot take in a list that changes (3.3)");
-            None
         }
         (None, Some(inc)) => {
             let Some(include) = inc.as_str() else {
@@ -553,7 +686,8 @@ pub fn merged_objects(lines: &[Line]) -> Vec<ObjectLine> {
             None => out.push(o.clone()),
             Some(x) => {
                 x.label = x.label.take().or_else(|| o.label.clone());
-                x.refs = x.refs.take().or_else(|| o.refs.clone());
+                x.base = x.base.take().or_else(|| o.base.clone());
+                x.dependencies = x.dependencies.take().or_else(|| o.dependencies.clone());
                 x.license = x.license.take().or_else(|| o.license.clone());
                 x.group = x.group.take().or_else(|| o.group.clone());
                 x.removed |= o.removed;
@@ -633,8 +767,11 @@ pub fn line_text(line: &Line) -> String {
             if let Some(v) = &o.label {
                 m.insert("label".into(), v.clone().into());
             }
-            if let Some(v) = &o.refs {
-                m.insert("refs".into(), v.clone().into());
+            if let Some(v) = &o.base {
+                m.insert("base".into(), v.clone().into());
+            }
+            if let Some(v) = &o.dependencies {
+                m.insert("dependencies".into(), v.clone().into());
             }
             if let Some(v) = &o.license {
                 m.insert("license".into(), v.clone().into());
@@ -664,6 +801,16 @@ pub fn line_text(line: &Line) -> String {
                 m.insert("sources".into(), sources(&i.sources));
             }
         }
+        Line::File(f) => {
+            m.insert("file".into(), f.file.clone().into());
+            if let Some(v) = &f.object {
+                m.insert("object".into(), v.clone().into());
+            }
+            if let Some(v) = &f.sha256 {
+                m.insert("sha256".into(), v.clone().into());
+            }
+            m.insert("path".into(), f.path.clone().into());
+        }
     }
     spaced(&Value::Object(m))
 }
@@ -681,6 +828,22 @@ pub fn write(lines: &[Line]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `removed` and `latest` mean something only in a library list (5.2): written in a list
+    /// beside an object, someone else's, they are passed over.
+    #[test]
+    fn marks_only_in_a_library_list() {
+        let t = b"{\"toa\": \"source/2\"}
+{\"object\": \"ckt_1ec6249cf01c000f19632bde9801c5af4cca1698\", \"removed\": true, \"latest\": true}
+";
+        for kind in [Kind::Sidecar, Kind::Other] {
+            let r = read(t, false, kind, MAX_LINE, "");
+            let o = merged_objects(&r.lines);
+            assert!(o.iter().all(|x| !x.removed && !x.latest), "{kind:?}");
+        }
+        let r = read(t, false, Kind::Library, MAX_LINE, "");
+        assert!(merged_objects(&r.lines).iter().all(|x| x.latest));
+    }
 
     const A: &str = "imp_1ec6249cf01c000f19632bde9801c5af4cca1698";
     const B: &str = "ip_945cdda745e8f44886e3aa17d7752db313d91136";
@@ -715,7 +878,8 @@ mod tests {
             Line::Object(ObjectLine {
                 object: A.into(),
                 label: Some("strongarm-comp@wrap-lee/v2".into()),
-                refs: Some(vec![B.into()]),
+                base: Some(B.into()),
+                dependencies: Some(vec![B.into()]),
                 sources: vec![
                     Source::Git { git: "https://example.org/lib.git".into(), commit: None, path: Some("imp/x".into()) },
                     Source::Local("imp/x".into()),
@@ -730,7 +894,7 @@ mod tests {
             }),
         ];
         let text = write(&lines);
-        assert!(text.starts_with("{\"toa\": \"source/1\"}\n{\"object\": \""));
+        assert!(text.starts_with("{\"toa\": \"source/2\"}\n{\"object\": \""));
         let r = read(text.as_bytes(), true, Kind::Library, MAX_VOLUME, "x");
         assert!(r.problems.is_empty(), "{:?}", r.problems);
         assert_eq!(r.lines, lines);
@@ -739,7 +903,7 @@ mod tests {
     #[test]
     fn lenient_drops_only_what_is_wrong() {
         let text = format!(
-            "{{\"toa\": \"source/1\"}}\nnot json\n{{\"object\": \"x\"}}\n{{\"object\": \"{A}\", \"label\": 5, \
+            "{{\"toa\": \"source/2\"}}\nnot json\n{{\"object\": \"x\"}}\n{{\"object\": \"{A}\", \"label\": 5, \
              \"sources\": [{{\"git\": \"http://bad/x\"}}, {{\"local\": \"a/b\"}}, {{\"later\": 1}}]}}\n"
         );
         let r = read(text.as_bytes(), false, Kind::Other, MAX_VOLUME, "x");
@@ -752,19 +916,59 @@ mod tests {
         assert_eq!(strict.problems.len(), 5);
     }
 
+    /// File lines (7.6): in the lists of this machine; a library's list with one fails the strict
+    /// reading, and a list read leniently elsewhere leaves it out with a warning.
+    #[test]
+    fn file_lines() {
+        let sha = "0".repeat(64);
+        let text = format!(
+            "{{\"toa\": \"source/2\"}}\n{{\"file\": \"models.scs\", \"object\": [\"tpl_draft-x\", \"{A}\"], \"path\": \"/pdk/models.scs\"}}\n{{\"file\": \"m.lib\", \"sha256\": \"{sha}\", \"path\": \"\"}}\n"
+        );
+        let r = read(text.as_bytes(), true, Kind::Local, MAX_VOLUME, "w");
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert_eq!(r.lines.len(), 2);
+        let Line::File(f) = &r.lines[1] else { panic!() };
+        assert_eq!(
+            (f.path.as_str(), f.sha256.as_deref()),
+            ("", Some(sha.as_str())),
+            "an empty path is still to be filled in"
+        );
+        assert_eq!(read(write(&r.lines).as_bytes(), true, Kind::Local, MAX_VOLUME, "w").lines, r.lines);
+        for kind in [Kind::Library, Kind::Sidecar, Kind::Other] {
+            let s = read(text.as_bytes(), true, kind, MAX_VOLUME, "lib");
+            assert_eq!(s.problems.len(), 2, "{kind:?}");
+            assert!(s.problems[0].message.contains("only a list of this machine"));
+            let l = read(text.as_bytes(), false, kind, MAX_VOLUME, "fetched");
+            assert!(l.lines.is_empty() && l.warnings.len() == 2, "{kind:?}: {:?}", l.warnings);
+        }
+        for bad in [
+            "{\"file\": \"a/b\", \"path\": \"x\"}",
+            "{\"file\": \"a\"}",
+            "{\"file\": \"a\", \"path\": \"x\", \"object\": []}",
+            "{\"file\": \"a\", \"path\": \"x\", \"object\": \"tpl_x\"}",
+            "{\"file\": \"a\", \"path\": \"x\", \"sha256\": \"ABC\"}",
+            "{\"file\": \"a\", \"path\": \"x\", \"include\": \"x.source.jsonl\"}",
+            "{\"file\": \"a\", \"path\": \"C:\\\\pdk\\\\models.scs\"}",
+            "{\"file\": \"a\", \"path\": \"pdk/\\u200bmodels.scs\"}",
+        ] {
+            let t = format!("{{\"toa\": \"source/2\"}}\n{bad}\n");
+            assert!(!read(t.as_bytes(), true, Kind::Local, MAX_VOLUME, "w").problems.is_empty(), "{bad}");
+        }
+    }
+
     #[test]
     fn header_and_kinds() {
-        let r = read(b"{\"toa\": \"source/2\"}\n", false, Kind::Other, MAX_VOLUME, "x");
-        assert!(r.ignored);
+        let r = read(b"{\"toa\": \"source/1\"}\n", false, Kind::Other, MAX_VOLUME, "x");
+        assert!(r.ignored, "the version of 0.1 is not known");
         let no_header = format!("{{\"object\": \"{A}\"}}\n");
         let r = read(no_header.as_bytes(), false, Kind::Other, MAX_VOLUME, "x");
         assert_eq!(r.lines.len(), 1);
         assert_eq!(read(no_header.as_bytes(), true, Kind::Other, MAX_VOLUME, "x").problems.len(), 1);
         let local =
-            format!("{{\"toa\": \"source/1\"}}\n{{\"object\": \"{A}\", \"sources\": [{{\"local\": \"../x\"}}]}}\n");
+            format!("{{\"toa\": \"source/2\"}}\n{{\"object\": \"{A}\", \"sources\": [{{\"local\": \"../x\"}}]}}\n");
         assert_eq!(read(local.as_bytes(), true, Kind::Sidecar, MAX_VOLUME, "x").problems.len(), 1);
         assert_eq!(read(local.as_bytes(), true, Kind::Library, MAX_VOLUME, "x").problems.len(), 1);
-        let removed = format!("{{\"toa\": \"source/1\"}}\n{{\"object\": \"{A}\", \"removed\": true}}\n");
+        let removed = format!("{{\"toa\": \"source/2\"}}\n{{\"object\": \"{A}\", \"removed\": true}}\n");
         assert_eq!(read(removed.as_bytes(), true, Kind::Sidecar, MAX_VOLUME, "x").problems.len(), 1);
         assert!(read(removed.as_bytes(), true, Kind::Library, MAX_VOLUME, "x").problems.is_empty());
         // latest counts only in a library list (5.2)
@@ -776,5 +980,19 @@ mod tests {
         assert!(write(&lib.lines).contains("\"latest\": true"));
         let other = read(latest.as_bytes(), false, Kind::Other, MAX_VOLUME, "x");
         assert!(matches!(&other.lines[0], Line::Object(o) if !o.latest), "elsewhere it means nothing");
+    }
+}
+
+#[cfg(test)]
+mod review8_s20 {
+    use super::*;
+
+    /// `C:foo` is relative to a current directory of drive C: no local path (Gemini R7-76).
+    #[test]
+    fn a_drive_letter_without_its_slash() {
+        assert!(local_problem("C:foo/bar").is_some());
+        assert!(local_problem("c:").is_some());
+        assert!(local_problem("C:/lib/x").is_none());
+        assert!(local_problem("lib/x").is_none());
     }
 }

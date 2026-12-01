@@ -1,0 +1,379 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOA 0.2 type tpl: test plan",
+  "description": "The fields of the type file tpl.yaml of an object of type tpl (3.5), checked strictly when it is sealed; readers ignore fields they do not know. Text: chapter 15 of the standard. Rules that JSON Schema cannot express are in the text. The places that name objects carry the marks toaName, toaDependency and toaPrefix (chapter 9). Once sealed, an object holds no draft name (2.4); validating against this definition alone does not catch every one. The patterns of the places marked toaName object accept draft names too, so that drafts pass. The sections of models are marked toaDisclose: they are listed to the user before publishing (chapter 11).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "configs",
+    "tests"
+  ],
+  "properties": {
+    "configs": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tbn": {
+            "description": "A null removes the selector during merging. The combined test still requires a testbench (15.4).",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^tbn_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                "toaName": "object",
+                "toaDependency": true,
+                "toaPrefix": "tbn",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dut": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^ckt_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                "toaName": "object",
+                "toaDependency": true,
+                "toaPrefix": "ckt",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^adp_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                "toaName": "object",
+                "toaDependency": true,
+                "toaPrefix": "adp",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "probes": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[^\\u0000-\\u0020\\u007f-\\u009f\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff\"]+$",
+                      "not": {
+                        "type": "string",
+                        "anyOf": [
+                          {"pattern": "^[\\u0000-􏿿]*(//|/\\*)[\\u0000-􏿿]*$"},
+                          {"pattern": "^[\\u0000-􏿿]*\\\\$"}
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "propertyNames": {
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                      "minLength": 1,
+                      "not": {
+                        "enum": [
+                          ".",
+                          ".."
+                        ]
+                      }
+                    },
+                    "section": {
+                      "type": "string",
+                      "minLength": 1,
+                      "toaDisclose": true,
+                      "pattern": "^[^\\u0000-\\u0020\\u007f-\\u009f\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff\"]+$",
+                      "not": {
+                        "type": "string",
+                        "anyOf": [
+                          {"pattern": "^[\\u0000-􏿿]*(//|/\\*)[\\u0000-􏿿]*$"},
+                          {"pattern": "^[\\u0000-􏿿]*\\\\$"}
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": [
+                        "number",
+                        "string",
+                        "boolean"
+                      ],
+                      "pattern": "^[^\\u0000-\\u0020\\u007f-\\u009f\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff\"]+$",
+                      "not": {
+                        "type": "string",
+                        "anyOf": [
+                          {"pattern": "^[\\u0000-􏿿]*(//|/\\*)[\\u0000-􏿿]*$"},
+                          {"pattern": "^[\\u0000-􏿿]*\\\\$"}
+                        ]
+                      },
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": [
+                        "number",
+                        "string",
+                        "boolean"
+                      ],
+                      "pattern": "^[^\\u0000-\\u0020\\u007f-\\u009f\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff\"]+$",
+                      "not": {
+                        "type": "string",
+                        "anyOf": [
+                          {"pattern": "^[\\u0000-􏿿]*(//|/\\*)[\\u0000-􏿿]*$"},
+                          {"pattern": "^[\\u0000-􏿿]*\\\\$"}
+                        ]
+                      },
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "propertyNames": {
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statistics": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "method": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "mismatch",
+                          "process",
+                          "both"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sampling": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "random",
+                          "lds",
+                          "lhs"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "points": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "seed": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "first": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "last": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "each",
+                          "batch"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "min": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "max": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "description": "A config: any of these keys. null removes a key from the merged result (15.2)."
+      }
+    },
+    "tests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

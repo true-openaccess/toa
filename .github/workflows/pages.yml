@@ -1,10 +1,9 @@
 # Builds the project site with the standard's pages and publishes it with GitHub Pages: on a push to
 # main that changes the site, the standard, the translations or the scripts, and by hand.
 #
-# The site is a preview: every page says so in its own language (site/build.py --preview), and the
-# languages not yet published, such as Chinese, are built too and marked as previews in the menus
-# (--incubating). It needs no secret and names no organisation: GitHub Pages gives the address.
-# Settings > Pages > Source must be "GitHub Actions".
+# Languages still marked incubating in i18n/languages.json are built too and marked as previews in
+# the menus (--incubating); Chinese is published since TOA 0.2. It needs no secret and names no organisation:
+# GitHub Pages gives the address. Settings > Pages > Source must be "GitHub Actions".
 name: Pages
 
 on:
@@ -77,7 +76,7 @@ jobs:
       - name: Build the standard's pages
         run: python3 scripts/spec/build.py --site site/dist
       - name: Build the site
-        run: python3 site/build.py --incubating --preview --out site/dist
+        run: python3 site/build.py --incubating --out site/dist
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist

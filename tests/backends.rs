@@ -11,7 +11,7 @@ use std::path::Path;
 use support::{commit_all, git, library, temp, write};
 use toa_core::hash;
 use toa_repo::git::{Git, GitError};
-use toa_repo::{index, library, seal};
+use toa_repo::{library, seal};
 
 /// Both gits as the tests run them, with local addresses allowed for fetching.
 fn both(home: &Path) -> Vec<(&'static str, Box<dyn Git>)> {
@@ -21,20 +21,21 @@ fn both(home: &Path) -> Vec<(&'static str, Box<dyn Git>)> {
 }
 
 /// A library with some history: two commits, a merge, an annotated tag, a branch.
-fn a_library(home: &Path) -> (std::path::PathBuf, Vec<String>) {
+fn a_library(home: &Path) -> (support::Scratch, Vec<String>) {
     let lib = temp("backends-lib");
     library(home, &lib);
     let g = support::system_git(home);
-    let opts = seal::SealOptions { dry_run: false, lookup: Vec::new(), workspace: None };
-    write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), b"type: ifc\nlicense: MIT\nname: x\ntitle: X\npins:\n- {name: a}\n");
+    let opts = seal::SealOptions::default();
+    write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), b"toa: 1\ntype: ifc\ntitle: X\nlicense: MIT\n");
+    write(&lib.join("ifc/x/ifc_draft-a/ifc.yaml"), b"module: x\npins:\n- {name: a}\n");
     write(&lib.join("ifc/x/ifc_draft-a/README.md"), "caf\u{e9}\n".as_bytes());
-    seal::seal(&g, &lib, &opts).unwrap();
+    seal::seal(&g, &lib.join("ifc/x"), &opts).unwrap();
     let c1 = commit_all(home, &lib, "first");
     git(home, &lib, &["checkout", "--quiet", "-b", "side"], None);
-    write(&lib.join("doc/d/doc_draft-d/toa.yaml"), b"type: doc\nlicense: MIT\n");
+    write(&lib.join("doc/d/doc_draft-d/toa.yaml"), b"toa: 1\ntype: doc\ntitle: D\nlicense: MIT\n");
     write(&lib.join("doc/d/doc_draft-d/README.md"), b"hello\n");
 
-    seal::seal(&g, &lib, &opts).unwrap();
+    seal::seal(&g, &lib.join("doc/d"), &opts).unwrap();
     let side = commit_all(home, &lib, "side");
     git(home, &lib, &["checkout", "--quiet", "main"], None);
     write(&lib.join("notes.txt"), b"n\n");
@@ -61,12 +62,8 @@ fn both_gits_read_the_same() {
         for rev in ["HEAD", "main", "side", "v1", "refs/heads/main", "HEAD~1", "HEAD^2", c1.as_str(), "nothing"] {
             r.push(format!("{rev} {:?}", g.resolve_commit(&lib, rev).unwrap()));
         }
-        for name in ["refs/heads/side", "refs/tags/v1", "refs/heads/none"] {
-            r.push(format!("{name} {:?}", g.resolve_ref(&lib, name).unwrap()));
-        }
         r.push(format!("{:?}", g.object_at(&lib, merge, "ifc/x").unwrap()));
         r.push(format!("{:?}", g.object_at(&lib, merge, "ifc/none").unwrap()));
-        r.push(format!("{}", g.has_commits(&lib).unwrap()));
         for (a, d) in [(c1, merge), (side, merge), (merge, c1), (c2, side)] {
             r.push(format!("{}", g.is_ancestor(&lib, a, d).unwrap()));
         }
@@ -77,72 +74,11 @@ fn both_gits_read_the_same() {
         r.push(format!("{:?} {:?}", g.object_size(&lib, &blob.id).unwrap(), g.read_blob(&lib, &blob.id, 100).unwrap()));
         assert!(matches!(g.read_blob(&lib, &blob.id, 2), Err(GitError::TooLarge(_))), "{label}");
         r.push(format!("{:?}", g.object_size(&lib, &"0".repeat(40)).unwrap()));
-        r.push(g.commit_date(&lib, merge).unwrap());
-        r.push(format!("{:?}", g.remote_url(&lib, "origin").unwrap()));
-        r.push(format!("{:?}", g.additions(&lib, merge, None, &["*/toa.yaml", "*.txt"]).unwrap()));
-        r.push(format!("{:?}", g.additions(&lib, merge, Some(c1), &["*/toa.yaml"]).unwrap()));
         let check = library::check(g, &lib, merge, Some(c1), &Default::default()).unwrap();
         r.push(format!("{:?} {:?}", check.problems, check.objects));
-        let head = library::publication_head(g, &lib, "main").unwrap();
-        r.push(format!("{head:?}"));
         seen.push((label.to_string(), r.join("\n")));
     }
     assert_eq!(seen[0].1, seen[1].1, "system and built-in read differently");
-}
-
-#[test]
-fn both_gits_index_the_same() {
-    let home = temp("backends-index-home");
-    let (lib, _) = a_library(&home);
-    let ws = temp("backends-index-ws");
-    let list = format!(
-        "{{\"toa\": \"source/1\"}}\n{{\"include\": \"library.source.jsonl\", \"group\": \"a\", \"sources\": [{{\"local\": \"{}\"}}]}}\n",
-        lib.to_string_lossy().replace('\\', "/")
-    );
-    write(&ws.join("workspace.source.jsonl"), list.as_bytes());
-    let mut outputs = Vec::new();
-    for (label, g) in both(&home) {
-        let out = ws.join(format!("index-{label}"));
-        let o = index::Options {
-            workspace: ws.join("workspace.source.jsonl"),
-            out: out.clone(),
-            cache: ws.join(format!("cache-{label}")),
-            offline: true,
-            tool: "toa test".into(),
-            ..Default::default()
-        };
-        index::build(g.as_ref(), &o).unwrap();
-        let mut files = Vec::new();
-        for e in walk(&out) {
-            let mut text = std::fs::read_to_string(out.join(&e)).unwrap();
-            if e == "index.json" {
-                let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
-                v["built"] = serde_json::Value::Null;
-                text = v.to_string();
-            }
-            files.push((e, text));
-        }
-        outputs.push(files);
-    }
-    assert_eq!(outputs[0], outputs[1], "the two indexes differ");
-}
-
-fn walk(d: &Path) -> Vec<String> {
-    let mut out = Vec::new();
-    fn go(d: &Path, rel: &str, out: &mut Vec<String>) {
-        for e in std::fs::read_dir(d).unwrap().flatten() {
-            let n = e.file_name().to_string_lossy().to_string();
-            let r = if rel.is_empty() { n.clone() } else { format!("{rel}/{n}") };
-            if e.file_type().unwrap().is_dir() {
-                go(&e.path(), &r, out);
-            } else {
-                out.push(r);
-            }
-        }
-    }
-    go(d, "", &mut out);
-    out.sort();
-    out
 }
 
 fn object(home: &Path, repo: &Path, kind: &str, bytes: &[u8]) -> String {
@@ -178,7 +114,7 @@ fn both_gits_refuse_the_same_objects_when_fetching() {
     let src = temp("backends-fetch-src");
     git(&home, &src, &["init", "--quiet", "--bare", "--object-format=sha1"], None);
     let x = object(&home, &src, "blob", b"x\n");
-    let m = object(&home, &src, "blob", b"type: doc\nlicense: MIT\n");
+    let m = object(&home, &src, "blob", b"toa: 1\ntype: doc\ntitle: D\nlicense: MIT\n");
     let sub = object(&home, &src, "tree", &body(&[("100644", b"a", &x)]));
     let cases: Vec<Case> = vec![
         ("good", vec![("100644", b"a", &x), ("100644", b"toa.yaml", &m)], true),
@@ -207,9 +143,9 @@ fn both_gits_refuse_the_same_objects_when_fetching() {
             let dst = temp(&format!("backends-fetch-{label}-{backend}"));
             g.init_bare(&dst).unwrap();
             let want = format!("refs/heads/{label}:refs/toa/case");
-            let r = g.fetch(&dst, &address, &[want.as_str()], false);
+            let r = g.fetch(&dst, &address, &[want.as_str()], toa_repo::git::Depth::AsIs);
             let has = support::system_git(&home).object_size(&dst, &t).unwrap().is_some();
-            let ref_set = support::system_git(&home).resolve_ref(&dst, "refs/toa/case").unwrap();
+            let ref_set = support::system_git(&home).resolve_commit(&dst, "refs/toa/case").ok().flatten();
             if r.is_ok() != *accepted {
                 failures.push(format!("{label} {backend}: {r:?}"));
             }
@@ -237,7 +173,7 @@ fn both_gits_refuse_the_same_objects_when_fetching() {
         let dst = temp(&format!("backends-fetch-shallow-{backend}"));
         g.init_bare(&dst).unwrap();
         let want = "refs/heads/good:refs/toa/good";
-        if let Err(e) = g.fetch(&dst, &address, &[want], true) {
+        if let Err(e) = g.fetch(&dst, &address, &[want], toa_repo::git::Depth::Latest) {
             failures.push(format!("shallow {backend}: {e}"));
         }
     }
@@ -259,16 +195,8 @@ fn the_builtin_git_asks_for_git_where_it_cannot_read() {
         write(&r.join("a.txt"), b"a\n");
         let c = commit_all(&home, &r, "one");
         assert_eq!(sys.resolve_commit(&r, "HEAD").unwrap().as_deref(), Some(c.as_str()));
-        for res in [
-            b.resolve_commit(&r, "HEAD").map(|_| ()),
-            b.list_tree(&r, &c, 10).map(|_| ()),
-            b.has_commits(&r).map(|_| ()),
-        ] {
+        for res in [b.resolve_commit(&r, "HEAD").map(|_| ()), b.list_tree(&r, &c, 10).map(|_| ())] {
             assert!(matches!(res, Err(GitError::NeedsGit(_))), "reftable: {res:?}");
-        }
-        match library::publication_head(&b, &r, "main") {
-            Err(library::HeadError::Git(GitError::NeedsGit(_))) => {}
-            other => panic!("reftable, publication head: {other:?}"),
         }
     } else {
         eprintln!("git {major}.{minor} cannot make reftable repositories; not tested here");
@@ -289,8 +217,9 @@ fn the_builtin_git_asks_for_git_where_it_cannot_read() {
     assert!(sys.list_tree(&dst, "HEAD", 10).is_ok());
 }
 
-/// Sealing with the built-in git: the same names, and the user told that the second
-/// computation by git was not made.
+/// Sealing without the system git: in a repository it stops, as the second computation needs
+/// the git installed (7.1 step 3.4; docs/toa-commands.md 3.3); outside one it seals, the second
+/// computation said not made, with the same names as the system git gives.
 #[test]
 fn sealing_without_the_system_git() {
     let home = temp("backends-seal-home");
@@ -298,15 +227,74 @@ fn sealing_without_the_system_git() {
     for (label, g) in both(&home) {
         let lib = temp(&format!("backends-seal-{label}"));
         library(&home, &lib);
-        write(
-            &lib.join("ifc/x/ifc_draft-a/toa.yaml"),
-            b"type: ifc\nlicense: MIT\nname: x\ntitle: X\npins:\n- {name: a}\n",
-        );
-        let opts = seal::SealOptions { dry_run: false, lookup: Vec::new(), workspace: None };
-        let r = seal::seal(g.as_ref(), &lib, &opts).unwrap();
-        let skipped = r.notices.iter().any(|n| n.contains("second computation"));
-        assert_eq!(skipped, label == "builtin", "{label}: {:?}", r.notices);
-        names.push(r.objects[0].1.clone());
+        write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), b"toa: 1\ntype: ifc\ntitle: X\nlicense: MIT\n");
+        write(&lib.join("ifc/x/ifc_draft-a/ifc.yaml"), b"module: x\npins:\n- {name: a}\n");
+        let opts = seal::SealOptions::default();
+        let r = seal::seal(g.as_ref(), &lib.join("ifc/x"), &opts);
+        if label == "builtin" {
+            match r {
+                Err(seal::Stop::Problems(ps)) => assert_eq!(ps[0].code, "E_SEAL_NO_GIT", "{ps:?}"),
+                other => panic!("{other:?}"),
+            }
+            assert!(lib.join("ifc/x/ifc_draft-a").is_dir(), "nothing changed");
+            let out = temp("backends-seal-outside");
+            write(&out.join("ifc_draft-a/toa.yaml"), b"toa: 1\ntype: ifc\ntitle: X\nlicense: MIT\n");
+            write(&out.join("ifc_draft-a/ifc.yaml"), b"module: x\npins:\n- {name: a}\n");
+            let r = seal::seal(g.as_ref(), &out, &opts).unwrap();
+            assert!(r.unchecked.iter().any(|(w, _)| w.contains("second computation")), "{:?}", r.unchecked);
+            names.push(r.objects[0].1.clone());
+        } else {
+            let r = r.unwrap();
+            assert!(r.unchecked.iter().all(|(w, _)| !w.contains("second computation")), "{:?}", r.unchecked);
+            names.push(r.objects[0].1.clone());
+        }
     }
     assert_eq!(names[0], names[1]);
+}
+
+/// The user's `insteadOf` rewrites an address: the system git says to what, without connecting,
+/// so that the host of that one is asked about too (2.5). The built-in git rewrites nothing.
+#[test]
+fn rewritten_addresses() {
+    let home = temp("backends-rewrite");
+    let g = support::system_git(&home);
+    std::fs::write(
+        home.join("gitconfig"),
+        "[url \"https://elsewhere.example/\"]\n\tinsteadOf = https://example.org/\n",
+    )
+    .unwrap();
+    assert_eq!(g.effective_address("https://example.org/lib.git").unwrap(), "https://elsewhere.example/lib.git");
+    assert_eq!(g.effective_address("https://other.example/lib.git").unwrap(), "https://other.example/lib.git");
+    assert!(g.effective_address("-x").is_err());
+    let b = support::builtin_git();
+    assert_eq!(b.effective_address("https://example.org/lib.git").unwrap(), "https://example.org/lib.git");
+}
+
+/// The latest commit of a library read shallow, then an object by its id (review 8, M32; Fable
+/// R8-4: 76 bytes wanted, 42 MB fetched): the history stays out. Only the fallback to the whole
+/// library makes the repository whole. Both gits.
+#[test]
+fn an_object_by_its_id_brings_no_history() {
+    let home = temp("backends-history");
+    let (lib, commits) = a_library(&home);
+    let address = lib.to_string_lossy().replace('\\', "/");
+    let sys = support::system_git(&home);
+    let ifc = std::fs::read_dir(lib.join("ifc/x"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .find(|n| n.starts_with("ifc_") && !n.contains('.'))
+        .unwrap();
+    let tree = ifc[4..].to_string();
+    let count = |dst: &Path| git(&home, dst, &["rev-list", "--all", "--count"], None).trim().parse::<usize>().unwrap();
+    for (backend, g) in both(&home) {
+        let dst = temp(&format!("backends-history-{backend}"));
+        g.init_bare(&dst).unwrap();
+        g.fetch(&dst, &address, &["refs/heads/main:refs/toa/l"], toa_repo::git::Depth::Latest).unwrap();
+        assert_eq!(count(&dst), 1, "{backend}: the latest commit only");
+        g.fetch(&dst, &address, &[tree.as_str()], toa_repo::git::Depth::AsIs).unwrap();
+        assert!(sys.object_size(&dst, &tree).unwrap().is_some(), "{backend}: the object is here");
+        assert_eq!(count(&dst), 1, "{backend}: no history came with it");
+        g.fetch(&dst, &address, &["refs/heads/main:refs/toa/l"], toa_repo::git::Depth::Whole).unwrap();
+        assert!(count(&dst) >= commits.len() - 1, "{backend}: the whole library, made whole");
+    }
 }

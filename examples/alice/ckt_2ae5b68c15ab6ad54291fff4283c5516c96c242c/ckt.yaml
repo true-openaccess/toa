@@ -1,0 +1,7 @@
+ifc: ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb
+subckt: strongarm_comp
+form: composition
+uses:
+  dyn_latch_cmp: ckt_32f0677da570d11605bfc8af17b78ef37775b955
+files:
+  netlist: [strongarm_comp.scs]

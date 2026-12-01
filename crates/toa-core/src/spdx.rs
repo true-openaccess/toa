@@ -50,10 +50,11 @@ fn tokens(s: &str) -> Result<Vec<Token>, String> {
                 }
             }
             let word = &s[i..end];
+            // the operators in capitals only: `and`, `or` and `with` are no operators (3.2.2)
             out.push(match word {
-                "AND" | "and" => Token::And,
-                "OR" | "or" => Token::Or,
-                "WITH" | "with" => Token::With,
+                "AND" => Token::And,
+                "OR" => Token::Or,
+                "WITH" => Token::With,
                 _ => Token::Id(word.to_string()),
             });
         } else {
@@ -74,55 +75,67 @@ impl P {
         self.t.get(self.i)
     }
 
+    /// The whole expression, in one pass without recursion, so that no nesting of parentheses
+    /// can exhaust the stack (chapter 11): an operand (`(`… or an identifier, with `WITH` and an
+    /// exception) is due after `(`, `AND` and `OR`; after an operand, `AND`, `OR` or `)`.
     fn expr(&mut self) -> Result<(), String> {
-        self.term()?;
-        while self.peek() == Some(&Token::Or) {
-            self.i += 1;
-            self.term()?;
-        }
-        Ok(())
-    }
-
-    fn term(&mut self) -> Result<(), String> {
-        self.factor()?;
-        while self.peek() == Some(&Token::And) {
-            self.i += 1;
-            self.factor()?;
-        }
-        Ok(())
-    }
-
-    fn factor(&mut self) -> Result<(), String> {
-        match self.t.get(self.i).cloned() {
-            Some(Token::Open) => {
-                self.i += 1;
-                self.expr()?;
-                if self.peek() != Some(&Token::Close) {
-                    return Err("a '(' is not closed".into());
-                }
-                self.i += 1;
-                Ok(())
-            }
-            Some(Token::Id(id)) => {
-                self.i += 1;
-                self.simple(&id)?;
-                if self.peek() == Some(&Token::With) {
-                    self.i += 1;
-                    match self.t.get(self.i).cloned() {
-                        Some(Token::Id(e)) if !e.contains([':', '+']) && !e.starts_with("LicenseRef-") => {
-                            self.i += 1;
-                            self.out.exceptions.push(e);
-                        }
-                        _ => return Err("an exception identifier follows WITH".into()),
+        let mut depth: usize = 0;
+        let mut operand_due = true;
+        while let Some(t) = self.t.get(self.i).cloned() {
+            if operand_due {
+                match t {
+                    Token::Open => {
+                        depth += 1;
+                        self.i += 1;
                     }
+                    Token::Id(id) => {
+                        self.i += 1;
+                        self.simple(&id)?;
+                        if self.peek() == Some(&Token::With) {
+                            self.i += 1;
+                            // an identifier of an exception, as an id-string of SPDX is written:
+                            // not NONE, NOASSERTION, a DocumentRef or a lone dot (Gemini R7-14)
+                            match self.t.get(self.i).cloned() {
+                                Some(Token::Id(e))
+                                    if is_idstring(&e) && !special(&e) && !e.starts_with("LicenseRef-") =>
+                                {
+                                    self.i += 1;
+                                    self.out.exceptions.push(e);
+                                }
+                                _ => return Err("an exception identifier follows WITH".into()),
+                            }
+                        }
+                        operand_due = false;
+                    }
+                    _ => return Err("a license identifier or '(' is expected".into()),
                 }
-                Ok(())
+            } else {
+                match t {
+                    Token::And | Token::Or => {
+                        operand_due = true;
+                        self.i += 1;
+                    }
+                    Token::Close if depth > 0 => {
+                        depth -= 1;
+                        self.i += 1;
+                    }
+                    _ => return Err("the expression goes on after its end".into()),
+                }
             }
-            _ => Err("a license identifier or '(' is expected".into()),
         }
+        if operand_due {
+            return Err("a license identifier or '(' is expected".into());
+        }
+        if depth > 0 {
+            return Err("a '(' is not closed".into());
+        }
+        Ok(())
     }
 
     fn simple(&mut self, id: &str) -> Result<(), String> {
+        if !is_idstring(id.strip_suffix('+').unwrap_or(id)) && !id.contains(':') {
+            return Err(format!("'{id}' is not a license identifier"));
+        }
         if id.starts_with("DocumentRef-") {
             return Err("DocumentRef- points outside the object and is not allowed".into());
         }
@@ -161,6 +174,18 @@ pub fn parse(s: &str) -> Result<Expression, String> {
     Ok(p.out)
 }
 
+/// An id-string of SPDX: letters, digits, `-` and `.`, with at least one letter or digit.
+fn is_idstring(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        && s.chars().any(|c| c.is_ascii_alphanumeric())
+}
+
+/// The words of SPDX that are no identifiers of a license or an exception.
+fn special(s: &str) -> bool {
+    s == "NONE" || s == "NOASSERTION" || s.starts_with("DocumentRef-")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,16 +195,37 @@ mod tests {
         for s in [
             "MIT",
             "Apache-2.0 OR MIT",
-            "(MIT AND BSD-3-Clause) or GPL-2.0+",
+            "(MIT AND BSD-3-Clause) OR GPL-2.0+",
             "GPL-2.0-only WITH Classpath-exception-2.0",
         ] {
             assert!(parse(s).is_ok(), "{s}");
         }
         assert_eq!(parse("LicenseRef-acme AND CC0-1.0").unwrap().refs, ["LicenseRef-acme"]);
-        for s in
-            ["", "MIT AND", "(MIT", "MIT Apache-2.0", "NONE", "DocumentRef-x:LicenseRef-y", "MIT/Apache", "MIT WITH"]
-        {
+        for s in [
+            "",
+            "MIT AND",
+            "(MIT",
+            "MIT Apache-2.0",
+            "NONE",
+            "DocumentRef-x:LicenseRef-y",
+            "MIT/Apache",
+            "MIT WITH",
+            // review 8, S20 (Gemini R7-14): no exception of these, and no lone dot
+            "MIT WITH NONE",
+            "MIT WITH NOASSERTION",
+            "MIT WITH DocumentRef-x",
+            ".",
+            "MIT WITH .",
+            "MIT AND .",
+        ] {
             assert!(parse(s).is_err(), "{s}");
         }
+        // the operators in capitals only (3.2.2)
+        assert!(parse("MIT and Apache-2.0").is_err() && parse("MIT or Apache-2.0").is_err());
+        assert!(parse("(MIT))").is_err() && parse("()").is_err() && parse("MIT ()").is_err());
+        // nesting as deep as a manifest can hold, without recursion
+        let deep = format!("{}MIT{}", "(".repeat(200_000), ")".repeat(200_000));
+        assert!(parse(&deep).is_ok());
+        assert!(parse(&"(".repeat(200_000)).is_err());
     }
 }

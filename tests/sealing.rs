@@ -1,125 +1,225 @@
-//! Sealing and unsealing (7.1) in a library made for the test, with the system git; then the
-//! library check (6.4) and "published" (6.3) on what was sealed.
+//! Sealing, freezing and copying out drafts (7.1) in a library made for the test, with the system
+//! git; then the library check (6.4) on what was sealed.
 
 #[path = "support.rs"]
 mod support;
 
 use std::path::{Path, PathBuf};
 
-use support::{commit_all, git, library, temp, write};
+use support::{commit_all, library, temp, write};
 use toa_core::{history, name, source};
 use toa_repo::seal::{self, SealOptions, Stop};
+use toa_repo::tools::Tools;
 
 fn opts() -> SealOptions {
-    SealOptions { dry_run: false, lookup: Vec::new(), workspace: None }
+    SealOptions { tools: Some(support::tools()), ..SealOptions::default() }
 }
 
 fn only_dir(parent: &Path, prefix: &str) -> String {
     let mut names: Vec<String> = std::fs::read_dir(parent)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
-        .filter(|n| n.starts_with(prefix) && !n.contains('.'))
+        .filter(|n| n.starts_with(prefix) && !n.contains('.') && !n.contains("_draft-"))
         .collect();
     assert_eq!(names.len(), 1, "{names:?} in {}", parent.display());
     names.remove(0)
 }
 
-const IP: &str = "type: ifc\nlicense: MIT\nname: x\ntitle: X\npins:\n- {name: a}\n";
-const IMP: &str = "type: ckt\nlicense: MIT\nifc: ifc_draft-a   # the IP it implements\nbase: []\nname: sx\nform: ideal\nfiles:\n  netlist: [n.scs]\n";
+const IFC: &str = "toa: 1\ntype: ifc\ntitle: X\nlicense: MIT\n";
+const IFC_YAML: &str = "module: x\npins:\n- {name: a}\n";
+const CKT: &str =
+    "toa: 1\ntype: ckt\ntitle: S\nlicense: MIT\ndependencies:\n  toa:\n  - ifc_draft-a   # the module it implements\n";
+const CKT_YAML: &str = "ifc: 'ifc_draft-a'\nsubckt: x\nform: ideal\nfiles:\n  netlist: [n.scs]\n";
+const NET: &str = "subckt x a\nends x\n";
+
+/// A module definition and a circuit netlist that names it, as drafts in one directory.
+fn two_drafts(lib: &Path) {
+    write(&lib.join("ifc_draft-a/toa.yaml"), IFC.as_bytes());
+    write(&lib.join("ifc_draft-a/ifc.yaml"), IFC_YAML.as_bytes());
+    write(&lib.join("ckt_draft-b/toa.yaml"), CKT.as_bytes());
+    write(&lib.join("ckt_draft-b/ckt.yaml"), CKT_YAML.as_bytes());
+    write(&lib.join("ckt_draft-b/n.scs"), NET.as_bytes());
+}
+
+fn codes(r: Result<impl std::fmt::Debug, Stop>) -> Vec<&'static str> {
+    match r {
+        Err(Stop::Problems(ps)) => ps.iter().filter(|p| p.is_error()).map(|p| p.code).collect(),
+        other => panic!("{other:?}"),
+    }
+}
 
 #[test]
-fn seal_unseal_and_seal_again() {
+fn drafts_become_objects() {
     let home = temp("seal-home");
     let lib = temp("seal-lib");
     library(&home, &lib);
     let g = support::system_git(&home);
-    write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), IP.as_bytes());
-    write(&lib.join("ckt/x/s.v1/ckt_draft-b/toa.yaml"), IMP.as_bytes());
-    write(&lib.join("ckt/x/s.v1/ckt_draft-b/n.scs"), b"subckt x a\nends x\n");
-
-    write(&lib.join("ckt/x/s.v1/ckt_draft-b/netlist.scs"), b"subckt x a b\nends x\n");
-    write(&lib.join("ckt/x/s.v1/ckt_draft-b.notes/20261123-hello.md"), b"hello\n");
+    two_drafts(&lib);
+    write(&lib.join("ckt_draft-b.notes/20261123-hello.md"), b"hello\n");
 
     // a dry run changes nothing
-    let dry = seal::seal(&g, &lib, &SealOptions { dry_run: true, lookup: Vec::new(), workspace: None }).unwrap();
+    let dry = seal::seal(&g, &lib, &SealOptions { dry_run: true, ..opts() }).unwrap();
     assert_eq!(dry.objects.len(), 2);
-    assert!(lib.join("ifc/x/ifc_draft-a").is_dir());
+    assert!(lib.join("ifc_draft-a").is_dir());
 
     let r = seal::seal(&g, &lib, &opts()).unwrap();
     assert_eq!(r.objects.iter().map(|o| o.0.as_str()).collect::<Vec<_>>(), ["ifc_draft-a", "ckt_draft-b"]);
     assert!(r.notices.is_empty(), "{:?}", r.notices);
     assert_eq!(r.objects, dry.objects, "a dry run tells what sealing does");
-    let ip = only_dir(&lib.join("ifc/x"), "ifc_");
-    let imp = only_dir(&lib.join("ckt/x/s.v1"), "ckt_");
-    assert!(name::is_object_name(&ip) && name::is_object_name(&imp));
+    let ifc = only_dir(&lib, "ifc_");
+    let ckt = only_dir(&lib, "ckt_");
+    assert!(name::is_object_name(&ifc) && name::is_object_name(&ckt));
 
-    // only the characters of the value changed; the comment stays; base: [] is gone
-    let text = std::fs::read_to_string(lib.join("ckt/x/s.v1").join(&imp).join("toa.yaml")).unwrap();
-    assert_eq!(text, IMP.replace("ifc_draft-a", &ip).replace("base: []\n", ""));
-    // the notes moved with it, and its source list names the IP with a local path
-    assert!(lib.join(format!("ckt/x/s.v1/{imp}.notes/20261123-hello.md")).is_file());
-    let list = std::fs::read(lib.join(format!("ckt/x/s.v1/{imp}.source.jsonl"))).unwrap();
-    let read = source::read(&list, false, source::Kind::Other, source::MAX_SIDECAR_LIST, "");
+    // only the characters of the names changed, at the places that name objects: the comment and
+    // the quotes stay
+    let text = |p: &str| std::fs::read_to_string(lib.join(&ckt).join(p)).unwrap();
+    assert_eq!(text("toa.yaml"), CKT.replace("ifc_draft-a", &ifc));
+    assert_eq!(text("ckt.yaml"), CKT_YAML.replace("ifc_draft-a", &ifc));
+    assert!(!lib.join(&ckt).join("history.json").exists(), "no base, no history.json");
+    // the notes moved with it; its source list names the module definition with a local path,
+    // and has the readable name toa-ckt label suggests from the draft's tag (6.2)
+    assert!(lib.join(format!("{ckt}.notes/20261123-hello.md")).is_file());
+    let list = std::fs::read(lib.join(format!("{ckt}.source.jsonl"))).unwrap();
+    let read = source::read(&list, true, source::Kind::Other, source::MAX_SIDECAR_LIST, "x");
     let objects = source::merged_objects(&read.lines);
-    assert_eq!(objects[0].object, imp);
-    assert_eq!(objects[1].object, ip);
-    assert_eq!(objects[1].sources, [source::Source::Local(format!("ifc/x/{ip}"))]);
-    // every object verifies from its files
-    for d in [lib.join("ifc/x").join(&ip), lib.join("ckt/x/s.v1").join(&imp)] {
-        let v = toa_repo::fs::verify_dir(&d).unwrap();
-        assert!(v.problems.is_empty(), "{:?}", v.problems);
-    }
+    assert_eq!(objects[0].object, ckt);
+    assert_eq!(objects[0].label.as_deref(), Some("x/b.g1"));
+    assert_eq!(objects[0].dependencies.as_deref(), Some(&[ifc.clone()][..]));
+    assert_eq!(objects[1].sources, [source::Source::Local(ifc.clone())]);
 
-    // a next version: base gives history.json
-    let v2 = format!(
-        "type: ckt\nlicense: MIT\nifc: {ip}\nbase: [{imp}]\nname: sx\nform: ideal\nfiles:\n  netlist: [n.scs]\n"
-    );
-    write(&lib.join("ckt/x/s.v2/ckt_draft-c/toa.yaml"), v2.as_bytes());
-    write(&lib.join("ckt/x/s.v2/ckt_draft-c/n.scs"), b"subckt x a\nends x\n");
-
-    write(&lib.join("ckt/x/s.v2/ckt_draft-c/netlist.scs"), b"subckt x a b c\nends x\n");
-    seal::seal(&g, &lib, &opts()).unwrap();
-    let imp2 = only_dir(&lib.join("ckt/x/s.v2"), "ckt_");
-    let h = std::fs::read(lib.join("ckt/x/s.v2").join(&imp2).join("history.json")).unwrap();
-    assert_eq!(h, history::write(&history::History { history: vec![imp.clone()], generation: 2 }));
-
-    // the library check: only the local paths of the source lists beside objects remain, which
-    // publishing removes (5.3)
-    let head = commit_all(&home, &lib, "seal");
+    // the library check passes on what was sealed (local paths aside, which publishing tidies)
+    let head = commit_all(&home, &lib, "sealed");
     let report =
         toa_repo::library::check(support::reader(&home).as_ref(), &lib, &head, None, &Default::default()).unwrap();
-    let left: Vec<_> = report.problems.iter().filter(|p| p.code != "E_SOURCE_LIST").collect();
-    assert!(left.is_empty(), "{left:?}");
-    assert!(report.problems.iter().all(|p| p.message.contains("no local sources")), "{:?}", report.problems);
-    assert_eq!(report.objects, 3);
+    let left: Vec<_> = report.problems.iter().filter(|p| p.is_error() && p.code != "E_SOURCE_LIST").collect();
+    assert!(left.is_empty(), "{left:#?}");
+    assert_eq!(report.objects, 2);
+}
 
-    // published now (the local branch main decides, there is no remote): no unsealing
-    match seal::unseal(support::reader(&home).as_ref(), &lib, &ip, "main") {
-        Err(Stop::Problems(ps)) => assert_eq!(ps[0].code, "E_UNSEAL_PUBLISHED"),
-        other => panic!("{other:?}"),
-    }
-    // a branch that does not exist in a repository with commits is an error, not "nothing"
-    assert!(matches!(seal::unseal(support::reader(&home).as_ref(), &lib, &ip, "release"), Err(Stop::Git(_))));
+#[test]
+fn a_part_is_sealed_and_the_others_take_the_names() {
+    let home = temp("part-home");
+    let lib = temp("part-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    two_drafts(&lib);
+    // a second circuit netlist, not finished: its testbench-like file is not one it may have
+    write(&lib.join("ckt_draft-c/toa.yaml"), CKT.as_bytes());
+    write(&lib.join("ckt_draft-c/ckt.yaml"), CKT_YAML.as_bytes());
+    write(&lib.join("ckt_draft-c/n.scs"), NET.as_bytes());
+    write(&lib.join("ckt_draft-c/notes.txt"), b"to do\n");
+    // and one that cannot be read yet
+    write(&lib.join("ckt_draft-d/toa.yaml"), b"toa: 1\ntitle: on\nbroken: [\n");
 
-    // on a branch of its own, main still at the empty commit: unseal the IP, and with it the
-    // implementations that refer to it, level by level up
-    git(&home, &lib, &["checkout", "--quiet", "-b", "work"], None);
-    let empty = git(&home, &lib, &["commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "empty"], None);
-    git(&home, &lib, &["update-ref", "refs/heads/main", &empty], None);
-    let u = seal::unseal(support::reader(&home).as_ref(), &lib, &ip, "main").unwrap();
-    let names: Vec<&str> = u.drafts.iter().map(|d| d.1.as_str()).collect();
-    assert_eq!(names.len(), 3, "{names:?}");
-    let ip_draft = seal::draft_name_for(&ip);
-    assert!(lib.join("ifc/x").join(&ip_draft).is_dir());
-    let text =
-        std::fs::read_to_string(lib.join("ckt/x/s.v1").join(seal::draft_name_for(&imp)).join("toa.yaml")).unwrap();
-    assert!(text.contains(&format!("ifc: {ip_draft}   # the IP it implements")), "{text}");
+    // everything: the one that cannot be read stops it
+    assert!(codes(seal::seal(&g, &lib, &opts())).contains(&"E_MANIFEST_SYNTAX"));
+    // c, without -f: its extra file is an error
+    assert_eq!(
+        codes(seal::seal(&g, &lib, &SealOptions { select: vec!["ckt_draft-c".into()], ..opts() })),
+        ["E_FILES_EXTRA"]
+    );
+    // only b, and the module definition it names: c takes the module definition's object name
+    let r = seal::seal(&g, &lib, &SealOptions { select: vec!["ckt_draft-b".into()], ..opts() }).unwrap();
+    assert_eq!(r.objects.len(), 2, "{:?}", r.objects);
+    let ifc = only_dir(&lib, "ifc_");
+    // the same directory, however it is spelled: sealing spells the directory as git does, and
+    // a temporary directory may be given by its 8.3 name on Windows (CI)
+    let same = |a: &Path, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
+    assert!(r.renamed_in.len() == 1 && same(&r.renamed_in[0], &lib.join("ckt_draft-c")), "{:?}", r.renamed_in);
+    let c = std::fs::read_to_string(lib.join("ckt_draft-c/toa.yaml")).unwrap();
+    assert_eq!(c, CKT.replace("ifc_draft-a", &ifc));
+    assert!(r.notices.iter().any(|n| n.contains("ckt_draft-d") && n.contains("not read")), "{:?}", r.notices);
+    // c with -f: the extra file is let pass, and said
+    let r = seal::seal(&g, &lib, &SealOptions { select: vec!["ckt_draft-c".into()], force: true, ..opts() }).unwrap();
+    assert_eq!(r.objects.len(), 1);
+    assert!(r.warnings.iter().any(|p| p.code == "E_FILES_EXTRA" && p.message.contains("-f")), "{:?}", r.warnings);
+}
 
-    // sealing again gives the same names
+#[test]
+fn freezing_leaves_the_drafts_and_sealing_then_finds_the_object() {
+    let home = temp("freeze-home");
+    let lib = temp("freeze-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    two_drafts(&lib);
+    write(&lib.join("ckt_draft-b.notes/20261123-hello.md"), b"hello\n");
+
+    // the names sealing would give now, without writing anything (7.6)
+    let names =
+        seal::freeze(&g, &lib, &SealOptions { dry_run: true, select: vec!["ckt_draft-b".into()], ..opts() }).unwrap();
+    assert_eq!(names.objects.len(), 2);
+    let frozen = seal::freeze(&g, &lib, &SealOptions { select: vec!["ckt_draft-b".into()], ..opts() }).unwrap();
+    assert_eq!(frozen.map(), names.map(), "freezing gives the names a dry run tells");
+    let ckt = frozen.map()["ckt_draft-b"].clone();
+    let ifc = frozen.map()["ifc_draft-a"].clone();
+    assert!(lib.join(&ckt).is_dir() && lib.join(&ifc).is_dir());
+    assert_eq!(std::fs::read_to_string(lib.join("ckt_draft-b/toa.yaml")).unwrap(), CKT, "the draft stays");
+    assert!(lib.join("ckt_draft-b.notes").is_dir(), "its notes too");
+    assert!(lib.join(format!("{ckt}.source.jsonl")).is_file());
+    // again, the design unchanged: the same objects, used where they are
+    let again = seal::freeze(&g, &lib, &SealOptions { select: vec!["ckt_draft-b".into()], ..opts() }).unwrap();
+    assert!(again.objects.iter().all(|o| o.3), "{:?}", again.objects);
+
+    // sealing the drafts now finds their objects in the directory: the drafts are deleted, the
+    // notes go to the object
+    let r = seal::seal(&g, &lib, &opts()).unwrap();
+    assert!(r.objects.is_empty() && r.merged.len() == 2, "{r:?}");
+    assert!(!lib.join("ckt_draft-b").exists() && !lib.join("ifc_draft-a").exists());
+    assert!(lib.join(format!("{ckt}.notes/20261123-hello.md")).is_file());
+}
+
+#[test]
+fn a_draft_copied_out_of_an_object() {
+    let home = temp("copy-home");
+    let lib = temp("copy-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    write(&lib.join("ifc_draft-a/toa.yaml"), IFC.as_bytes());
+    write(&lib.join("ifc_draft-a/ifc.yaml"), IFC_YAML.as_bytes());
     seal::seal(&g, &lib, &opts()).unwrap();
-    assert_eq!(only_dir(&lib.join("ifc/x"), "ifc_"), ip);
-    assert_eq!(only_dir(&lib.join("ckt/x/s.v1"), "ckt_"), imp);
-    assert_eq!(only_dir(&lib.join("ckt/x/s.v2"), "ckt_"), imp2);
+    let first = only_dir(&lib, "ifc_");
+
+    // its next generation: base is the object, and sealing writes history.json
+    let o = toa_repo::derive::Options { into: lib.to_path_buf(), tag: Some("two".into()), ..Default::default() };
+    let d = toa_repo::derive::derive(&lib.join(&first), &o, &Tools::in_dirs(Vec::new())).unwrap();
+    assert_eq!(d.base.as_deref(), Some(first.as_str()));
+    assert!(!d.path.join("history.json").exists());
+    write(&d.path.join("ifc.yaml"), b"module: x\npins:\n- {name: a}\n- {name: b}\n");
+    let r = seal::seal(&g, &lib, &opts()).unwrap();
+    let second = r.objects[0].1.clone();
+    let h = history::read(&std::fs::read(lib.join(&second).join("history.json")).unwrap()).unwrap();
+    assert_eq!(h.history, std::slice::from_ref(&first));
+    assert_eq!(h.generation(), 2);
+
+    // a replacement: base is the object's own, so the copy of the second has the first as base
+    let o = toa_repo::derive::Options {
+        into: lib.to_path_buf(),
+        tag: Some("fix".into()),
+        replace: true,
+        ..Default::default()
+    };
+    let d = toa_repo::derive::derive(&lib.join(&second), &o, &Tools::in_dirs(Vec::new())).unwrap();
+    assert_eq!(d.base.as_deref(), Some(first.as_str()));
+    let text = std::fs::read_to_string(d.path.join("toa.yaml")).unwrap();
+    assert!(text.contains(&format!("base: {first}")), "{text}");
+    // the same tag again: refused
+    assert!(toa_repo::derive::derive(&lib.join(&second), &o, &Tools::in_dirs(Vec::new())).is_err());
+}
+
+#[test]
+fn an_evidence_record_that_names_drafts_is_not_sealed() {
+    let home = temp("evd-home");
+    let lib = temp("evd-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    two_drafts(&lib);
+    write(&lib.join("evd_draft-r/toa.yaml"), b"toa: 1\ntype: evd\ntitle: a run\ndependencies:\n  toa: [ckt_draft-b]\n");
+    write(&lib.join("evd_draft-r/evd.yaml"), b"kind: sim\ndut: ckt_draft-b\n");
+    // what an evidence record names must be objects already (toaName sealed, toaSealedManifest):
+    // the drafts are no places, so they are draft names where none may be, and nothing is sealed
+    let c = codes(seal::seal(&g, &lib, &opts()));
+    assert!(c.contains(&"E_SEAL_SEALED_NAME") && c.contains(&"E_DRAFT_NAME"), "{c:?}");
+    assert!(lib.join("ckt_draft-b").is_dir(), "nothing changed");
 }
 
 #[test]
@@ -129,28 +229,29 @@ fn a_failure_restores_everything() {
     library(&home, &lib);
     let g = support::system_git(&home);
     write(&lib.join(".gitignore"), b"*.log\n");
-    write(&lib.join("doc/a/doc_draft-a/toa.yaml"), b"type: doc\nlicense: MIT\nrefs: [ifc_draft-z]\n");
-    write(&lib.join("doc/a/doc_draft-a/README.md"), b"hello\n");
-
-    write(&lib.join("ifc/z/ifc_draft-z/toa.yaml"), b"type: ifc\nlicense: MIT\nname: z\ntitle: Z\npins:\n- {name: a}\n");
-    // git ignores this file, so git's tree differs from the files (7.1 step 3.4); the interface
-    // is sealed first, then the document fails, and both are restored
-    write(&lib.join("doc/a/doc_draft-a/run.log"), b"x\n");
-    let before = std::fs::read(lib.join("doc/a/doc_draft-a/toa.yaml")).unwrap();
-    match seal::seal(&g, &lib, &opts()) {
+    write(&lib.join("d/doc_draft-a/toa.yaml"), b"toa: 1\ntype: doc\ntitle: A\nreferences:\n  toa: [ifc_draft-z]\n");
+    write(&lib.join("d/doc_draft-a/README.md"), b"hello\n");
+    write(&lib.join("d/ifc_draft-z/toa.yaml"), IFC.as_bytes());
+    write(&lib.join("d/ifc_draft-z/ifc.yaml"), IFC_YAML.as_bytes());
+    // git ignores this file, so git's tree differs from the files (7.1 step 3.4); the module
+    // definition is sealed first, then the document fails, and both are restored
+    write(&lib.join("d/doc_draft-a/run.log"), b"x\n");
+    let before = std::fs::read(lib.join("d/doc_draft-a/toa.yaml")).unwrap();
+    // -f lets the extra file pass as content; the hash that differs is structure, never let pass
+    match seal::seal(&g, &lib.join("d"), &SealOptions { force: true, ..opts() }) {
         Err(Stop::Problems(ps)) => {
             assert_eq!(ps[0].code, "E_SEAL_GIT_HASH", "{ps:?}");
             assert!(ps[0].message.contains("run.log"), "{}", ps[0].message);
         }
         other => panic!("{other:?}"),
     }
-    assert!(lib.join("doc/a/doc_draft-a/run.log").is_file());
-    assert!(lib.join("ifc/z/ifc_draft-z/toa.yaml").is_file());
-    assert_eq!(std::fs::read(lib.join("doc/a/doc_draft-a/toa.yaml")).unwrap(), before);
+    assert!(lib.join("d/doc_draft-a/run.log").is_file());
+    assert!(lib.join("d/ifc_draft-z/toa.yaml").is_file());
+    assert_eq!(std::fs::read(lib.join("d/doc_draft-a/toa.yaml")).unwrap(), before);
 
-    // with the stray file gone, the interface seals first, then the document that names it
-    std::fs::remove_file(lib.join("doc/a/doc_draft-a/run.log")).unwrap();
-    let r = seal::seal(&g, &lib, &opts()).unwrap();
+    // with the stray file gone, the module definition seals first, then the document
+    std::fs::remove_file(lib.join("d/doc_draft-a/run.log")).unwrap();
+    let r = seal::seal(&g, &lib.join("d"), &opts()).unwrap();
     assert_eq!(r.objects[0].0, "ifc_draft-z");
     assert_eq!(r.objects[1].0, "doc_draft-a");
 }
@@ -162,27 +263,17 @@ fn errors_stop_before_anything_changes() {
     library(&home, &lib);
     let g = support::system_git(&home);
     // a cycle
-    write(&lib.join("doc/a/doc_draft-a/toa.yaml"), b"type: doc\nlicense: MIT\nrefs: [doc_draft-b]\n");
-    write(&lib.join("doc/a/doc_draft-a/README.md"), b"hello\n");
-
-    write(&lib.join("doc/b/doc_draft-b/toa.yaml"), b"type: doc\nlicense: MIT\nrefs: [doc_draft-a]\n");
-    write(&lib.join("doc/b/doc_draft-b/README.md"), b"hello\n");
-
-    match seal::seal(&g, &lib, &opts()) {
-        Err(Stop::Problems(ps)) => assert_eq!(ps[0].code, "E_SEAL_CYCLE"),
-        other => panic!("{other:?}"),
-    }
-    std::fs::remove_dir_all(lib.join("doc/b")).unwrap();
+    write(&lib.join("doc_draft-a/toa.yaml"), b"toa: 1\ntype: doc\ntitle: A\nreferences:\n  toa: [doc_draft-b]\n");
+    write(&lib.join("doc_draft-a/README.md"), b"hello\n");
+    write(&lib.join("doc_draft-b/toa.yaml"), b"toa: 1\ntype: doc\ntitle: B\nreferences:\n  toa: [doc_draft-a]\n");
+    write(&lib.join("doc_draft-b/README.md"), b"hello\n");
+    assert_eq!(codes(seal::seal(&g, &lib, &opts())), ["E_SEAL_CYCLE"]);
+    std::fs::remove_dir_all(lib.join("doc_draft-b")).unwrap();
     // a changed object, and a draft naming a draft that is not there
-    write(&lib.join("doc/c/doc_ea44863a8d2f242bc651caf709d45a27e7531d9d/toa.yaml"), b"type: doc\nlicense: MIT\n");
-    match seal::seal(&g, &lib, &opts()) {
-        Err(Stop::Problems(ps)) => {
-            let codes: Vec<_> = ps.iter().map(|p| p.code).collect();
-            assert!(codes.contains(&"E_SEAL_CHANGED") && codes.contains(&"E_SEAL_UNKNOWN_DRAFT"), "{codes:?}");
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(lib.join("doc/a/doc_draft-a").is_dir());
+    write(&lib.join("doc_423d2049b4789ceddf09078513c8b3edbedfc267/toa.yaml"), b"toa: 1\ntype: doc\ntitle: changed\n");
+    let c = codes(seal::seal(&g, &lib, &opts()));
+    assert!(c.contains(&"E_SEAL_CHANGED") && c.contains(&"E_SEAL_UNKNOWN_DRAFT"), "{c:?}");
+    assert!(lib.join("doc_draft-a").is_dir());
 }
 
 #[test]
@@ -190,11 +281,12 @@ fn outside_a_repository_the_user_is_told() {
     let home = temp("outside-home");
     let dir = temp("outside-dir");
     let g = support::system_git(&home);
-    write(&dir.join("doc_draft-x/toa.yaml"), b"type: doc\nlicense: MIT\n");
+    // the first vector of 2.3
+    write(&dir.join("doc_draft-x/toa.yaml"), b"toa: 1\ntype: doc\ntitle: Hello\n");
     write(&dir.join("doc_draft-x/README.md"), b"hello\n");
     let r = seal::seal(&g, &dir, &opts()).unwrap();
-    assert_eq!(r.objects[0].1, "doc_ea44863a8d2f242bc651caf709d45a27e7531d9d");
-    assert!(r.notices[0].contains("not in a git repository"));
+    assert_eq!(r.objects[0].1, "doc_423d2049b4789ceddf09078513c8b3edbedfc267");
+    assert!(r.unchecked.iter().any(|(_, why)| why.contains("not in a git repository")), "{:?}", r.unchecked);
 }
 
 /// The directory as a user may spell it otherwise than git does: on Windows its 8.3 short name
@@ -224,62 +316,61 @@ fn other_spelling(dir: &Path) -> Option<PathBuf> {
 #[test]
 fn a_path_spelled_otherwise_than_git_does() {
     let home = temp("spelling-home");
-    let lib = temp("spelling-library");
+    let scratch = temp("spelling-library");
+    let lib = scratch.join("lib");
+    std::fs::create_dir(&lib).unwrap();
     library(&home, &lib);
     let g = support::system_git(&home);
-    write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), IP.as_bytes());
-    write(&lib.join("ckt/x/s.v1/ckt_draft-b/toa.yaml"), IMP.as_bytes());
-    write(&lib.join("ckt/x/s.v1/ckt_draft-b/n.scs"), b"subckt x a\nends x\n");
-
+    two_drafts(&lib.join("d"));
     let Some(other) = other_spelling(&lib) else {
         eprintln!("skipped: no other spelling of {}", lib.display());
         return;
     };
     assert_ne!(other, lib);
-
     // sealing through it: git's second computation is made, and local paths are relative
-    let r = seal::seal(&g, &other, &opts()).unwrap();
+    let r = seal::seal(&g, &other.join("d"), &opts()).unwrap();
     assert_eq!(r.objects.len(), 2);
-    assert!(r.notices.is_empty(), "{:?}", r.notices);
-    let ip = only_dir(&lib.join("ifc/x"), "ifc_");
-    let imp = only_dir(&lib.join("ckt/x/s.v1"), "ckt_");
-    let list = std::fs::read(lib.join(format!("ckt/x/s.v1/{imp}.source.jsonl"))).unwrap();
+    assert!(r.notices.is_empty() && r.unchecked.iter().all(|(w, _)| !w.contains("second")), "{r:?}");
+    let ifc = only_dir(&lib.join("d"), "ifc_");
+    let ckt = only_dir(&lib.join("d"), "ckt_");
+    let list = std::fs::read(lib.join(format!("d/{ckt}.source.jsonl"))).unwrap();
     let read = source::read(&list, false, source::Kind::Other, source::MAX_SIDECAR_LIST, "");
-    assert_eq!(source::merged_objects(&read.lines)[1].sources, [source::Source::Local(format!("ifc/x/{ip}"))]);
-
-    // unsealing through it, and a draft below the root named by itself
-    let u = seal::unseal(support::reader(&home).as_ref(), &other, &ip, "main").unwrap();
-    assert_eq!(u.drafts.len(), 2, "{:?}", u.drafts);
-    let r = seal::seal(&g, &other.join("ifc").join("x"), &opts()).unwrap();
-    assert_eq!(r.objects.len(), 1);
-    assert!(r.notices.is_empty(), "{:?}", r.notices);
+    assert_eq!(source::merged_objects(&read.lines)[1].sources, [source::Source::Local(format!("d/{ifc}"))]);
 }
 
 #[test]
 fn a_dry_run_checks_the_netlist_of_a_circuit_draft() {
-    // what the type specification of ckt asks of the netlist (3.5) is found before anything is
+    // what the type specification of ckt asks of the netlist (13.4) is found before anything is
     // sealed, so a draft can be checked with --dry-run while it is written
     let home = temp("seal-netlist-home");
     let lib = temp("seal-netlist-lib");
     library(&home, &lib);
     let g = support::system_git(&home);
-    write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), IP.as_bytes());
-    write(&lib.join("ckt/x/s.v1/ckt_draft-b/toa.yaml"), IMP.as_bytes());
+    two_drafts(&lib);
     write(
-        &lib.join("ckt/x/s.v1/ckt_draft-b/n.scs"),
+        &lib.join("ckt_draft-b/n.scs"),
         b"include \"/pdk/models.scs\" section=tt\nmodel nch bsim4 type=n\nsubckt x a\nends x\n",
     );
-    let dry = SealOptions { dry_run: true, lookup: Vec::new(), workspace: None };
-    match seal::seal(&g, &lib, &dry) {
+    match seal::seal(&g, &lib, &SealOptions { dry_run: true, ..opts() }) {
         Err(Stop::Problems(ps)) => {
             let netlist: Vec<_> = ps.iter().filter(|p| p.code == "E_NETLIST").collect();
-            assert_eq!(netlist.len(), 2, "{ps:?}");
-            assert!(netlist[0].path.ends_with("ckt_draft-b/n.scs:1"), "{:?}", netlist[0]);
-            assert!(netlist[1].path.ends_with("ckt_draft-b/n.scs:2"), "{:?}", netlist[1]);
+            assert!(netlist.len() >= 2, "{ps:?}");
+            assert!(netlist.iter().all(|p| p.forceable), "what a file says is content: -f lets it pass");
+            assert!(
+                netlist.iter().any(|p| p.path.ends_with("ckt_draft-b/n.scs") && p.more.line == Some(1)),
+                "{netlist:?}"
+            );
+            assert!(
+                netlist.iter().any(|p| p.path.ends_with("ckt_draft-b/n.scs") && p.more.line == Some(2)),
+                "{netlist:?}"
+            );
         }
         other => panic!("{other:?}"),
     }
-    assert!(lib.join("ckt/x/s.v1/ckt_draft-b").is_dir() && lib.join("ifc/x/ifc_draft-a").is_dir());
+    assert!(lib.join("ckt_draft-b").is_dir() && lib.join("ifc_draft-a").is_dir());
+    // with -f, sealed all the same
+    let r = seal::seal(&g, &lib, &SealOptions { force: true, ..opts() }).unwrap();
+    assert_eq!(r.objects.len(), 2);
 }
 
 #[test]
@@ -289,102 +380,410 @@ fn the_same_files_without_a_declared_lineage_are_hinted_at() {
     let lib = temp("same-lib");
     library(&home, &lib);
     let g = support::system_git(&home);
-    let net: String = (0..40).map(|i| format!("R{i} a b 1k\n")).collect::<String>() + "subckt x a\nends x\n";
-    write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), IP.as_bytes());
-    let by = |who: &str, name: &str| {
-        format!("type: ckt\nlicense: MIT\nauthor: {who}\nifc: ifc_draft-a\nname: {name}\nform: ideal\nfiles:\n  netlist: [n.scs]\n")
-    };
-    write(&lib.join("ckt/x/alice/ckt_draft-b/toa.yaml"), by("Alice", "alice").as_bytes());
-    write(&lib.join("ckt/x/alice/ckt_draft-b/n.scs"), net.as_bytes());
-    seal::seal(&g, &lib, &opts()).unwrap();
+    let net: String = "subckt x a\n".to_string()
+        + &(0..40).map(|i| format!("R{i} (a a) resistor r=1k\n")).collect::<String>()
+        + "ends x\n";
+    write(&lib.join("ifc/ifc_draft-a/toa.yaml"), IFC.as_bytes());
+    write(&lib.join("ifc/ifc_draft-a/ifc.yaml"), IFC_YAML.as_bytes());
+    seal::seal(&g, &lib.join("ifc"), &opts()).unwrap();
+    let ifc = only_dir(&lib.join("ifc"), "ifc_");
+    let by = |who: &str| format!("{CKT}author: {who}\n").replace("ifc_draft-a", &ifc);
+    write(&lib.join("alice/ckt_draft-b/toa.yaml"), by("Alice").as_bytes());
+    write(&lib.join("alice/ckt_draft-b/ckt.yaml"), CKT_YAML.replace("ifc_draft-a", &ifc).as_bytes());
+    write(&lib.join("alice/ckt_draft-b/n.scs"), net.as_bytes());
+    let w = SealOptions { lookup: vec![lib.to_path_buf()], ..opts() };
+    seal::seal(&g, &lib.join("alice"), &w).unwrap();
     commit_all(&home, &lib, "alice");
-    let ip = only_dir(&lib.join("ifc/x"), "ifc_");
-    let alice = only_dir(&lib.join("ckt/x/alice"), "ckt_");
+    let alice = only_dir(&lib.join("alice"), "ckt_");
 
-    // Bob's circuit has Alice's netlist, and does not name her circuit in base
-    write(&lib.join("ckt/x/bob/ckt_draft-c/toa.yaml"), by("Bob", "bob").replace("ifc_draft-a", &ip).as_bytes());
-    write(&lib.join("ckt/x/bob/ckt_draft-c/n.scs"), net.as_bytes());
-    seal::seal(&g, &lib, &opts()).unwrap();
-    let head = commit_all(&home, &lib, "bob");
-    let bob = only_dir(&lib.join("ckt/x/bob"), "ckt_");
+    // Bob's circuit netlist has Alice's netlist, and does not name hers in base
+    write(&lib.join("bob/ckt_draft-c/toa.yaml"), by("Bob").as_bytes());
+    write(&lib.join("bob/ckt_draft-c/ckt.yaml"), CKT_YAML.replace("ifc_draft-a", &ifc).as_bytes());
+    write(&lib.join("bob/ckt_draft-c/n.scs"), net.as_bytes());
+    seal::seal(&g, &lib.join("bob"), &w).unwrap();
+    commit_all(&home, &lib, "bob");
+    let bob = only_dir(&lib.join("bob"), "ckt_");
 
-    let reader = support::reader(&home);
+    // read as toa check reads a checkout: Alice's came first
     let mut found = toa_repo::same::Found::default();
-    toa_repo::same::read_library(reader.as_ref(), &lib, &head, "this library", &mut found);
+    let listing = toa_repo::library::dir_listing(&lib, &Default::default()).unwrap();
+    let read = |e: &toa_core::library::Listed, max: u64| toa_repo::library::read_in(&lib, e, max);
+    let order = |n: &str| Some(if n == alice { 0 } else { 1 });
+    toa_repo::same::read_listing(&listing, &read, "this library", &order, &mut found);
     let hints = toa_repo::same::hints(&found);
     assert_eq!(hints.len(), 1, "{hints:?}");
     assert_eq!(hints[0].code, "I_SAME_FILES");
-    assert_eq!(hints[0].path, format!("ckt/x/bob/{bob}"));
+    assert_eq!(hints[0].path, format!("bob/{bob}"));
     assert!(hints[0].message.contains(&alice) && hints[0].message.contains("n.scs"), "{}", hints[0].message);
     assert_eq!(hints[0].level, toa_core::problem::Level::Info, "never an error");
+}
 
-    // the index computes the same with the same code, and writes both sides into the objects
-    let ws = temp("same-ws");
-    let list = format!(
-        "{{\"toa\": \"source/1\"}}\n{{\"include\": \"library.source.jsonl\", \"group\": \"mine\", \"sources\": [{{\"local\": \"{}\"}}]}}\n",
-        lib.to_string_lossy().replace('\\', "/")
+/// RNL packages a netlist refers to by `path=` in its header record are files of the object
+/// (13.2, 13.3), as are the packages they use; nothing beyond them is.
+#[test]
+fn packages_of_rnl_are_files_of_the_object() {
+    let home = temp("seal-pkg-home");
+    let lib = temp("seal-pkg-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    two_drafts(&lib);
+    let net = "// @RNL(type=\"header\") { @VERSION(\"0.4\");\n//   @USE-PACKAGE(name=\"eda-style\", version=\"0.2\", path=\"eda-style.rnl\");\n//   @USE-PACKAGE(name=\"eda-symbol\", version=\"0.2\", path=\"eda-symbol.rnl\") }\nsubckt x a\nends x\n";
+    write(&lib.join("ckt_draft-b/n.scs"), net.as_bytes());
+    write(
+        &lib.join("ckt_draft-b/eda-style.rnl"),
+        b"@VERSION(\"0.4\"); @PACKAGE(name=\"eda-style\", version=\"0.2\");\n",
     );
-    write(&ws.join("workspace.source.jsonl"), list.as_bytes());
-    let out = ws.join("index");
-    let o = toa_repo::index::Options {
-        workspace: ws.join("workspace.source.jsonl"),
-        out: out.clone(),
-        cache: ws.join("cache"),
-        offline: true,
-        tool: "toa test".into(),
-        ..Default::default()
-    };
-    toa_repo::index::build(reader.as_ref(), &o).unwrap();
-    let object = |name: &str| -> serde_json::Value {
-        let (_, h) = name.split_once('_').unwrap();
-        serde_json::from_slice(&std::fs::read(out.join("objects").join(&h[..2]).join(format!("{name}.json"))).unwrap())
-            .unwrap()
-    };
-    assert_eq!(
-        object(&bob)["same_files"],
-        serde_json::json!({"earlier": [{"object": alice, "author": "Alice", "basis": "library", "library": "mine",
-            "files": [["n.scs", "n.scs"]]}], "later": [], "common": []})
+    write(
+        &lib.join("ckt_draft-b/eda-symbol.rnl"),
+        b"@VERSION(\"0.4\"); @PACKAGE(name=\"eda-symbol\", version=\"0.2\");\n@USE-PACKAGE(name=\"eda-base\", version=\"0.2\", path=\"rnl/eda-base.rnl\");\n",
     );
-    assert_eq!(
-        object(&alice)["same_files"],
-        serde_json::json!({"earlier": [], "later": [{"object": bob, "author": "Bob", "basis": "library", "library": "mine",
-            "files": [["n.scs", "n.scs"]]}], "common": []})
+    write(
+        &lib.join("ckt_draft-b/rnl/eda-base.rnl"),
+        b"@VERSION(\"0.4\"); @PACKAGE(name=\"eda-base\", version=\"0.2\");\n",
     );
-    let root: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("index.json")).unwrap()).unwrap();
-    assert_eq!(root["same_files"]["common_groups"], 5);
-    assert_eq!(root["same_files"]["common_cap"], 200);
+    // a package nothing refers to is still a file beyond those of the type
+    write(&lib.join("ckt_draft-b/stray.rnl"), b"/* stray */\n");
+    let r = seal::seal(&g, &lib, &opts());
+    match r {
+        Err(Stop::Problems(ps)) => {
+            let extra: Vec<&str> =
+                ps.iter().filter(|p| p.code == "E_FILES_EXTRA").map(|p| p.message.as_str()).collect();
+            assert_eq!(extra.len(), 1, "{ps:?}");
+            assert!(extra[0].contains("stray.rnl") && !extra[0].contains("eda-"), "{extra:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+    std::fs::remove_file(lib.join("ckt_draft-b/stray.rnl")).unwrap();
+    let r = seal::seal(&g, &lib, &opts()).unwrap();
+    assert_eq!(r.objects.len(), 2, "{:?}", r.notices);
+}
 
-    // an incremental run keeps the order along first parents: Carol's later copy names both
-    write(&lib.join("ckt/x/carol/ckt_draft-d/toa.yaml"), by("Carol", "carol").replace("ifc_draft-a", &ip).as_bytes());
-    write(&lib.join("ckt/x/carol/ckt_draft-d/n.scs"), net.as_bytes());
+/// 13.4 item 9: the terminals named in the module definition's symbol are ports of the
+/// subcircuit; when not, a warning, and the circuit netlist is sealed. The module definition is
+/// a draft sealed in the same run: its symbol is found where it was put.
+#[test]
+fn symbol_terminals_that_are_no_ports() {
+    let home = temp("seal-sym-home");
+    let lib = temp("seal-sym-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    two_drafts(&lib);
+    write(&lib.join("ifc_draft-a/ifc.yaml"), b"module: x\npins:\n- {name: a}\n- {name: d, width: 2}\n");
+    // a package RNL reads (toa-ifc check calls rnl on it, 4.2)
+    write(
+        &lib.join("ifc_draft-a/symbol.rnl"),
+        b"// @RNL(type=\"header\") { @VERSION(\"0.4\"); @PACKAGE(name=\"x-sym\", version=\"1.0\"); }\n// @RNL {\n//   $X = @DEFINE-SYMBOL {\n//     %a = (-4, 0) @PIN(terminal=\"a\", direction=\"left\");\n//     %d = (4, 0) @PIN(terminal=[\"d_1\", \"d_0\"], direction=\"right\");\n//   };\n// }\n",
+    );
+    write(&lib.join("ckt_draft-b/n.scs"), b"subckt x a d1 d0\nends x\n");
+    let r = seal::seal(&g, &lib, &opts()).unwrap();
+    assert_eq!(r.objects.len(), 2);
+    let w: Vec<_> = r.warnings.iter().filter(|p| p.code == "W_SYMBOL_PORTS").collect();
+    assert_eq!(w.len(), 1, "{:?}", r.warnings);
+    assert!(w[0].message.contains("d_1, d_0"), "{w:?}");
+}
+
+/// A type tool that does not keep its protocol (review 8, M23; summary section 6): no last line,
+/// a usage error, a crash, a last line without its counts, a hang past `--tool-timeout`. The
+/// check was not done: sealing stops as `incomplete`, `-f` does not let it pass, nothing is
+/// changed.
+#[test]
+fn a_type_tool_that_breaks_its_protocol() {
+    let home = temp("seal-fake-home");
+    let lib = temp("seal-fake-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    two_drafts(&lib);
+    let fake = temp("seal-fake-tools");
+    let exe = fake.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), &exe).unwrap();
+    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
+    let here = std::env::current_exe().unwrap();
+    let real = here.ancestors().skip(1).find(|d| d.join(&ifc).is_file()).unwrap().to_path_buf();
+    let listing = |d: &Path| {
+        let mut v: Vec<String> =
+            std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        v.sort();
+        v
+    };
+    let before = listing(&lib);
+    for mode in ["nolast", "exit2", "crash", "badlast", "hang", "noversion", "oldversion", "hangversion"] {
+        write(&fake.join("mode"), mode.as_bytes());
+        let mut tools = Tools::in_dirs(vec![fake.to_path_buf(), real.clone()]);
+        if matches!(mode, "hang" | "hangversion") {
+            tools.timeout = Some(std::time::Duration::from_secs(2));
+        }
+        let o = SealOptions { tools: Some(std::rc::Rc::new(tools)), force: true, ..SealOptions::default() };
+        let started = std::time::Instant::now();
+        match seal::seal(&g, &lib, &o) {
+            Err(Stop::Incomplete(why)) => assert!(why.contains("toa-ckt") || why.contains("tool"), "{mode}: {why}"),
+            other => panic!("{mode}: {other:?}"),
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(30), "{mode}: ended by the timeout");
+        assert_eq!(listing(&lib), before, "{mode}: nothing changed");
+    }
+}
+
+/// A user saves a draft while its type check runs (review 8, M26; Gemini R8-24): the edit is kept,
+/// and nothing of it is sealed (`E_SEAL_CHANGED`).
+#[test]
+fn an_edit_while_sealing_is_kept() {
+    let home = temp("seal-edit-home");
+    let lib = temp("seal-edit-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    two_drafts(&lib);
+    let fake = temp("seal-edit-tools");
+    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), fake.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX)))
+        .unwrap();
+    write(&fake.join("mode"), b"edit");
+    let target = lib.join("ckt_draft-b/toa.yaml");
+    write(&fake.join("edit"), target.to_string_lossy().as_bytes());
+    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
+    let here = std::env::current_exe().unwrap();
+    let real = here.ancestors().skip(1).find(|d| d.join(&ifc).is_file()).unwrap().to_path_buf();
+    let tools = Tools::in_dirs(vec![fake.to_path_buf(), real]);
+    let o = SealOptions { tools: Some(std::rc::Rc::new(tools)), ..SealOptions::default() };
+    match seal::seal(&g, &lib, &o) {
+        Err(Stop::Problems(ps)) => assert!(ps.iter().any(|p| p.code == "E_SEAL_CHANGED"), "{ps:?}"),
+        other => panic!("{other:?}"),
+    }
+    let now = std::fs::read_to_string(&target).unwrap();
+    assert!(now.ends_with("# saved while sealing\n"), "the edit is kept: {now}");
+    assert!(lib.join("ckt_draft-b").is_dir(), "the draft is still there");
+}
+
+/// An edit to an unselected draft must survive the replacement of a sealed dependency name.
+#[test]
+fn an_edit_to_another_draft_rolls_back_the_seal() {
+    let home = temp("seal-edit-other-home");
+    let scratch = temp("seal-edit-other-lib");
+    let lib = std::fs::canonicalize(&scratch).unwrap();
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    two_drafts(&lib);
+    let target = lib.join("doc_draft-dependent/toa.yaml");
+    write(&target, b"toa: 1\ntype: doc\ntitle: Circuit notes\nlicense: MIT\nreferences:\n  toa: [ckt_draft-b]\n");
+    write(&lib.join("doc_draft-dependent/README.md"), b"notes\n");
+    let fake = temp("seal-edit-other-tools");
+    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), fake.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX)))
+        .unwrap();
+    write(&fake.join("mode"), b"edit");
+    write(&fake.join("edit"), target.to_string_lossy().as_bytes());
+    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
+    let here = std::env::current_exe().unwrap();
+    let real = here.ancestors().skip(1).find(|d| d.join(&ifc).is_file()).unwrap().to_path_buf();
+    let tools = Tools::in_dirs(vec![fake.to_path_buf(), real]);
+    let options = SealOptions {
+        tools: Some(std::rc::Rc::new(tools)),
+        select: vec!["ckt_draft-b".into()],
+        ..SealOptions::default()
+    };
+    let result = seal::seal(&g, &lib, &options);
+    assert!(
+        matches!(result, Err(Stop::Problems(ref ps)) if ps.iter().any(|p| p.code == "E_SEAL_CHANGED")),
+        "{result:?}"
+    );
+    let now = std::fs::read_to_string(&target).unwrap();
+    assert!(now.contains("ckt_draft-b") && now.ends_with("# saved while sealing\n"), "{now}");
+    assert!(lib.join("ckt_draft-b").is_dir());
+    assert!(seal::scan(&lib).unwrap().objects.is_empty());
+}
+
+/// A draft copied from an object and not changed in its files, but with a link put in it (review
+/// 8, M26; Gemini R8-25): it is not "the object again", so it is not deleted with what it holds.
+#[cfg(unix)]
+#[test]
+fn a_draft_with_a_link_is_not_taken_back() {
+    let home = temp("seal-link-home");
+    let lib = temp("seal-link-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    write(&lib.join("doc_draft-a/toa.yaml"), b"toa: 1\ntype: doc\ntitle: A\nlicense: MIT\n");
+    write(&lib.join("doc_draft-a/README.md"), b"a\n");
+    let r = seal::seal(&g, &lib, &opts()).unwrap();
+    let (_, object, _) = r.objects[0].clone();
+    let o = toa_repo::derive::Options {
+        tag: Some("again".into()),
+        into: lib.to_path_buf(),
+        dry_run: false,
+        replace: false,
+        names: Default::default(),
+    };
+    let d = toa_repo::derive::derive(&lib.join(&object), &o, &support::tools()).unwrap().path;
+    std::os::unix::fs::symlink("/etc/hostname", d.join("link")).unwrap();
+    let r = seal::seal(&g, &lib, &opts());
+    assert!(r.is_err(), "{r:?}");
+    assert!(std::fs::symlink_metadata(d.join("link")).is_ok(), "the link is still in the draft");
+}
+
+/// A type tool whose type has no field definition says `"schema": null` (review 8, S11; Gemini
+/// R8-31): that is no failure of the tool. The type file is read as 3.2.3 says, the draft is
+/// sealed, and the missing definition is said as not checked; a draft name in the type file, at
+/// no place known, stops sealing (chapter 9).
+#[test]
+fn a_type_without_a_field_definition() {
+    let home = temp("seal-null-home");
+    let lib = temp("seal-null-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    let fake = temp("seal-null-tools");
+    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), fake.join(format!("toa-xyz{}", std::env::consts::EXE_SUFFIX)))
+        .unwrap();
+    let tools = std::rc::Rc::new(Tools::in_dirs(vec![fake.to_path_buf()]));
+    match tools.schema("xyz") {
+        Err(why) => assert!(why.contains("gives no field definition"), "{why}"),
+        Ok(_) => panic!("a field definition out of null"),
+    }
+    write(&lib.join("xyz_draft-a/toa.yaml"), b"toa: 1\ntype: xyz\ntitle: A thing\nlicense: MIT\n");
+    write(&lib.join("xyz_draft-a/xyz.yaml"), b"note: plain\n");
+    write(&lib.join("xyz_draft-a/thing.txt"), b"a\n");
+    let o = SealOptions { tools: Some(tools.clone()), ..SealOptions::default() };
+    let r = seal::seal(&g, &lib, &o).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(r.objects.len(), 1, "{r:?}");
+    assert!(r.unchecked.iter().any(|(_, why)| why.contains("gives no field definition")), "{:?}", r.unchecked);
+    // a draft name in its type file stops sealing: no place of it is known
+    write(&lib.join("xyz_draft-b/toa.yaml"), b"toa: 1\ntype: xyz\ntitle: B thing\nlicense: MIT\n");
+    write(&lib.join("xyz_draft-b/xyz.yaml"), b"other: xyz_draft-c\n");
+    write(&lib.join("xyz_draft-c/toa.yaml"), b"toa: 1\ntype: xyz\ntitle: C thing\nlicense: MIT\n");
+    write(&lib.join("xyz_draft-c/xyz.yaml"), b"note: plain\n");
+    let o = SealOptions { tools: Some(tools), select: vec!["xyz_draft-b".into()], ..SealOptions::default() };
+    assert!(seal::seal(&g, &lib, &o).is_err());
+    assert!(lib.join("xyz_draft-b").is_dir());
+}
+
+/// Sealing the rest (review 8, S16; Gemini R8-38): a draft that is an object already in its
+/// directory brings its notes, a subdirectory of them too.
+#[test]
+fn notes_at_depth() {
+    let home = temp("seal-s16-home");
+    let lib = temp("seal-s16-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    let doc = |dir: &str| {
+        write(&lib.join(dir).join("toa.yaml"), b"toa: 1\ntype: doc\ntitle: Same\nlicense: MIT\n");
+        write(&lib.join(dir).join("README.md"), b"same\n");
+    };
+    doc("doc_draft-x");
     seal::seal(&g, &lib, &opts()).unwrap();
-    commit_all(&home, &lib, "carol");
-    let carol = only_dir(&lib.join("ckt/x/carol"), "ckt_");
-    toa_repo::index::build(reader.as_ref(), &o).unwrap();
-    let earlier: Vec<String> = object(&carol)["same_files"]["earlier"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["object"].as_str().unwrap().to_string())
-        .collect();
-    assert_eq!(earlier, [alice.clone(), bob.clone()]);
-    assert_eq!(object(&alice)["same_files"]["later"].as_array().unwrap().len(), 2);
+    let o = only_dir(&lib, "doc_");
+    doc("doc_draft-y");
+    write(&lib.join("doc_draft-y.notes/sub/20261130-a.md"), b"a note below\n");
+    write(&lib.join("doc_draft-y.notes/20261130-b.md"), b"a note\n");
+    let r = seal::seal(&g, &lib, &opts()).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(r.merged.len(), 1, "{r:?}");
+    let notes = lib.join(format!("{o}.notes"));
+    assert_eq!(std::fs::read(notes.join("sub/20261130-a.md")).unwrap(), b"a note below\n");
+    assert_eq!(std::fs::read(notes.join("20261130-b.md")).unwrap(), b"a note\n");
+    assert!(!lib.join("doc_draft-y").exists() && !lib.join("doc_draft-y.notes").exists());
+}
+
+/// A real verify command obtains the custom field definition through the type-tool protocol.
+#[test]
+fn reading_a_custom_field_definition() {
+    use serde_json::{json, Value};
+
+    let root = temp("custom-schema");
+    let fake = root.join(format!("toa-xcf{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), &fake).unwrap();
+    let current = std::env::current_exe().unwrap();
+    let toa = format!("toa{}", std::env::consts::EXE_SUFFIX);
+    let cli = current
+        .ancestors()
+        .skip(1)
+        .map(|p| p.join(&toa))
+        .find(|p| p.is_file())
+        .expect("cargo test --workspace builds the core tool");
+    let path = std::env::join_paths(
+        std::iter::once(root.to_path_buf()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())),
+    )
+    .unwrap();
+    let manifest = b"toa: 1\ntype: xcf\ntitle: Extension\nlicense: MIT\n";
+    let verify = |schema: Value, fields: &str, draft: bool| {
+        write(&root.join("schema.json"), &serde_json::to_vec(&schema).unwrap());
+        let files = &[("toa.yaml", manifest.as_slice()), ("xcf.yaml", fields.as_bytes())];
+        let name = if draft {
+            "xcf_draft-test".into()
+        } else {
+            let hash = toa_core::hash::hash_files(toa_core::hash::Algorithm::Sha1, files).unwrap();
+            format!("xcf_{hash}")
+        };
+        for (file, bytes) in files {
+            write(&root.join(&name).join(file), bytes);
+        }
+        let out = std::process::Command::new(&cli)
+            .current_dir(&root)
+            .env("PATH", &path)
+            .args(["--json", "verify", "--types", &name])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(!text.contains("field definition could not be read"), "{text}");
+        (out.status.code(), text)
+    };
+    let left = json!({"properties":{"left":{"type":"integer"}},"additionalProperties":false});
+    let right = json!({"properties":{"right":{"type":"integer"}},"additionalProperties":false});
+    let predicate = json!({"properties":{"mode":{"const":"strict"}},"required":["mode"],"additionalProperties":false});
+    let mut failures = Vec::new();
+    for (id, schema, fields) in [
+        ("oneOf strict winner", json!({"oneOf":[left.clone(), right.clone()]}), "left: 1\n"),
+        (
+            "oneOf fallback for a future field",
+            json!({"oneOf":[{"allOf":[left,{"required":["left"]}]},{"allOf":[right,{"required":["right"]}]}]}),
+            "left: 1\nfuture: 2\n",
+        ),
+        ("not predicate", json!({"not":predicate.clone()}), "mode: strict\nfuture: 2\n"),
+        (
+            "if predicate",
+            json!({"if":predicate,"then":{"properties":{"value":{"type":"integer"}}},
+                   "else":{"properties":{"value":{"type":"string"}}}}),
+            "mode: strict\nvalue: text\n",
+        ),
+    ] {
+        let (status, report) = verify(schema, fields, false);
+        if status != Some(0) {
+            failures.push(format!("{id}: {report}"));
+        }
+    }
+    let (status, report) = verify(json!({"properties":{"word":{"pattern":"^[A-Z]+$"}}}), "word: lower\n", false);
+    if status != Some(1) || !report.contains("does not have the form ^[A-Z]+$") || report.contains("^(?:") {
+        failures.push(format!("original pattern in diagnostics: {report}"));
+    }
+    let schema = json!({"properties":{"link":{"type":"string","toaName":"object","toaDependency":false}}});
+    for draft in [false, true] {
+        let (status, report) = verify(schema.clone(), "link: ifc_draft-foo\n", draft);
+        if status != Some(i32::from(!draft)) || report.contains("E_SEAL_UNKNOWN_DRAFT") == draft {
+            failures.push(format!("draft={draft}: {report}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
-fn an_interface_with_base_is_sealed() {
-    let home = temp("seal-ifc-home");
-    let lib = temp("seal-ifc-lib");
-    library(&home, &lib);
-    let g = support::system_git(&home);
-    write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), IP.as_bytes());
-    seal::seal(&g, &lib, &opts()).unwrap();
-    let first = only_dir(&lib.join("ifc/x"), "ifc_");
-    let second = IP.replace("title: X\n", &format!("base: [{first}]\ntitle: X, again\n"));
-    write(&lib.join("ifc/x2/ifc_draft-b/toa.yaml"), second.as_bytes());
-    // sealing checks the type: history.json, which it writes, is no file an interface may not hold
-    let r = seal::seal(&g, &lib, &opts()).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(r.objects.len(), 1, "{:?}", r.notices);
-    let sealed = only_dir(&lib.join("ifc/x2"), "ifc_");
-    assert!(lib.join("ifc/x2").join(&sealed).join("history.json").is_file());
+fn test_scratch_is_cleaned_only_on_success() {
+    let parent = temp("scratch-test");
+    let done = {
+        let scratch = temp("scratch-success");
+        let fixture = scratch.join("fixture");
+        write(&fixture, b"data");
+        #[cfg(windows)]
+        {
+            let mut permissions = std::fs::metadata(&fixture).unwrap().permissions();
+            permissions.set_readonly(true);
+            std::fs::set_permissions(&fixture, permissions).unwrap();
+        }
+        scratch.to_path_buf()
+    };
+    assert!(!done.exists(), "a successful test left {}", done.display());
+    let saved = std::cell::OnceCell::new();
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let scratch = temp("scratch-failed");
+        write(&scratch.join("fixture"), b"data");
+        saved.set(scratch.to_path_buf()).unwrap();
+        panic!("keep this fixture as if the test failed");
+    }));
+    assert!(failed.is_err());
+    let saved = saved.into_inner().unwrap();
+    assert_eq!(std::fs::read(saved.join("fixture")).unwrap(), b"data");
+    // The failure was intentional. Put its fixture in this successful test's scratch directory.
+    std::fs::rename(saved, parent.join("intentional-failure")).unwrap();
 }

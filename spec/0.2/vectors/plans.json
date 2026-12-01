@@ -1,0 +1,455 @@
+{
+  "about": "Test plans combined and expanded into tests (15.2, 15.4). See README.md.",
+  "vectors": [
+    {
+      "id": "expand",
+      "text": "configs:\n  offset:\n    tbn: tbn_0123456789abcdef0123456789abcdef01234567\n    dut: ckt_0123456789abcdef0123456789abcdef01234567\n    probes: {latch_p: latch.LP}\n    requirements: {offset: {min: -5.0e-3, max: 5.0e-3}}\n  tt:\n    models:\n    - {file: models.scs, section: tt}\n  ss:\n    models:\n    - {file: models.scs, section: ss}\n    requirements: {offset: {max: 8.0e-3}}\n  hot:\n    options: {temp: 125}\n    parameters: {vdd: 1.62}\ntests:\n- [offset, [tt, ss], hot]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": true,
+      "tests": [
+        {
+          "name": "offset/tt/hot",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "probes": {
+              "latch_p": "latch.LP"
+            },
+            "requirements": {
+              "offset": {
+                "min": -0.005,
+                "max": 0.005
+              }
+            },
+            "models": [
+              {
+                "file": "models.scs",
+                "section": "tt"
+              }
+            ],
+            "options": {
+              "temp": 125
+            },
+            "parameters": {
+              "vdd": 1.62,
+              "tramp": 1e-06
+            }
+          }
+        },
+        {
+          "name": "offset/ss/hot",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "probes": {
+              "latch_p": "latch.LP"
+            },
+            "requirements": {
+              "offset": {
+                "min": -0.005,
+                "max": 0.008
+              }
+            },
+            "models": [
+              {
+                "file": "models.scs",
+                "section": "ss"
+              }
+            ],
+            "options": {
+              "temp": 125
+            },
+            "parameters": {
+              "vdd": 1.62,
+              "tramp": 1e-06
+            }
+          }
+        }
+      ],
+      "section": "15.2, 15.4",
+      "note": "A list in one position gives one test per config; mappings merge key by key, the right side winning; the defaults of the testbench lie at the bottom."
+    },
+    {
+      "id": "product",
+      "text": "configs:\n  a: {tbn: tbn_0123456789abcdef0123456789abcdef01234567, dut: ckt_0123456789abcdef0123456789abcdef01234567}\n  b: {dut: ckt_ffffffffffffffffffffffffffffffffffffffff}\n  tt: {models: [{file: models.scs, section: tt}]}\n  ff: {models: [{file: models.scs, section: ff}]}\n  cold: {options: {temp: -40}}\n  hot: {options: {temp: 125}}\ntests:\n- [a, [tt, ff], [cold, hot]]\n- [a, b, tt]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": true,
+      "tests": [
+        {
+          "name": "a/tt/cold",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "models": [
+              {
+                "file": "models.scs",
+                "section": "tt"
+              }
+            ],
+            "options": {
+              "temp": -40
+            },
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            }
+          }
+        },
+        {
+          "name": "a/tt/hot",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "models": [
+              {
+                "file": "models.scs",
+                "section": "tt"
+              }
+            ],
+            "options": {
+              "temp": 125
+            },
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            }
+          }
+        },
+        {
+          "name": "a/ff/cold",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "models": [
+              {
+                "file": "models.scs",
+                "section": "ff"
+              }
+            ],
+            "options": {
+              "temp": -40
+            },
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            }
+          }
+        },
+        {
+          "name": "a/ff/hot",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "models": [
+              {
+                "file": "models.scs",
+                "section": "ff"
+              }
+            ],
+            "options": {
+              "temp": 125
+            },
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            }
+          }
+        },
+        {
+          "name": "a/b/tt",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_ffffffffffffffffffffffffffffffffffffffff",
+            "models": [
+              {
+                "file": "models.scs",
+                "section": "tt"
+              }
+            ],
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            },
+            "options": {
+              "temp": 27
+            }
+          }
+        }
+      ],
+      "section": "15.2, 15.4",
+      "note": "Two positions with lists give their Cartesian product, in order; the dut on the right replaces the one on the left."
+    },
+    {
+      "id": "null-and-lists",
+      "text": "configs:\n  base:\n    tbn: tbn_0123456789abcdef0123456789abcdef01234567\n    dut: ckt_0123456789abcdef0123456789abcdef01234567\n    requirements: {offset: {min: -5.0e-3, max: 5.0e-3}}\n  cells:\n    models:\n    - {file: cells.spi}\n  tt:\n    models:\n    - {file: models.scs, section: tt}\n    - {file: cells.spi}\n  post:\n    models: null\n    requirements: {offset: {min: null}}\n    parameters: {vdd: null}\n  extra:\n    models:\n    - {file: parasitics.scs}\ntests:\n- [base, cells, tt]\n- [base, cells, tt, post, extra]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": true,
+      "tests": [
+        {
+          "name": "base/cells/tt",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "requirements": {
+              "offset": {
+                "min": -0.005,
+                "max": 0.005
+              }
+            },
+            "models": [
+              {
+                "file": "cells.spi"
+              },
+              {
+                "file": "models.scs",
+                "section": "tt"
+              }
+            ],
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            },
+            "options": {
+              "temp": 27
+            }
+          }
+        },
+        {
+          "name": "base/cells/tt/post/extra",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "requirements": {
+              "offset": {
+                "max": 0.005
+              }
+            },
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            },
+            "models": [
+              {
+                "file": "parasitics.scs"
+              }
+            ],
+            "options": {
+              "temp": 27
+            }
+          }
+        }
+      ],
+      "section": "15.2, 15.4",
+      "note": "Models are joined left to right, keeping the first per file and optional section; null removes a key, and what is on its right is joined anew; a parameter removed takes the default again."
+    },
+    {
+      "id": "single-config-list",
+      "text": "configs:\n  a: {tbn: tbn_0123456789abcdef0123456789abcdef01234567, dut: ckt_0123456789abcdef0123456789abcdef01234567, models: [{file: cells.spi}, {file: cells.spi}, {file: transistors.scs}]}\ntests:\n- [a]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": true,
+      "tests": [
+        {
+          "name": "a",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "models": [
+              {
+                "file": "cells.spi"
+              },
+              {
+                "file": "transistors.scs"
+              }
+            ],
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            },
+            "options": {
+              "temp": 27
+            }
+          }
+        }
+      ],
+      "section": "15.2, 15.4",
+      "note": "A list is deduplicated even when written by a single config."
+    },
+    {
+      "id": "model-extensions",
+      "text": "configs:\n  a: {tbn: tbn_0123456789abcdef0123456789abcdef01234567, dut: ckt_0123456789abcdef0123456789abcdef01234567, models: [{file: models.scs}, {file: models.scs, future: 1}, {file: models.scs, section: tt}]}\n  b: {models: [{file: models.scs, section: tt, future: 1}, {file: models.scs, section: ss}]}\ntests:\n- [a, b]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": true,
+      "tests": [
+        {
+          "name": "a/b",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "models": [
+              {
+                "file": "models.scs"
+              },
+              {
+                "file": "models.scs",
+                "section": "tt"
+              },
+              {
+                "file": "models.scs",
+                "section": "ss"
+              }
+            ],
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            },
+            "options": {
+              "temp": 27
+            }
+          }
+        }
+      ],
+      "section": "15.2, 15.4",
+      "note": "Extension fields do not affect model identity. Different sections and an absent section stay in their original order."
+    },
+    {
+      "id": "config-twice",
+      "text": "configs:\n  a: {tbn: tbn_0123456789abcdef0123456789abcdef01234567, dut: ckt_0123456789abcdef0123456789abcdef01234567}\n  b: {options: {temp: 125}}\ntests:\n- [[a, b], [a, b]]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": false,
+      "broken": "config-twice",
+      "section": "15.2, 15.4",
+      "note": "The test a/a, expanded from the row, holds a twice."
+    },
+    {
+      "id": "two-tbn",
+      "text": "configs:\n  a: {tbn: tbn_0123456789abcdef0123456789abcdef01234567, dut: ckt_0123456789abcdef0123456789abcdef01234567}\n  b: {tbn: null}\ntests:\n- [a, b]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": false,
+      "broken": "tbn",
+      "section": "15.2, 15.4",
+      "note": "Two configs write tbn, one of them null."
+    },
+    {
+      "id": "kind",
+      "text": "configs:\n  a: {tbn: tbn_0123456789abcdef0123456789abcdef01234567, dut: ckt_0123456789abcdef0123456789abcdef01234567, parameters: {vdd: 1.8}}\n  b: {parameters: 3}\ntests:\n- [a, b]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": false,
+      "broken": "kind",
+      "section": "15.2, 15.4",
+      "note": "parameters is a mapping on the left and a single value on the right."
+    },
+    {
+      "id": "kind-null",
+      "text": "configs:\n  a: {tbn: tbn_0123456789abcdef0123456789abcdef01234567, dut: ckt_0123456789abcdef0123456789abcdef01234567, parameters: {vdd: 1.8}}\n  b: {parameters: null}\ntests:\n- [a, b]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": true,
+      "tests": [
+        {
+          "name": "a/b",
+          "input": {
+            "tbn": "tbn_0123456789abcdef0123456789abcdef01234567",
+            "dut": "ckt_0123456789abcdef0123456789abcdef01234567",
+            "parameters": {
+              "vdd": 1.8,
+              "tramp": 1e-06
+            },
+            "options": {
+              "temp": 27
+            }
+          }
+        }
+      ],
+      "section": "15.2, 15.4",
+      "note": "A null that removes a mapping is no conflict of kind."
+    },
+    {
+      "id": "no-dut",
+      "text": "configs:\n  a: {tbn: tbn_0123456789abcdef0123456789abcdef01234567}\n  tt: {models: [{file: models.scs, section: tt}]}\ntests:\n- [a, tt]\n",
+      "defaults": {
+        "parameters": {
+          "vdd": 1.8,
+          "tramp": 1e-06
+        },
+        "options": {
+          "temp": 27
+        }
+      },
+      "valid": false,
+      "broken": "missing",
+      "section": "15.2, 15.4",
+      "note": "The combined test has no dut."
+    }
+  ]
+}

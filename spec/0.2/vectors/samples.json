@@ -1,0 +1,324 @@
+{
+  "about": "The file samples.csv of Monte Carlo records, and the statistics computed from it (16.3). See README.md.",
+  "vectors": [
+    {
+      "id": "two-metrics",
+      "metrics": [
+        "offset",
+        "delay"
+      ],
+      "first": 1,
+      "last": 4,
+      "text": "sample,offset,delay\n1,1.5e-3,2.0e-10\n2,-2.5e-3,\n3,,\n4,0.5e-3,3.0e-10\n",
+      "valid": true,
+      "statistics": {
+        "offset": {
+          "n": 3,
+          "failed": 1,
+          "mean": -0.00016666666666666666,
+          "min": -0.0025,
+          "max": 0.0015,
+          "sigma": 0.002081665999466133
+        },
+        "delay": {
+          "n": 2,
+          "failed": 2,
+          "mean": 2.5e-10,
+          "min": 2e-10,
+          "max": 3e-10,
+          "sigma": 7.071067811865474e-11
+        }
+      },
+      "section": "16.3",
+      "note": "Sample 2 did not give delay; the simulation of sample 3 failed. Values may be written with or without exponent."
+    },
+    {
+      "id": "decision",
+      "metrics": [
+        "ok"
+      ],
+      "first": 11,
+      "last": 15,
+      "text": "sample,ok\n11,1\n12,0\n13,1\n14,1\n15,0\n",
+      "valid": true,
+      "statistics": {
+        "ok": {
+          "n": 5,
+          "failed": 0,
+          "mean": 0.6,
+          "min": 0.0,
+          "max": 1.0,
+          "sigma": 0.5477225575051662
+        }
+      },
+      "section": "16.3",
+      "note": "A metric of 0 and 1: mean is the fraction that gave 1. The range starts at first."
+    },
+    {
+      "id": "one-sample",
+      "metrics": [
+        "gain"
+      ],
+      "first": 7,
+      "last": 7,
+      "text": "sample,gain\n7,42.0\n",
+      "valid": true,
+      "statistics": {
+        "gain": {
+          "n": 1,
+          "failed": 0,
+          "mean": 42.0,
+          "min": 42.0,
+          "max": 42.0
+        }
+      },
+      "section": "16.3",
+      "note": "n is 1: mean, min and max, but no sigma."
+    },
+    {
+      "id": "signed-zero",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 2,
+      "text": "sample,gain\n1,-0.0\n2,0.0\n",
+      "valid": true,
+      "statistics": {
+        "gain": {
+          "n": 2,
+          "failed": 0,
+          "mean": 0.0,
+          "min": -0.0,
+          "max": -0.0,
+          "sigma": 0.0
+        }
+      },
+      "section": "16.3",
+      "note": "The two representations of zero are equal in comparisons of values and statistics."
+    },
+    {
+      "id": "none-given",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 2,
+      "text": "sample,gain\n1,\n2,\n",
+      "valid": true,
+      "statistics": {
+        "gain": {
+          "n": 0,
+          "failed": 2
+        }
+      },
+      "section": "16.3",
+      "note": "No sample gave the metric: n is 0, and only n and failed are written."
+    },
+    {
+      "id": "quoted",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n1,\"42.0\"\n",
+      "valid": false,
+      "broken": "value",
+      "section": "16.3",
+      "note": "A quoted field."
+    },
+    {
+      "id": "spaces",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n1, 42.0\n",
+      "valid": false,
+      "broken": "value",
+      "section": "16.3",
+      "note": "A space in a field."
+    },
+    {
+      "id": "no-decimal-point",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n1,1e-9\n",
+      "valid": false,
+      "broken": "value",
+      "section": "16.3",
+      "note": "1e-9 lacks the decimal point required by 3.2.3."
+    },
+    {
+      "id": "unsigned-exponent",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n1,1.0e9\n",
+      "valid": false,
+      "broken": "value",
+      "section": "16.3",
+      "note": "The decimal point is present but the exponent lacks a sign."
+    },
+    {
+      "id": "infinite",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n1,.inf\n",
+      "valid": false,
+      "broken": "value",
+      "section": "16.3",
+      "note": ".inf is not written."
+    },
+    {
+      "id": "out-of-order",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 2,
+      "text": "sample,gain\n2,1.0\n1,2.0\n",
+      "valid": false,
+      "broken": "samples",
+      "section": "16.3",
+      "note": "The samples are not in order."
+    },
+    {
+      "id": "missing-sample",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 3,
+      "text": "sample,gain\n1,1.0\n3,2.0\n",
+      "valid": false,
+      "broken": "samples",
+      "section": "16.3",
+      "note": "Sample 2 has no line."
+    },
+    {
+      "id": "header",
+      "metrics": [
+        "gain",
+        "noise"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,noise,gain\n1,1.0,2.0\n",
+      "valid": false,
+      "broken": "header",
+      "section": "16.3",
+      "note": "The columns are not in the order of the metrics of the testbench."
+    },
+    {
+      "id": "no-final-lf",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n1,1.0",
+      "valid": false,
+      "broken": "lines",
+      "section": "16.3",
+      "note": "The last line does not end with LF."
+    },
+    {
+      "id": "columns",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n1,1.0,2.0\n",
+      "valid": false,
+      "broken": "columns",
+      "section": "16.3",
+      "note": "A line with more fields than the header."
+    },
+    {
+      "id": "order",
+      "metrics": [
+        "x"
+      ],
+      "first": 1,
+      "last": 3,
+      "text": "sample,x\n1,0.1\n2,0.2\n3,0.3\n",
+      "valid": true,
+      "statistics": {
+        "x": {
+          "n": 3,
+          "failed": 0,
+          "mean": 0.20000000000000004,
+          "min": 0.1,
+          "max": 0.3,
+          "sigma": 0.09999999999999999
+        }
+      },
+      "section": "16.3",
+      "note": "Added in the order of the samples, (0.1 + 0.2) + 0.3 is 0.6000000000000001, and the mean 0.20000000000000004; another order gives 0.2. Only the order of 16.3 passes."
+    },
+    {
+      "id": "plus-sign",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n+1,1.0\n",
+      "valid": false,
+      "broken": "samples",
+      "section": "16.3",
+      "note": "The number of a sample is [1-9][0-9]*, with no sign."
+    },
+    {
+      "id": "leading-zero",
+      "metrics": [
+        "gain"
+      ],
+      "first": 1,
+      "last": 1,
+      "text": "sample,gain\n01,1.0\n",
+      "valid": false,
+      "broken": "samples",
+      "section": "16.3",
+      "note": "A sample number has no leading zero."
+    },
+    {
+      "id": "overflow-sum",
+      "metrics": [
+        "x"
+      ],
+      "first": 1,
+      "last": 2,
+      "text": "sample,x\n1,1.0e+308\n2,1.0e+308\n",
+      "valid": false,
+      "broken": "overflow",
+      "section": "16.3",
+      "note": "The mean could be written, but the sum overflows first: no record can be written for these samples."
+    },
+    {
+      "id": "overflow-square",
+      "metrics": [
+        "x"
+      ],
+      "first": 1,
+      "last": 2,
+      "text": "sample,x\n1,1.0e+200\n2,-1.0e+200\n",
+      "valid": false,
+      "broken": "overflow",
+      "section": "16.3",
+      "note": "The square of a difference from the mean overflows when computing sigma."
+    }
+  ]
+}

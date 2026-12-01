@@ -1,10 +1,24 @@
-//! Putting names in place of names, as sealing and unsealing do (7.1, step 3.1): only the
-//! characters of each value are replaced; every other byte of the file stays as it is.
+//! Putting object names in place of draft names, as sealing and freezing do (7.1, step 3.1): only
+//! at the places that name objects, and only the characters of each value; every other byte of
+//! the file stays as it is.
 
 use std::collections::BTreeMap;
 
-use crate::manifest::{Node, Style, Value};
-use crate::name::{self, Form};
+use crate::manifest::{Node, Span, Value};
+use crate::name;
+use crate::problem::Problem;
+
+/// A place of a manifest or type file that names an object (2.4): `base`, the items of
+/// `dependencies.toa` and `references.toa`, and the places a type specification names. `span` is
+/// that of the scalar as written (with its quotes, if any); a mapping key is one too.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// Keys and indexes from the top, such as `dependencies/toa/0`.
+    pub path: String,
+    /// The name as read.
+    pub text: String,
+    pub span: Span,
+}
 
 /// One replacement: bytes `start..end` become `text`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,138 +41,37 @@ fn apply(bytes: &[u8], mut edits: Vec<Edit>) -> Vec<u8> {
     out
 }
 
-/// Replace, in every value of a manifest the names that `map` has.
-/// `root` is the parsed `bytes`. Returns the new bytes, or `None` when nothing changes.
-///
-/// A name in `map` written other than as one-line scalar without escapes is an error, and so,
-/// when `drafts_left_are_errors`, is any value of the form of a draft name that `map` lacks.
-pub fn replace_in_manifest(
+/// Replace the names that `map` has at the places `named` of a file (`bytes`), changing only the
+/// characters of each name. Returns the new bytes, or `None` when nothing changes. A name of
+/// `map` written other than as itself, plain or in quotes without escapes, is an error (7.1).
+pub fn replace_at(
     bytes: &[u8],
-    root: &Node,
+    named: &[Named],
     map: &BTreeMap<String, String>,
-    drafts_left_are_errors: bool,
-) -> Result<Option<Vec<u8>>, Vec<String>> {
-    let mut edits = Vec::new();
-    let mut errors = Vec::new();
-    root.walk(&mut Vec::new(), &mut |path, n| {
-        let Value::Str(s) = &n.value else { return };
-        let at = path.join("/");
-        match map.get(s) {
-            Some(to) => {
-                let raw = &bytes[n.span.start..n.span.end];
-                let inner = match n.style {
-                    Style::Plain => Some(raw),
-                    Style::SingleQuoted | Style::DoubleQuoted if raw.len() >= 2 => Some(&raw[1..raw.len() - 1]),
-                    _ => None,
-                };
-                match inner {
-                    Some(text) if text == s.as_bytes() => {
-                        let start = n.span.start + if n.style == Style::Plain { 0 } else { 1 };
-                        edits.push(Edit { start, end: start + s.len(), text: to.clone() });
-                    }
-                    _ => errors.push(format!(
-                        "toa.yaml:{at}: '{s}' must be written as it is, a scalar on one line without escapes (7.1)"
-                    )),
-                }
-            }
-            None if drafts_left_are_errors && name::is_draft_name(s) => {
-                errors.push(format!("toa.yaml:{at}: '{s}' names no draft being sealed"))
-            }
-            None => {}
-        }
-    });
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-    Ok((!edits.is_empty()).then(|| apply(bytes, edits)))
-}
-
-/// A string of a JSON text: where it is (with its quotes), and whether it is a key.
-struct JsonString {
-    start: usize,
-    end: usize,
-    is_key: bool,
-}
-
-/// The strings of a JSON text, in order. The text must already be known to be JSON.
-fn json_strings(bytes: &[u8]) -> Vec<JsonString> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] != b'"' {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        i += 1;
-        while i < bytes.len() && bytes[i] != b'"' {
-            i += if bytes[i] == b'\\' { 2 } else { 1 };
-        }
-        i += 1;
-        let end = i.min(bytes.len());
-        let mut j = end;
-        while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\r' | b'\n') {
-            j += 1;
-        }
-        out.push(JsonString { start, end, is_key: j < bytes.len() && bytes[j] == b':' });
-    }
-    out
-}
-
-/// The same as [`replace_in_manifest`] for the values of a `lock.json`: a name in `map` must be
-/// a JSON string without escapes.
-pub fn replace_in_json(
-    bytes: &[u8],
-    map: &BTreeMap<String, String>,
-    drafts_left_are_errors: bool,
-) -> Result<Option<Vec<u8>>, Vec<String>> {
-    if serde_json::from_slice::<serde_json::Value>(bytes).is_err() {
-        return Err(vec!["lock.json is not JSON".into()]);
-    }
-    replace_strings(bytes, map, drafts_left_are_errors, "lock.json")
-}
-
-/// The same for the values of a `members.source.jsonl` (7.1, step 3.1): every line that is not
-/// empty is a JSON value, and a name in `map` is a JSON string without escapes.
-pub fn replace_in_members(
-    bytes: &[u8],
-    map: &BTreeMap<String, String>,
-    drafts_left_are_errors: bool,
-) -> Result<Option<Vec<u8>>, Vec<String>> {
-    let file = crate::members::FILE;
-    let text = std::str::from_utf8(bytes).map_err(|_| vec![format!("{file} is not UTF-8")])?;
-    for (i, line) in text.split('\n').enumerate() {
-        if !line.trim().is_empty() && serde_json::from_str::<serde_json::Value>(line).is_err() {
-            return Err(vec![format!("{file}: line {} is not JSON", i + 1)]);
-        }
-    }
-    replace_strings(bytes, map, drafts_left_are_errors, file)
-}
-
-fn replace_strings(
-    bytes: &[u8],
-    map: &BTreeMap<String, String>,
-    drafts_left_are_errors: bool,
     file: &str,
 ) -> Result<Option<Vec<u8>>, Vec<String>> {
     let mut edits = Vec::new();
     let mut errors = Vec::new();
-    for s in json_strings(bytes) {
-        if s.is_key {
-            continue;
-        }
-        let token = &bytes[s.start..s.end];
-        let Ok(value) = serde_json::from_slice::<String>(token) else { continue };
-        let raw = &token[1..token.len() - 1];
-        match map.get(&value) {
-            Some(to) if raw == value.as_bytes() => {
-                edits.push(Edit { start: s.start + 1, end: s.end - 1, text: to.clone() })
-            }
-            Some(_) => errors.push(format!("{file}: '{value}' must be a JSON string without escapes (7.1)")),
-            None if drafts_left_are_errors && name::is_draft_name(&value) => {
-                errors.push(format!("{file}: '{value}' names no draft being sealed"))
-            }
-            None => {}
+    for n in named {
+        let Some(to) = map.get(&n.text) else { continue };
+        let raw = &bytes[n.span.start.min(bytes.len())..n.span.end.min(bytes.len())];
+        let name = n.text.as_bytes();
+        let start = if raw == name {
+            Some(n.span.start)
+        } else if raw.len() == name.len() + 2
+            && matches!((raw[0], raw[raw.len() - 1]), (b'\'', b'\'') | (b'"', b'"'))
+            && &raw[1..raw.len() - 1] == name
+        {
+            Some(n.span.start + 1)
+        } else {
+            None
+        };
+        match start {
+            Some(s) => edits.push(Edit { start: s, end: s + name.len(), text: to.clone() }),
+            None => errors.push(format!(
+                "{file}:{}: '{}' must be written as it is, a scalar on one line without escapes (7.1)",
+                n.path, n.text
+            )),
         }
     }
     if !errors.is_empty() {
@@ -167,45 +80,115 @@ fn replace_strings(
     Ok((!edits.is_empty()).then(|| apply(bytes, edits)))
 }
 
-/// Remove a top-level `base: []` line (7.1, step 3.2). `None` when there is none; an error
-/// when `base` is an empty list written any other way.
-pub fn remove_empty_base(bytes: &[u8], root: &Node) -> Result<Option<Vec<u8>>, String> {
-    let Some(entries) = root.as_map() else { return Ok(None) };
-    let Some((key, value)) = entries.iter().find(|(k, _)| k.text == "base") else { return Ok(None) };
-    if !matches!(&value.value, Value::Seq(v) if v.is_empty()) {
-        return Ok(None);
+/// The values of a file that are, as a whole string, of the form of a draft name but not at a
+/// place that names objects (2.4): sealing does not replace them, so they are errors.
+pub fn drafts_outside(root: &Node, named: &[Named], file: &str) -> Vec<Problem> {
+    let mut out = Vec::new();
+    root.walk(&mut Vec::new(), &mut |path, n| {
+        if let Value::Str(s) = &n.value {
+            if name::is_draft_name(s) && !named.iter().any(|x| x.span == n.span) {
+                out.push(Problem::error(
+                    "E_DRAFT_NAME",
+                    "2.4",
+                    format!("{file}:{}", path.join("/")),
+                    format!("'{s}' has the form of a draft name, which is only written where objects are named"),
+                ));
+            }
+        }
+    });
+    // the keys of mappings too
+    root.keys(&mut |path, k| {
+        if name::is_draft_name(&k.text) && !named.iter().any(|x| x.span == k.span) {
+            out.push(Problem::error(
+                "E_DRAFT_NAME",
+                "2.4",
+                format!("{file}:{}", path.join("/")),
+                format!(
+                    "the key '{}' has the form of a draft name, which is only written where objects are named",
+                    k.text
+                ),
+            ));
+        }
+    });
+    out
+}
+
+/// The draft names among the places that name objects, each once, in order.
+pub fn drafts_in(named: &[Named]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for n in named {
+        if name::is_draft_name(&n.text) && !out.contains(&n.text) {
+            out.push(n.text.clone());
+        }
     }
+    out
+}
+
+/// The end of the last character written for a node, its children included.
+fn end_of(n: &Node) -> usize {
+    match &n.value {
+        Value::Seq(v) => v.iter().map(end_of).fold(n.span.end, usize::max),
+        Value::Map(m) => m.iter().map(|(k, v)| k.span.end.max(end_of(v))).fold(n.span.end, usize::max),
+        _ => n.span.end,
+    }
+}
+
+/// Where the line after the top-level `toa` ends its line end: the place a `base` line is added.
+fn line_after_toa(bytes: &[u8], root: &Node) -> Option<usize> {
+    let (key, value) = root.as_map()?.iter().find(|(k, _)| k.text == "toa")?;
+    let last = end_of(value).max(key.span.end).min(bytes.len());
+    let nl = bytes[last..].iter().position(|&b| b == b'\n')?;
+    Some(last + nl + 1)
+}
+
+/// `base` pointed at `name`, as copying an object to a draft as its next generation does (7.1):
+/// a `base` written has only the characters of its value replaced (as sealing replaces names);
+/// without one, the line `base: <name>` is added right after the line of `toa` (or at the end).
+/// Every other byte stays, so that [`without_base_line`] or replacing the value back gives the
+/// bytes of the object again.
+pub fn base_as(bytes: &[u8], root: &Node, name: &str) -> Result<Vec<u8>, String> {
+    let named: Vec<Named> = crate::object::naming(root).into_iter().filter(|n| n.path == "base").collect();
+    match named.first() {
+        Some(b) => {
+            let map: BTreeMap<String, String> = [(b.text.clone(), name.to_string())].into();
+            match replace_at(bytes, &named, &map, "toa.yaml") {
+                Ok(Some(out)) => Ok(out),
+                Ok(None) => Ok(bytes.to_vec()),
+                // written otherwise (a block, escapes): its lines are rewritten
+                Err(_) => set_base(bytes, root, Some(name)),
+            }
+        }
+        None => set_base(bytes, root, Some(name)),
+    }
+}
+
+/// The manifest without its `base` line, when that line holds only `base: ` and `name` (7.1, a
+/// draft not changed): the line is removed with its line end. `None` when `base` is written in any
+/// other way (quotes, a comment at the end of the line, a block), or names another object.
+pub fn without_base_line(bytes: &[u8], root: &Node, name: &str) -> Option<Vec<u8>> {
+    let (key, value) = root.as_map()?.iter().find(|(k, _)| k.text == "base")?;
     let start = key.span.start;
     let line_start = bytes[..start].iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    if line_start != start {
+        return None;
+    }
     let line_end = bytes[start..].iter().position(|&b| b == b'\n').map_or(bytes.len(), |i| start + i + 1);
-    let line = std::str::from_utf8(&bytes[line_start..line_end]).unwrap_or("");
-    let text = line.trim_end_matches('\n');
-    let text = match text.find(" #") {
-        Some(i) => &text[..i],
-        None => text,
-    };
-    if line_start != start || text.trim_end() != "base: []" {
-        return Err("toa.yaml: an empty base is written as a line of its own, 'base: []' (7.1)".into());
+    let line = &bytes[start..line_end];
+    let body = line.strip_suffix(b"\n").map(|l| l.strip_suffix(b"\r").unwrap_or(l)).unwrap_or(line);
+    if body != format!("base: {name}").as_bytes() || value.span.end > line_end {
+        return None;
     }
     let mut out = bytes[..line_start].to_vec();
     out.extend_from_slice(&bytes[line_end..]);
-    Ok(Some(out))
+    Some(out)
 }
 
-/// Make the top-level `base` of a manifest `[name]`, as deriving a draft from an object does: the
-/// lines of a `base` written are replaced by one line `base: [name]`; without one, that line is
-/// added at the end. Every other byte stays as it is. The result is read again, and must be the
-/// same manifest but for `base`.
-pub fn set_base(bytes: &[u8], root: &Node, name: &str) -> Result<Vec<u8>, String> {
-    fn end_of(n: &Node) -> usize {
-        match &n.value {
-            Value::Seq(v) => v.iter().map(end_of).fold(n.span.end, usize::max),
-            Value::Map(m) => m.iter().map(|(k, v)| k.span.end.max(end_of(v))).fold(n.span.end, usize::max),
-            _ => n.span.end,
-        }
-    }
+/// Write the top-level `base` of a manifest as `base: <name>`, or remove it with `None`: the
+/// lines of a `base` written are replaced; without one, the line is added right after the line
+/// of `toa` (at the end when there is none). Every other byte stays as it is. The result is read again, and must be the same manifest but for `base`.
+pub fn set_base(bytes: &[u8], root: &Node, name: Option<&str>) -> Result<Vec<u8>, String> {
     let entries = root.as_map().ok_or("toa.yaml: the manifest is not a mapping")?;
-    let line = format!("base: [{name}]\n");
+    let line = name.map(|n| format!("base: {n}\n")).unwrap_or_default();
     let out = match entries.iter().find(|(k, _)| k.text == "base") {
         Some((key, value)) => {
             let start = key.span.start;
@@ -220,16 +203,26 @@ pub fn set_base(bytes: &[u8], root: &Node, name: &str) -> Result<Vec<u8>, String
             out.extend_from_slice(&bytes[line_end..]);
             out
         }
-        None => {
-            let mut out = bytes.to_vec();
-            if !out.is_empty() && !out.ends_with(b"\n") {
-                out.push(b'\n');
+        None => match line_after_toa(bytes, root) {
+            // a fixed place, right after the line of `toa`, so that removing the line gives the
+            // bytes back (7.1, a draft not changed)
+            Some(at) => {
+                let mut out = bytes[..at].to_vec();
+                out.extend_from_slice(line.as_bytes());
+                out.extend_from_slice(&bytes[at..]);
+                out
             }
-            out.extend_from_slice(line.as_bytes());
-            out
-        }
+            None => {
+                let mut out = bytes.to_vec();
+                if !out.is_empty() && !out.ends_with(b"\n") {
+                    out.push(b'\n');
+                }
+                out.extend_from_slice(line.as_bytes());
+                out
+            }
+        },
     };
-    // the same manifest but for base, which is now [name]
+    // the same manifest but for base
     let new = crate::manifest::parse(&out).map_err(|_| "toa.yaml: base could not be rewritten in place".to_string())?;
     let without = |n: &Node| {
         let mut v = crate::manifest::to_json(n);
@@ -238,119 +231,113 @@ pub fn set_base(bytes: &[u8], root: &Node, name: &str) -> Result<Vec<u8>, String
     };
     let (old_rest, _) = without(root);
     let (new_rest, new_base) = without(&new);
-    if old_rest != new_rest || new_base != Some(serde_json::json!([name])) {
+    if old_rest != new_rest || new_base != name.map(|n| serde_json::json!(n)) {
         return Err("toa.yaml: base could not be rewritten without changing anything else".into());
     }
     Ok(out)
 }
 
-/// The draft names a manifest names anywhere (2.4).
-pub fn drafts_in_manifest(root: &Node) -> Vec<String> {
+/// What a template leaves for the user to fill in (docs/toa-commands.md 3.1). Sealing stops on it,
+/// and `-f` does not let it pass.
+pub const FILL: &str = "TOA-FILL-IN";
+
+/// The places of a manifest or type file whose string value still holds [`FILL`], each as a path
+/// of keys and indexes from the top. Only values count, not other files of the object.
+pub fn to_fill(root: &Node) -> Vec<String> {
     let mut out = Vec::new();
-    root.walk(&mut Vec::new(), &mut |_, n| {
+    root.walk(&mut Vec::new(), &mut |path, n| {
         if let Value::Str(s) = &n.value {
-            if name::form(s) == Form::Draft && !out.contains(s) {
-                out.push(s.clone());
+            if s.contains(FILL) {
+                out.push(path.join("/"));
             }
         }
     });
     out
 }
 
-/// The draft names that are values of a JSON text (2.4).
-pub fn drafts_in_json(v: &serde_json::Value) -> Vec<String> {
-    let mut out = Vec::new();
-    fn walk(v: &serde_json::Value, out: &mut Vec<String>) {
-        match v {
-            serde_json::Value::String(s) if name::is_draft_name(s) && !out.contains(s) => out.push(s.clone()),
-            serde_json::Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
-            serde_json::Value::Object(m) => m.values().for_each(|x| walk(x, out)),
-            _ => {}
-        }
-    }
-    walk(v, &mut out);
-    out
+/// The places named by marks (`toa_core::schema`) as [`Named`], for replacing.
+pub fn named_places(places: &[crate::schema::Place]) -> Vec<Named> {
+    places
+        .iter()
+        .map(|p| Named { path: p.pointer.trim_start_matches('/').to_string(), text: p.text.clone(), span: p.span })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest;
+    use crate::manifest::parse;
 
-    const OBJ: &str = "ckt_1ec6249c1ec6249c1ec6249c1ec6249c1ec6249c";
+    const O: &str = "ckt_f1ede73af6ba50ae0621e34b2b6f6b946dbf1ff1";
 
-    fn map() -> BTreeMap<String, String> {
-        [("ckt_draft-a".to_string(), OBJ.to_string())].into()
+    fn named_values(root: &Node) -> Vec<Named> {
+        let mut out = Vec::new();
+        root.walk(&mut Vec::new(), &mut |p, n| {
+            if let Value::Str(s) = &n.value {
+                if p.first().map(String::as_str) != Some("title") {
+                    out.push(Named { path: p.join("/"), text: s.clone(), span: n.span });
+                }
+            }
+        });
+        out
     }
 
     #[test]
-    fn only_the_characters_of_the_value_change() {
-        let text = "type: evd   # a comment\ndut: ckt_draft-a\ntbs: ['ckt_draft-a', \"ckt_draft-a\"]\nkey: x\n";
-        let root = manifest::parse(text.as_bytes()).unwrap();
-        let out = replace_in_manifest(text.as_bytes(), &root, &map(), true).unwrap().unwrap();
-        let want = text.replace("ckt_draft-a", OBJ);
+    fn only_the_characters_of_the_name() {
+        let text = "toa: 1\nbase: ckt_draft-a   # the last one\ndependencies:\n  toa:\n  - 'ifc_draft-b'\n  - {object: \"ckt_draft-a\", note: same}\n";
+        let root = parse(text.as_bytes()).unwrap();
+        let map: BTreeMap<String, String> = [("ckt_draft-a".to_string(), O.to_string())].into();
+        let out = replace_at(text.as_bytes(), &named_values(&root), &map, "toa.yaml").unwrap().unwrap();
+        let want = text.replace("ckt_draft-a", O);
         assert_eq!(String::from_utf8(out).unwrap(), want);
-        // nothing to change: no new bytes
-        let root = manifest::parse(want.as_bytes()).unwrap();
-        assert_eq!(replace_in_manifest(want.as_bytes(), &root, &map(), true).unwrap(), None);
+        // escaped: an error
+        let text = "base: \"ckt_draft\\x2Da\"\n";
+        let root = parse(text.as_bytes()).unwrap();
+        assert!(replace_at(text.as_bytes(), &named_values(&root), &map, "toa.yaml").is_err());
     }
 
     #[test]
-    fn escapes_and_unknown_drafts_are_errors() {
-        let text = "type: evd\ndut: \"imp_draft\\x2da\"\nother: tb_draft-z\n";
-        let root = manifest::parse(text.as_bytes()).unwrap();
-        let e = replace_in_manifest(text.as_bytes(), &root, &map(), true).unwrap_err();
-        assert_eq!(e.len(), 2, "{e:?}");
+    fn draft_names_elsewhere() {
+        let text = "title: ckt_draft-a\nbase: ckt_draft-b\n";
+        let root = parse(text.as_bytes()).unwrap();
+        let named = named_values(&root);
+        assert_eq!(drafts_in(&named), ["ckt_draft-b"]);
+        let p = drafts_outside(&root, &named, "toa.yaml");
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].path, "toa.yaml:title");
     }
 
     #[test]
-    fn json_values_not_keys() {
-        let text = "{\"ckt_draft-a\": \"ckt_draft-a\", \"t\": [\"ckt_draft-a\"]}\n";
-        let out = replace_in_json(text.as_bytes(), &map(), true).unwrap().unwrap();
-        assert_eq!(String::from_utf8(out).unwrap(), format!("{{\"ckt_draft-a\": \"{OBJ}\", \"t\": [\"{OBJ}\"]}}\n"));
-        let escaped = "{\"dut\": \"imp_draft\\u002da\"}";
-        assert!(replace_in_json(escaped.as_bytes(), &map(), true).is_err());
+    fn base_set_and_removed() {
+        let text = "toa: 1\ntype: ckt\nbase: ckt_cd15342bb4ed1cc1137937195f7cf3c3b8b03af5\ntitle: x\n";
+        let root = parse(text.as_bytes()).unwrap();
+        let out = set_base(text.as_bytes(), &root, Some(O)).unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), format!("toa: 1\ntype: ckt\nbase: {O}\ntitle: x\n"));
+        let out = set_base(text.as_bytes(), &root, None).unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), "toa: 1\ntype: ckt\ntitle: x\n");
+        let text = "toa: 1\ntitle: x\n";
+        let out = set_base(text.as_bytes(), &parse(text.as_bytes()).unwrap(), Some(O)).unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), format!("toa: 1\nbase: {O}\ntitle: x\n"));
     }
 
+    /// `base` pointed at an object and back gives the bytes again (7.1, a draft not changed).
     #[test]
-    fn empty_base_line() {
-        let text = "type: ckt\nbase: []\nlicense: MIT\n";
-        let root = manifest::parse(text.as_bytes()).unwrap();
-        let out = remove_empty_base(text.as_bytes(), &root).unwrap().unwrap();
-        assert_eq!(out, b"type: ckt\nlicense: MIT\n");
-        let inline = "type: ckt\nbase:\n  []\n";
-        let root = manifest::parse(inline.as_bytes()).unwrap();
-        assert!(remove_empty_base(inline.as_bytes(), &root).is_err());
-    }
-
-    #[test]
-    fn members_lines() {
-        let text = "{\"toa\": \"source/1\"}\n{\"object\": \"ckt_draft-a\", \"label\": \"ckt_draft-a\"}\n";
-        let out = replace_in_members(text.as_bytes(), &map(), true).unwrap().unwrap();
-        assert_eq!(String::from_utf8(out).unwrap(), text.replace("ckt_draft-a", OBJ));
-        assert!(replace_in_members(b"{\"toa\": \"source/1\"}\nnot json\n", &map(), true).is_err());
-        assert!(replace_in_members(b"{\"object\": \"tb_draft-z\"}\n", &map(), true).is_err(), "a draft left");
-    }
-
-    #[test]
-    fn base_set_in_place() {
-        let set = |text: &str| {
-            let root = manifest::parse(text.as_bytes()).unwrap();
-            set_base(text.as_bytes(), &root, OBJ).map(|b| String::from_utf8(b).unwrap())
-        };
-        // added at the end
-        assert_eq!(set("type: ckt\nname: x\n").unwrap(), format!("type: ckt\nname: x\nbase: [{OBJ}]\n"));
-        // a flow list, an empty one, and a block list replaced; the comments and lines around kept
-        let other = "ckt_2222222222222222222222222222222222222222";
-        assert_eq!(
-            set(&format!("type: ckt # c\nbase: [{other}, {other}]\nname: x\n")).unwrap(),
-            format!("type: ckt # c\nbase: [{OBJ}]\nname: x\n")
-        );
-        assert_eq!(set("type: ckt\nbase: []\nname: x\n").unwrap(), format!("type: ckt\nbase: [{OBJ}]\nname: x\n"));
-        assert_eq!(
-            set(&format!("type: ckt\nbase:\n- {other}\n- {other}\n\n# kept\nname: x\n")).unwrap(),
-            format!("type: ckt\nbase: [{OBJ}]\n\n# kept\nname: x\n")
-        );
-        assert_eq!(set(&format!("name: x\nbase:\n  - {other}\n")).unwrap(), format!("name: x\nbase: [{OBJ}]\n"));
+    fn base_there_and_back() {
+        let b = "ckt_cd15342bb4ed1cc1137937195f7cf3c3b8b03af5";
+        for text in ["toa: 1\ntitle: x\n", "# c\ntoa: 1  # v\ntitle: x\n", "title: x\ntoa: 1\n"] {
+            let out = base_as(text.as_bytes(), &parse(text.as_bytes()).unwrap(), O).unwrap();
+            let back = without_base_line(&out, &parse(&out).unwrap(), O).unwrap();
+            assert_eq!(String::from_utf8(back).unwrap(), text);
+        }
+        // a base written: only its characters
+        let text = format!("toa: 1\nbase: '{b}'  # older\ntitle: x\n");
+        let out = base_as(text.as_bytes(), &parse(text.as_bytes()).unwrap(), O).unwrap();
+        assert_eq!(String::from_utf8(out.clone()).unwrap(), format!("toa: 1\nbase: '{O}'  # older\ntitle: x\n"));
+        // only `base: <name>` and its line end is removed
+        for text in
+            [format!("toa: 1\nbase: '{O}'\n"), format!("toa: 1\nbase: {O} # c\n"), format!("toa: 1\nbase: {b}\n")]
+        {
+            assert!(without_base_line(text.as_bytes(), &parse(text.as_bytes()).unwrap(), O).is_none(), "{text}");
+        }
     }
 }

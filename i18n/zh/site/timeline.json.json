@@ -15,5 +15,8 @@
   "The draft standard adds evidence records of the kind <code>mc</code>, for Monte Carlo simulations; Gazettoa shows testbenches and these records.": "标准草稿加入 <code>mc</code> 类的验证记录，用于 Monte Carlo 仿真；Gazettoa 能显示测试用例和这些记录。",
   "Timestamps left to their owners": "时间戳交给对象的主人",
   "What a stamps directory holds is up to the owner of the object. The tools page suggests OpenTimestamps, and Gazettoa links to that advice for an object without a proof.": "时间戳目录里放什么，由对象的主人决定。工具页建议用 OpenTimestamps；对象没有证明时，Gazettoa 会链到这条建议。",
-  "Learn more": "了解更多"
+  "Learn more": "了解更多",
+  "TOA 0.2 and <code>toa</code> 0.2.0": "TOA 0.2 和 <code>toa</code> 0.2.0",
+  "TOA 0.2 is released with a frozen manifest core, type files, test plans and adapters, alongside the first release of the reference tool <code>toa</code> 0.2.0 and its eight type tools.": "发布 TOA 0.2 标准（冻结入口文件核心、类型文件、测试计划和适配器）及参考工具 <code>toa</code> 0.2.0 和八个类型工具的第一个发布版。",
+  "Release v0.2.0": "v0.2.0 发布页"
 }

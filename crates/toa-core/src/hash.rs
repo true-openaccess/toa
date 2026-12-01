@@ -128,7 +128,7 @@ pub fn from_hex(s: &str) -> Option<Vec<u8>> {
         }
     }
     let b = s.as_bytes();
-    if b.len() % 2 != 0 {
+    if !b.len().is_multiple_of(2) {
         return None;
     }
     b.chunks(2).map(|p| Some((val(p[0])? << 4) | val(p[1])?)).collect()
@@ -248,7 +248,12 @@ pub fn is_canonical_tree_body(algorithm: Algorithm, body: &[u8]) -> bool {
         return false;
     };
     let mut prev: Option<Vec<u8>> = None;
+    // a file and a directory of one name are one name twice (Gemini R7-78)
+    let mut names: std::collections::BTreeSet<&[u8]> = std::collections::BTreeSet::new();
     for e in &entries {
+        if !names.insert(e.name.as_slice()) {
+            return false;
+        }
         let dir = match e.mode.as_slice() {
             b"100644" => false,
             b"40000" => true,
@@ -298,5 +303,27 @@ mod tests {
         assert!(d.insert_file("a", vec![0; 20]).is_err());
         assert!(d.insert_file("a/b/c", vec![0; 20]).is_err());
         assert!(d.insert_file("x//y", vec![0; 20]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod review8_s20 {
+    use super::*;
+
+    /// A file and a directory of one name: the name twice, no canonical tree (Gemini R7-78).
+    #[test]
+    fn a_file_and_a_directory_of_one_name() {
+        let id = [0u8; 20];
+        let entry = |mode: &str, name: &str| {
+            let mut v = format!("{mode} {name}\0").into_bytes();
+            v.extend_from_slice(&id);
+            v
+        };
+        let mut both = entry("100644", "a");
+        both.extend(entry("40000", "a"));
+        assert!(!is_canonical_tree_body(Algorithm::Sha1, &both));
+        let mut fine = entry("100644", "a");
+        fine.extend(entry("40000", "b"));
+        assert!(is_canonical_tree_body(Algorithm::Sha1, &fine));
     }
 }

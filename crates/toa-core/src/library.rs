@@ -42,10 +42,6 @@ impl Listed {
     }
 }
 
-/// The path budget of 6.2.
-pub const MAX_BEFORE_OBJECT: usize = 60;
-pub const MAX_IN_LIBRARY: usize = 190;
-
 /// A file at the root of a library.
 pub const ATTRIBUTES: &str = ".gitattributes";
 pub const MODULES: &str = ".gitmodules";
@@ -64,9 +60,9 @@ pub enum Sidecar {
 pub const NOTES_SUFFIX: &str = ".notes";
 pub const REMOVED_SUFFIX: &str = ".removed.json";
 pub const STAMPS_SUFFIX: &str = ".stamps";
-pub const MAX_NOTE: u64 = 256 * 1024;
+/// A note every tool reads, at least (4.1, Annex A.1).
+pub const MAX_NOTE: u64 = 1024 * 1024;
 pub const MAX_REMOVAL: u64 = 1024 * 1024;
-pub const MAX_REASON: usize = 1000;
 
 /// A name that starts with an object name or a draft name and a dot: the name, and the kind of
 /// sidecar when the rest is one of the four (4).
@@ -186,7 +182,8 @@ pub fn verify_listing(found: &Found, listing: &[Listed]) -> Vec<Problem> {
             }
         }
     }
-    for mut p in tree::check(&entries, Source::Listing) {
+    // with the prefix: the manifest and the type file are regular files (3.1 item 2)
+    for mut p in tree::check_object(&entries, Source::Listing, name::prefix_of(&found.name)) {
         p.path = at(&p.path);
         out.push(p);
     }
@@ -206,14 +203,19 @@ pub fn verify_listing(found: &Found, listing: &[Listed]) -> Vec<Problem> {
 
 /// The problems of the content of `.gitattributes` (6.1): it has a line `* -text`, and no line
 /// sets `text`, `eol`, `crlf`, `filter`, `ident` or `working-tree-encoding` otherwise, or
-/// defines a macro.
+/// defines a macro. Read as git reads it: words split by space, tab and CR only; a line longer
+/// than 2048 bytes is not read.
 pub fn attributes_problems(bytes: &[u8]) -> Vec<String> {
     const SET: [&str; 6] = ["text", "eol", "crlf", "filter", "ident", "working-tree-encoding"];
     let text = String::from_utf8_lossy(bytes);
     let mut out = Vec::new();
     let mut has = false;
+    let blank = |c: char| c == ' ' || c == '\t' || c == '\r';
     for (n, line) in text.lines().enumerate() {
-        let line = line.trim();
+        if line.len() > 2048 {
+            continue;
+        }
+        let line = line.trim_matches(blank);
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -221,7 +223,7 @@ pub fn attributes_problems(bytes: &[u8]) -> Vec<String> {
             out.push(format!("line {}: defines a macro", n + 1));
             continue;
         }
-        let mut words = line.split_ascii_whitespace();
+        let mut words = line.split(blank).filter(|w| !w.is_empty());
         let pattern = words.next().unwrap_or("");
         let attrs: Vec<&str> = words.collect();
         if pattern == "*" && attrs == ["-text"] {
@@ -240,14 +242,6 @@ pub fn attributes_problems(bytes: &[u8]) -> Vec<String> {
         out.push("there is no line '* -text'".into());
     }
     out
-}
-
-/// The path budget (6.2) of an object directory in a library: the path before it.
-pub fn budget_before_object(object_path: &str) -> Option<String> {
-    let before = object_path.rsplit_once('/').map_or(0, |(p, _)| p.len() + 1);
-    (before > MAX_BEFORE_OBJECT).then(|| {
-        format!("the path before the object directory has {before} characters; at most {MAX_BEFORE_OBJECT} (6.2)")
-    })
 }
 
 #[cfg(test)]
@@ -282,6 +276,10 @@ mod tests {
         // the line is not '* -text', and it sets text and eol
         assert_eq!(attributes_problems(b"* -text eol=lf\n").len(), 3);
         assert_eq!(attributes_problems(b"* -text\n*.v text\n[attr]x -text\n").len(), 2);
+        // as git reads it: a form feed is no space, and a line over 2048 bytes is not read
+        assert_eq!(attributes_problems(b"*\x0c-text\n"), ["there is no line '* -text'"]);
+        let long = format!("* -text{}\n", " ".repeat(2100));
+        assert_eq!(attributes_problems(long.as_bytes()), ["there is no line '* -text'"]);
     }
 
     #[test]

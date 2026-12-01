@@ -1,7 +1,13 @@
 {
  "language": "zh",
- "about": "Chinese renderings of the terms of TOA. The English terms are the only normative ones (spec/0.1/en/ch01.md, 1.4); this list is a convention for translating and talking about TOA, not part of the standard. kind: toa (a term of TOA), eda (of circuit design), general.",
+ "about": "Chinese renderings of the terms of TOA. The English terms are the only normative ones (spec/0.1/en/ch01.md and spec/0.2/en/ch01.md, 1.4); this list is a convention for translating and talking about TOA, not part of the standard. kind: toa (a term of TOA), eda (of circuit design), general.",
  "terms": [
+  {
+   "en": "adapter",
+   "term": "适配器",
+   "kind": "toa",
+   "note": "Type adp of 0.2 (chapter 17)."
+  },
   {
    "en": "ancestor",
    "term": "祖先",
@@ -46,6 +52,12 @@
    "note": "The block a testbench measures, instantiated as the subcircuit named in its socket."
   },
   {
+   "en": "bundled pin",
+   "term": "捆绑引脚",
+   "kind": "eda",
+   "note": "0.2 (12.4): one pin of a Virtuoso symbol that joins several signals of different names."
+  },
+  {
    "en": "bus",
    "sense": "a pin with width",
    "term": "总线",
@@ -55,6 +67,12 @@
    "en": "canonical tree hash",
    "term": "规范的 tree 号",
    "kind": "toa"
+  },
+  {
+   "en": "cell",
+   "term": "单元",
+   "kind": "eda",
+   "note": "0.2 (13.1): a cell of a library, such as a device of a PDK."
   },
   {
    "en": "check",
@@ -70,14 +88,51 @@
    "note": "The type ckt. 电路 alone stays for circuits in the general sense, such as 晶体管电路; 子电路 is a subcircuit. The circuit tested is 被测电路网表."
   },
   {
+   "en": "column",
+   "sense": "of `dependencies` and `references`",
+   "term": "栏",
+   "kind": "toa",
+   "note": "The keys toa and file of the two relation fields in 0.2 (3.3)."
+  },
+  {
+   "en": "combine",
+   "sense": "configs into a test",
+   "term": "拼",
+   "kind": "toa",
+   "note": "Rule 1 of a test plan in 0.2 (15.2); a combined test is 拼好的 test."
+  },
+  {
    "en": "common fields",
    "term": "公共字段",
    "kind": "toa"
   },
   {
+   "en": "config",
+   "term": "config",
+   "kind": "toa",
+   "note": "A named fragment of settings in a test plan of 0.2; kept as the English word."
+  },
+  {
+   "en": "content check",
+   "term": "内容检查",
+   "kind": "toa",
+   "note": "A check of what a file holds; a forced seal lets it pass (0.2, 3.5)."
+  },
+  {
    "en": "contribution",
    "term": "投稿",
    "kind": "general"
+  },
+  {
+   "en": "copy to a draft",
+   "term": "复制出草稿",
+   "kind": "toa",
+   "note": "The only way to change a sealed object in 0.2 (7.1); replaces unseal."
+  },
+  {
+   "en": "corner",
+   "term": "角",
+   "kind": "eda"
   },
   {
    "en": "cross-check hash",
@@ -96,6 +151,18 @@
    "kind": "toa"
   },
   {
+   "en": "dependency",
+   "term": "依赖",
+   "kind": "toa",
+   "note": "An item of the field dependencies in 0.2 (3.3)."
+  },
+  {
+   "en": "dependency tree",
+   "term": "依赖树",
+   "kind": "toa",
+   "note": "0.2 (3.3); replaces expanded tree."
+  },
+  {
    "en": "deployment",
    "term": "部署",
    "kind": "toa"
@@ -104,6 +171,12 @@
    "en": "descendant",
    "term": "后代",
    "kind": "toa"
+  },
+  {
+   "en": "device definition file",
+   "term": "元件定义文件",
+   "kind": "eda",
+   "note": "0.2 (1.4, 13.1)."
   },
   {
    "en": "document",
@@ -145,6 +218,13 @@
    "note": "条 for counting: 一条验证记录. Its files under evidence/ are 关键数据. 证据 stays for evidence in the general sense, such as 时间的证据."
   },
   {
+   "en": "expand",
+   "sense": "configs into tests",
+   "term": "展开",
+   "kind": "toa",
+   "note": "Rule 2 of a test plan in 0.2 (15.2)."
+  },
+  {
    "en": "expanded tree",
    "term": "展开树",
    "kind": "toa"
@@ -166,10 +246,46 @@
    "note": "Also 取 for short."
   },
   {
+   "en": "field definition",
+   "term": "字段定义",
+   "kind": "toa",
+   "note": "0.2 (chapter 9): types/<prefix>.schema.json, the definition of a type file in JSON Schema."
+  },
+  {
+   "en": "file dependency",
+   "term": "文件依赖",
+   "kind": "toa",
+   "note": "An item of dependencies.file in 0.2 (3.3); replaces external dependency."
+  },
+  {
+   "en": "file line",
+   "term": "文件行",
+   "kind": "toa",
+   "note": "0.2 (5.1, 7.6): a line of a source list with file and path; only in the user's local lists."
+  },
+  {
+   "en": "fingerprint",
+   "term": "指纹",
+   "kind": "toa",
+   "note": "match and sha256 of a file dependency (3.3.1)."
+  },
+  {
+   "en": "first parent",
+   "term": "第一父",
+   "kind": "general",
+   "note": "As in git log --first-parent; 1.6 says 沿第一父的每个提交."
+  },
+  {
    "en": "follow",
    "sense": "a reference following a newer version",
    "term": "跟进",
    "kind": "toa"
+  },
+  {
+   "en": "forced sealing",
+   "term": "强制定稿",
+   "kind": "toa",
+   "note": "Sealing that lets content checks pass, for example with -f (0.2, 3.5)."
   },
   {
    "en": "form",
@@ -179,11 +295,29 @@
    "note": "How the circuit itself is written: ideal, va, rtl, transistor, composition, mixed."
   },
   {
+   "en": "format number",
+   "term": "格式号",
+   "kind": "toa",
+   "note": "The field toa of a manifest (0.2, 3.2.4)."
+  },
+  {
+   "en": "freeze",
+   "term": "冻结",
+   "kind": "toa",
+   "note": "Make an object from a copy of a draft (0.2, 7.1). Not frozen library."
+  },
+  {
    "en": "frozen library",
    "sense": "the type lib",
    "term": "冻结库",
    "kind": "toa",
    "note": "Not to be confused with library (库), the git repository."
+  },
+  {
+   "en": "frozen object",
+   "term": "冻结出的对象",
+   "kind": "toa",
+   "note": "0.2 (7.1)."
   },
   {
    "en": "gate-level netlist",
@@ -208,10 +342,22 @@
    "note": "A series of generations is 一支, not 分组."
   },
   {
+   "en": "hard rule",
+   "term": "硬规则",
+   "kind": "toa",
+   "note": "0.2 (3.5): a rule of the type check that forced sealing cannot let pass; not a content check."
+  },
+  {
    "en": "header",
    "sense": "the first line of a source list",
    "term": "头",
    "kind": "toa"
+  },
+  {
+   "en": "hierarchy separator",
+   "term": "层级的分隔符",
+   "kind": "eda",
+   "note": "Annex D of 0.2."
   },
   {
    "en": "history",
@@ -278,6 +424,12 @@
    "kind": "toa"
   },
   {
+   "en": "library left out of export",
+   "term": "不导出的库",
+   "kind": "toa",
+   "note": "0.2 (13.1). Which libraries are left out is the user's choice; a PDK is one."
+  },
+  {
    "en": "library list",
    "term": "库的清单",
    "kind": "toa",
@@ -310,7 +462,8 @@
    "avoid": [
     "环境表"
    ],
-   "kind": "toa"
+   "kind": "toa",
+   "note": "0.1 and drafts of 0.2. In 0.2 it is replaced by file lines of the workspace list (5.1, 7.6)."
   },
   {
    "en": "local path",
@@ -328,6 +481,12 @@
    "kind": "eda"
   },
   {
+   "en": "main model file",
+   "term": "模型入口文件",
+   "kind": "eda",
+   "note": "The file a simulator includes for a set of models; not the manifest (入口文件)."
+  },
+  {
    "en": "maintainer",
    "term": "维护者",
    "kind": "general"
@@ -337,6 +496,13 @@
    "term": "入口文件",
    "kind": "toa",
    "note": "The file toa.yaml."
+  },
+  {
+   "en": "mark",
+   "sense": "in a field definition",
+   "term": "标记",
+   "kind": "toa",
+   "note": "0.2 (chapter 9): the keywords toaName, toaDependency, toaPrefix, toaSealedManifest and toaDisclose. Not the latest mark (最新标记)."
   },
   {
    "en": "mean",
@@ -370,6 +536,11 @@
    "kind": "toa"
   },
   {
+   "en": "nominal corner",
+   "term": "名义角",
+   "kind": "eda"
+  },
+  {
    "en": "note",
    "sense": "one file of a notes directory",
    "term": "说明",
@@ -397,6 +568,38 @@
    "en": "object name",
    "term": "对象名",
    "kind": "toa"
+  },
+  {
+   "en": "objects published this time",
+   "term": "这一次新发布的对象",
+   "kind": "toa",
+   "note": "0.2 (5.3): those whose source lists beside them have not been tidied yet."
+  },
+  {
+   "en": "part on the directory",
+   "sense": "of the library check",
+   "term": "查目录的部分",
+   "kind": "toa",
+   "note": "0.2 (6.4): checked in a clean checkout."
+  },
+  {
+   "en": "part on the repository",
+   "sense": "of the library check",
+   "term": "查仓库的部分",
+   "kind": "toa",
+   "note": "0.2 (6.4): checked with git on the new commit."
+  },
+  {
+   "en": "person or tool running the simulation",
+   "term": "跑仿真的人或工具",
+   "kind": "toa",
+   "note": "0.2 (7.6): the user, or another tool the user uses, who runs simulations and analysis scripts on what assembling wrote; assembling runs nothing."
+  },
+  {
+   "en": "place that names objects",
+   "term": "点名对象的位置",
+   "kind": "toa",
+   "note": "0.2 (2.4, 3.5): where object names, or draft names in a draft, may be written."
   },
   {
    "en": "prefix",
@@ -430,6 +633,13 @@
    "kind": "eda"
   },
   {
+   "en": "provenance",
+   "sense": "of a fact in an index",
+   "term": "出处",
+   "kind": "toa",
+   "note": "0.2 (8.3)."
+  },
+  {
    "en": "publication branch",
    "term": "发布分支",
    "kind": "toa"
@@ -455,6 +665,13 @@
    "kind": "toa"
   },
   {
+   "en": "reference",
+   "sense": "in 0.2: an item of the field `references`",
+   "term": "参考",
+   "kind": "toa",
+   "note": "In 0.1, reference (引用) was any object name in a manifest."
+  },
+  {
    "en": "removal",
    "term": "删除",
    "kind": "toa",
@@ -472,6 +689,13 @@
    "kind": "general"
   },
   {
+   "en": "requirement",
+   "sense": "on a metric",
+   "term": "要求",
+   "kind": "toa",
+   "note": "0.2 (15.2)."
+  },
+  {
    "en": "reserved form",
    "term": "保留的形式",
    "kind": "toa"
@@ -480,6 +704,12 @@
    "en": "reverse lookup",
    "term": "反查",
    "kind": "toa"
+  },
+  {
+   "en": "run directory",
+   "term": "运行目录",
+   "kind": "toa",
+   "note": "0.2 (7.6)."
   },
   {
    "en": "sample",
@@ -493,6 +723,12 @@
    "term": "采样",
    "kind": "eda",
    "note": "How the samples of a Monte Carlo simulation are drawn (statistics.sampling)."
+  },
+  {
+   "en": "sampling plan",
+   "term": "采样计划",
+   "kind": "eda",
+   "note": "method, sampling, points and seed of statistics (0.2, 16.3)."
   },
   {
    "en": "seal",
@@ -532,6 +768,12 @@
    "term": "签名的提交",
    "kind": "toa",
    "note": "A commit signed with git's SSH or GPG signing; it shows who put an object into a library (6.3)."
+  },
+  {
+   "en": "simulator binding",
+   "term": "仿真器绑定",
+   "kind": "toa",
+   "note": "Annex D of 0.2."
   },
   {
    "en": "socket",
@@ -610,6 +852,11 @@
    "kind": "toa"
   },
   {
+   "en": "sweep value",
+   "term": "扫描值",
+   "kind": "eda"
+  },
+  {
    "en": "tag",
    "sense": "the part of a draft name after draft-",
    "term": "标签",
@@ -622,6 +869,13 @@
    "kind": "toa"
   },
   {
+   "en": "test",
+   "sense": "of a test plan",
+   "term": "test",
+   "kind": "toa",
+   "note": "Kept as the English word (0.2, chapter 15)."
+  },
+  {
    "en": "test plan",
    "term": "测试计划",
    "kind": "toa",
@@ -631,6 +885,13 @@
    "en": "testbench",
    "term": "测试用例",
    "kind": "eda"
+  },
+  {
+   "en": "tier",
+   "sense": "of matching file lines",
+   "term": "层",
+   "kind": "toa",
+   "note": "0.2 (7.6)."
   },
   {
    "en": "timestamp proof",
@@ -651,9 +912,21 @@
    "kind": "toa"
   },
   {
+   "en": "type check",
+   "term": "类型检查",
+   "kind": "toa",
+   "note": "0.2 (3.5)."
+  },
+  {
    "en": "type directory",
    "term": "类型目录",
    "kind": "toa"
+  },
+  {
+   "en": "type file",
+   "term": "类型文件",
+   "kind": "toa",
+   "note": "<prefix>.yaml in 0.2 (3.5)."
   },
   {
    "en": "type specification",
@@ -671,6 +944,13 @@
    "kind": "general"
   },
   {
+   "en": "user's own list",
+   "sense": "a source list",
+   "term": "使用者自己的表",
+   "kind": "toa",
+   "note": "0.2 (5.1): the workspace list and the lists it includes on the machine, never a list of a library. Only these give file lines."
+  },
+  {
    "en": "valid",
    "term": "合格",
    "kind": "toa"
@@ -686,6 +966,13 @@
    "sense": "the part of a history verified link by link",
    "term": "核对过的",
    "kind": "toa"
+  },
+  {
+   "en": "verified record",
+   "sense": "a removal record",
+   "term": "核对过的记录",
+   "kind": "toa",
+   "note": "0.2 (4.2): compared with the object in the previous head when added. Its opposite is 没核对过的."
   },
   {
    "en": "verify",
@@ -724,6 +1011,12 @@
    "term": "工作区清单",
    "kind": "toa",
    "note": "The file workspace.source.jsonl. 库表 in earlier drafts."
+  },
+  {
+   "en": "wrapper subcircuit",
+   "term": "包装子电路",
+   "kind": "eda",
+   "note": "0.2 (7.6)."
   },
   {
    "en": "yield",

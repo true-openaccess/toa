@@ -1,13 +1,14 @@
 <!doctype html>
-<!-- The page of the reference tool, toa. The commands, their options and the exit codes follow the
-     output of toa --help (toa 0.1.0); commands not in the tool yet are listed apart as planned.
-     Section numbers link to the standard. The same conventions as index.html. -->
+<!-- The page of the reference tool, toa 0.2.0, and its eight type tools. Commands, options, and
+     exit codes match docs/toa-commands.md (fifth draft) and `toa --help`. Section numbers link to
+     the TOA 0.2 standard. Keep ids #timestamps (linked from Gazettoa) and #options (linked from
+     agents.html). The same conventions as index.html. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>toa CLI · True-OpenAccess</title>
-<meta name="description" content="Build and use toa, the reference CLI for TOA 0.1.">
+<meta name="description" content="Download, build, and use toa 0.2.0 and its type tools, the reference CLI for TOA 0.2.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
@@ -16,7 +17,7 @@
 <script src="../assets/site.js"></script>
 </head>
 <body>
-<div class="preview-bar"><div class="wrap">Mockup of the site, phase 2: the home page, the standard, the tool, agents, translation status. The standard&#x27;s downloads are left out of the mockup.</div></div>
+<div class="preview-bar"><div class="wrap">Mockup of the site for TOA 0.2 and toa 0.2.0. The standard&#x27;s downloads are left out of the mockup.</div></div>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html" aria-label="TOA home">
@@ -25,7 +26,7 @@
     </a>
     <nav class="nav" aria-label="Pages">
       <a href="index.html">Overview</a>
-      <a href="spec/0.1/">Standard</a>
+      <a href="spec/0.2/">Standard</a>
       <a class="on" href="tools.html" aria-current="page">Tools</a>
       <a href="agents.html">Agents</a>
       <a href="https://true-openaccess.github.io/gazettoa/">Gazettoa</a>
@@ -56,13 +57,14 @@
       <div class="card-head"><h3>On this page</h3></div>
       <div class="card-body">
         <ol>
-          <li><a href="#build"><span class="n">1</span>Build from source</a></li>
-          <li><a href="#git"><span class="n">2</span>Git integration</a></li>
-          <li><a href="#library"><span class="n">3</span>Publishing a library</a></li>
-          <li><a href="#timestamps"><span class="n">4</span>Timestamping objects (suggested)</a></li>
-          <li><a href="#commands"><span class="n">5</span>Commands</a></li>
-          <li><a href="#options"><span class="n">6</span>Options and exit codes</a></li>
-          <li><a href="#planned"><span class="n">7</span>Planned commands</a></li>
+          <li><a href="#install"><span class="n">1</span>Download and install</a></li>
+          <li><a href="#build"><span class="n">2</span>Build from source</a></li>
+          <li><a href="#git"><span class="n">3</span>Git integration</a></li>
+          <li><a href="#library"><span class="n">4</span>Publishing a library</a></li>
+          <li><a href="#timestamps"><span class="n">5</span>Timestamping objects (suggested)</a></li>
+          <li><a href="#commands"><span class="n">6</span>Core commands</a></li>
+          <li><a href="#type-tools"><span class="n">7</span>Type tools</a></li>
+          <li><a href="#options"><span class="n">8</span>Options and exit codes</a></li>
         </ol>
       </div>
     </nav>
@@ -72,134 +74,169 @@
         <div class="card-body">
           <div class="kicker" style="margin:0">Reference tool</div>
           <h1><code>toa</code> CLI</h1>
-          <p>Standalone CLI (Windows, Linux, macOS) implementing TOA 0.1 to hash, verify, seal, publish, and fetch objects. MIT-licensed.</p>
+          <p>Core <code>toa</code> binary and eight type tools (<code>toa-ifc</code> … <code>toa-lib</code>) for Windows, Linux, and macOS implementing TOA 0.2. Organizes, verifies, seals, fetches, checks, and assembles objects without running simulations. MIT-licensed.</p>
           <div class="rev">
-            <span class="pill draft">Not released</span>
-            <span class="mono">toa 0.1.0 (TOA 0.1)</span>
-          </div>
-          <div class="notice">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l6.8 12H1.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.2v3.6M8 11.6v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            <p>Prebuilt binaries are not yet available. Build from source below (takes a few minutes).</p>
+            <span class="pill ok">v0.2.0</span>
+            <span class="mono">toa 0.2.0 (TOA 0.2)</span>
+            <a class="btn small primary" href="https://github.com/true-openaccess/toa/releases/tag/v0.2.0">Download v0.2.0</a>
           </div>
         </div>
       </div>
 
       <article class="card prose">
-        <h2 id="build"><span class="sec">1</span>Build from source</h2>
-        <p>Requires Rust 1.85+ and cargo (install both via <a href="https://rustup.rs">rustup</a>):</p>
+        <h2 id="install"><span class="sec">1</span>Download and install</h2>
+        <p>Prebuilt archives are published on <a href="https://github.com/true-openaccess/toa/releases/tag/v0.2.0">GitHub Releases (<code>v0.2.0</code>)</a>. Each archive contains <code>toa</code>, all eight type tools (<code>toa-ifc</code>, <code>toa-ckt</code>, <code>toa-tbn</code>, <code>toa-tpl</code>, <code>toa-evd</code>, <code>toa-adp</code>, <code>toa-doc</code>, <code>toa-lib</code>), <code>LICENSE</code>, <code>README.md</code>, <code>CHANGELOG.md</code>, and <code>THIRD-PARTY-LICENSES.txt</code>.</p>
+        <table>
+          <thead><tr><th>Platform</th><th>Archive</th></tr></thead>
+          <tbody>
+            <tr><td>Linux (x86_64, static musl)</td><td><code>toa-v0.2.0-x86_64-unknown-linux-musl.tar.gz</code></td></tr>
+            <tr><td>Linux (aarch64, static musl)</td><td><code>toa-v0.2.0-aarch64-unknown-linux-musl.tar.gz</code></td></tr>
+            <tr><td>Windows (x86_64, static MSVC)</td><td><code>toa-v0.2.0-x86_64-pc-windows-msvc.zip</code></td></tr>
+            <tr><td>macOS (Apple Silicon)</td><td><code>toa-v0.2.0-aarch64-apple-darwin.tar.gz</code></td></tr>
+            <tr><td>macOS (Intel)</td><td><code>toa-v0.2.0-x86_64-apple-darwin.tar.gz</code></td></tr>
+          </tbody>
+        </table>
+        <p>Verify the download against <code>SHA256SUMS</code> on the release page, extract the archive, and keep <code>toa</code> and all <code>toa-&lt;prefix&gt;</code> binaries together in one directory on your <code>PATH</code> (<code>toa</code> locates type tools in its own directory and absolute <code>PATH</code> entries). Confirm with:</p>
+<pre><code>$ toa --version
+toa 0.2.0 (TOA 0.2)
+git: git version 2.50.0
+toa-adp 0.2.0 (TOA 0.2): /usr/local/bin/toa-adp
+toa-ckt 0.2.0 (TOA 0.2): /usr/local/bin/toa-ckt
+…</code></pre>
+
+        <h2 id="build"><span class="sec">2</span>Build from source</h2>
+        <p>Requires Rust 1.89 or later and cargo (install via <a href="https://rustup.rs">rustup</a>):</p>
 <pre><code>git clone https://github.com/true-openaccess/toa.git
 cd toa
-cargo build --release -p toa-cli</code></pre>
-        <p>Builds a standalone binary at <code>target/release/toa</code> (<code>toa.exe</code> on Windows). Or install to PATH via cargo:</p>
-<pre><code>cargo install --path crates/toa-cli</code></pre>
-        <p>Verify the build:</p>
-<pre><code>$ toa --version
-toa 0.1.0 (TOA 0.1)</code></pre>
+cargo build --release --locked -p toa-cli</code></pre>
+        <p>This builds <code>toa</code> and all eight <code>toa-&lt;prefix&gt;</code> executables in <code>target/release/</code> (with <code>.exe</code> on Windows). Or install all nine binaries to Cargo's bin directory:</p>
+<pre><code>cargo install --path crates/toa-cli --locked</code></pre>
 
-        <h2 id="git"><span class="sec">2</span>Git integration</h2>
-        <p>TOA does not need git: <code>toa</code> computes git-compatible tree hashes itself. A local library can be any directory; a git repository is the easiest way to share one publicly.</p>
+        <h2 id="git"><span class="sec">3</span>Git integration</h2>
+        <p>TOA objects do not depend on git: <code>toa</code> computes git-compatible tree hashes itself, and local objects can live in any directory. Inside <code>toa</code>, git is used only for two things: verifying the second-pass hash when sealing or freezing inside a git repository (requires installed git 2.24+), and downloading objects or lists from repository addresses (system git 2.29+ or built-in git). Committing, branching, and pushing are always done directly with <code>git</code>.</p>
         <table>
           <thead><tr><th><code>--git=</code></th><th>Behavior</th></tr></thead>
           <tbody>
-            <tr><td><code>auto</code></td><td>Default: uses system git (2.25+) if available, otherwise built-in git.</td></tr>
-            <tr><td><code>system</code></td><td>System git from PATH.</td></tr>
-            <tr><td><code>builtin</code></td><td>Built-in git inside <code>toa</code> for reading and fetching; sealing hashes files only, and committing requires system git.</td></tr>
+            <tr><td><code>auto</code></td><td>Default: uses system git (2.29+) for downloading when available, otherwise falls back to the built-in git and prints a note.</td></tr>
+            <tr><td><code>system</code></td><td>Requires system git (2.29+) from PATH for downloading.</td></tr>
+            <tr><td><code>builtin</code></td><td>Uses built-in git (gitoxide) for fetching and indexing; note it does not support partial clone, so the first remote index fetches the full snapshot. Sealing inside a git repository still uses installed git.</td></tr>
           </tbody>
         </table>
 
-        <h2 id="library"><span class="sec">3</span>Publishing a library</h2>
-        <p>Public libraries are git repositories storing objects and the library list on the publication branch (default: <code>main</code>). Add a root <code>.gitattributes</code> to preserve exact bytes—otherwise library checks fail with <code>E_LIB_ATTRIBUTES</code>:</p>
+        <h2 id="library"><span class="sec">4</span>Publishing a library</h2>
+        <p>Public libraries are git repositories storing objects and <code>library.source.jsonl</code> on the publication branch (default: <code>main</code>). Place a root <code>.gitattributes</code> to preserve exact bytes—otherwise library checks fail with <code>E_LIB_ATTRIBUTES</code>:</p>
 <pre><code>* -text</code></pre>
-        <p>First publication from a directory with drafts and <code>.gitattributes</code>:</p>
-<pre><code>git init -b main
-toa seal             # seal drafts into hash-named objects
-toa publish --commit  # update lists, commit, and run library check
-git push              # push manually (toa never pushes)</code></pre>
-        <p>Before <code>toa seal</code>, use <code>toa status</code> to list drafts and <code>--dry-run</code> to preview changes.</p>
+        <p>Publishing updates from a library checkout (<code>toa</code> never commits or pushes):</p>
+<pre><code>toa seal ./                                                        # seal drafts into hash-named objects
+git worktree add --detach ../published origin/main                 # baseline of what is already public
+toa source . --publish --to https://github.com/example/lib.git --base ../published --latest -n
+toa source . --publish --to https://github.com/example/lib.git --base ../published --latest
+git add -A &amp;&amp; git commit -m "Publish updates"
+git worktree add --detach ../check HEAD
+toa check ../check --base ../published --types                     # verify before pushing
+git push</code></pre>
+        <p>Use <code>--rules FILE</code> with <code>toa check</code> to apply a platform's stricter rules table, and run <code>tests/ci/library-ci.sh</code> in CI to check repository-side rules (first-parent chain, SHA-1 format, git tree hashes) alongside <code>toa check</code>.</p>
 
-        <h2 id="timestamps"><span class="sec">4</span>Timestamping objects (suggested)</h2>
+        <h2 id="timestamps"><span class="sec">5</span>Timestamping objects (suggested)</h2>
         <p>A timestamp proof shows that an object name existed by some time, which helps show who published first. Only a hash is sent out, so an object can be stamped before it is public. <code>toa</code> makes no proofs; we suggest OpenTimestamps and its client <code>ots</code> (<code>pip3 install opentimestamps-client</code>), used outside the library:</p>
-<pre><code>n=ckt_876f99c0ddb9fae4aabf6b8b3b7fd59de24e7e2b
-s=my-library/ckt/strongarm-comp/sky130-razavi.g1/$n.stamps
+<pre><code>n=ckt_2aed8d24c82b6fba5ae70c1569b84b42f3bc342e
+s=my-library/$n.stamps
 # the object name, with no line end
 printf '%s' "$n" &gt; name
 # sends only a hash; writes name.ots
 ots stamp name
 # publish it beside the object
-mkdir -p "$s" &amp;&amp; cp name.ots "$s/20261125-btc.ots"
+mkdir -p "$s" &amp;&amp; cp name.ots "$s/20261201-btc.ots"
 # a few hours later: completes name.ots
 ots upgrade name.ots
 # replace the first copy, publish again
-cp name.ots "$s/20261125-btc.ots"
+cp name.ots "$s/20261201-btc.ots"
 # anyone can check it
-ots verify -f name "$s/20261125-btc.ots"</code></pre>
+ots verify -f name "$s/20261201-btc.ots"</code></pre>
         <p>It costs nothing and needs no sign-up. A proof is complete after a few hours, once the hash is in a Bitcoin block, and the time it shows is precise to a few hours. To check it, use <code>ots verify</code>, which reads the block from a Bitcoin Core node of your own (a pruned node is enough), or the in-browser verifier at <a href="https://opentimestamps.org">opentimestamps.org</a>, trusting that site. A proof shows only that the name existed by then, not who made the object.</p>
-        <p>Other proofs work too, such as an RFC 3161 time-stamp token: the standard does not restrict what the stamps directory holds (<a class="ref" href="spec/0.1/#4.3">4.3</a>).</p>
+        <p>Other proofs work too, such as an RFC 3161 time-stamp token: the standard does not restrict what the stamps directory holds (<a class="ref" href="spec/0.2/#4.3">4.3</a>).</p>
 
-        <h2 id="commands"><span class="sec">5</span>Commands</h2>
-        <p>Matches <code>toa --help</code>; numbers link to <a href="spec/0.1/">standard</a> sections.</p>
+        <h2 id="commands"><span class="sec">6</span>Core commands</h2>
+        <p>The eight core commands match <code>toa --help</code> and cover chapters 1 to 11; numbers link to <a href="spec/0.2/">standard</a> sections. <code>toa</code> keeps no cache, config file, or remembered state.</p>
 
-        <h3>Objects</h3>
+        <h3>Objects and drafts</h3>
         <table class="cmds">
           <tbody>
-            <tr><td><code>toa hash <span class="nw">[--sha256]</span> DIR...</code></td><td>Print each directory's tree hash (fails on malformed object trees). <a class="ref" href="spec/0.1/#2.2">2.2</a></td></tr>
-            <tr><td><code>toa verify <span class="nw">[--types]</span> DIR...</code></td><td>Verify object directories from files: tree structure, manifest, type/prefix match, and hash. <code>--types</code> adds standalone type-specification checks. <a class="ref" href="spec/0.1/#7.4">7.4</a></td></tr>
-            <tr><td><code>toa seal <span class="nw">[DIR]</span> <span class="nw">[--dry-run]</span> <span class="nw">[--workspace FILE]</span></code></td><td>Atomically seal all drafts under DIR: name each by its contents, and write its history and source list. <a class="ref" href="spec/0.1/#7.1">7.1</a></td></tr>
-            <tr><td><code>toa derive NAME|DIR <span class="nw">[--tag TAG]</span> <span class="nw">[--into DIR]</span> <span class="nw">[--dry-run]</span> <span class="nw">[--workspace FILE]</span> <span class="nw">[--offline]</span> <span class="nw">[--allow-host HOST]...</span> <span class="nw">[--yes]</span></code></td><td>Copy an object into a new draft whose <code>base</code> names it. The object is found and verified as <code>toa fetch</code> does, or taken from its directory; its files are copied except <code>history.json</code>. The draft is <code>&lt;prefix&gt;_draft-&lt;tag&gt;</code>: the tag is <code>--tag</code>, else the manifest's name. Needs no git. <a class="ref" href="spec/0.1/#3.4">3.4</a></td></tr>
-            <tr><td><code>toa unseal NAME <span class="nw">[--branch B]</span></code></td><td>Revert an unpublished object (and unpublished dependents) back to drafts. <a class="ref" href="spec/0.1/#7.1">7.1</a></td></tr>
-            <tr><td><code>toa status <span class="nw">[--branch B]</span></code></td><td>Read-only summary of drafts, hash mismatches, unpublished objects, and missing published objects. <a class="ref" href="spec/0.1/#7.1">7.1</a></td></tr>
+            <tr><td><code>toa new TYPE <span class="nw">[TARGET...]</span> <span class="nw">[-o DIR]</span> <span class="nw">[--name NAME]</span></code></td><td>Create an empty draft of TYPE (<code>&lt;prefix&gt;_draft-new</code> or <code>NAME</code>) with required fields marked <code>TOA-FILL-IN</code>. Given targets are added to <code>dependencies.toa</code> and matching single-prefix fields of the type file.</td></tr>
+            <tr><td><code>toa new removal TARGET... <span class="nw">[--reason TEXT]</span> <span class="nw">[--commit COMMIT]</span> <span class="nw">[--to ADDRESS]</span></code></td><td>Write a verified removal record beside each library object, copying its metadata and git sources (excluding <code>ADDRESS</code>). <a class="ref" href="spec/0.2/#4.2">4.2</a></td></tr>
+            <tr><td><code>toa draft TARGET... <span class="nw">[-r]</span> <span class="nw">[--replace]</span> <span class="nw">[-o DIR]</span> <span class="nw">[--name NAME]</span> <span class="nw">[-n]</span></code></td><td>Copy objects into drafts without altering the originals. Defaults to the next generation (<code>base</code> set to the object); <code>--replace</code> keeps the original's <code>base</code>; <code>-r</code> copies the whole dependency tree into one directory. <a class="ref" href="spec/0.2/#7.1">7.1</a></td></tr>
+            <tr><td><code>toa seal TARGET... <span class="nw">[-k]</span> <span class="nw">[-f]</span> <span class="nw">[-n]</span></code></td><td>Atomically seal drafts (or drafts directly inside a directory such as <code>./</code>) into hash-named objects: substitutes draft names at marked places, checks schemas and type tools, verifies hash twice in git repos, writes <code>history.json</code> and sidecar source list. Unchanged drafts return to their base; <code>-k</code> freezes while keeping drafts; <code>-f</code> lets content checks pass. <a class="ref" href="spec/0.2/#7.1">7.1</a></td></tr>
+            <tr><td><code>toa verify TARGET... <span class="nw">[--types]</span> <span class="nw">[--sha256]</span></code></td><td>Verify objects, drafts (showing the name they would get), directories (listing unreferenced objects and <code>.toa-tmp-*</code> leftovers), and local source lists without modifying files. <code>--types</code> runs schema and type-tool checks; <code>--sha256</code> prints cross-check hashes. <a class="ref" href="spec/0.2/#7.4">7.4</a></td></tr>
           </tbody>
         </table>
 
-        <h3>Libraries</h3>
+        <h3>Sources, fetching, checking, and indexing</h3>
         <table class="cmds">
           <tbody>
-            <tr><td><code>toa publish <span class="nw">[--to ADDRESS]</span> <span class="nw">[--branch B]</span> <span class="nw">[--commit [--sign] | --dry-run]</span> <span class="nw">[--workspace FILE]</span> <span class="nw">[--volumes]</span> <span class="nw">[--keep-latest]</span></code></td><td>Confirm no drafts, verify new objects, tidy source lists, and rebuild the library list. <code>--commit</code> commits and runs the library check (never pushes). Latest marks move to the new generations, and new series get one, unless <code>--keep-latest</code>. <a class="ref" href="spec/0.1/#7.2">7.2</a></td></tr>
-            <tr><td><code>toa latest <span class="nw">NAME|PATH... | --all</span> <span class="nw">[--off]</span> <span class="nw">[--branch B]</span> <span class="nw">[--commit [--sign] | --dry-run]</span></code></td><td>Mark objects latest in the library list, taking the mark from the other generations of their series in the same lineage; <code>--off</code> clears it. <code>--all</code> marks the newest generation of every series without a mark, for objects published before <code>toa publish</code> gave marks. <a class="ref" href="spec/0.1/#5.2">5.2</a></td></tr>
-            <tr><td><code>toa check <span class="nw">[--rev R]</span> <span class="nw">[--base B | --no-base]</span> <span class="nw">[--branch NAME]</span> <span class="nw">[--workspace FILE]</span></code></td><td>Run library checks on a commit (default: HEAD) against the publication branch tip. <a class="ref" href="spec/0.1/#6.4">6.4</a></td></tr>
-            <tr><td><code>toa remove NAME|PATH <span class="nw">[--record]</span> <span class="nw">[--reason TEXT]</span> <span class="nw">[--to ADDRESS]</span> <span class="nw">[--keep-notes]</span> <span class="nw">[--branch B]</span> <span class="nw">[--dry-run]</span></code></td><td>Remove an object copy and its sidecar files. <code>--record</code> leaves a removal record pointing to other sources. <a class="ref" href="spec/0.1/#6.5">6.5</a></td></tr>
-            <tr><td><code>toa source check FILE...</code></td><td>Validate source lists against strict publication-branch rules. <a class="ref" href="spec/0.1/#5.1">5.1</a></td></tr>
+            <tr><td><code>toa source TARGET... <span class="nw">[-d]</span> <span class="nw">[-r]</span> <span class="nw">[-c]</span> <span class="nw">[-u]</span> <span class="nw">[-o FILE]</span></code></td><td>Report where each object is (here, remote source, or missing). <code>-d</code> adds object and file dependencies; <code>-r</code> walks the dependency tree; <code>-c</code> exits 1 if anything is missing; <code>-u</code> checks for newer <code>latest</code> generations; <code>-o FILE</code> writes or updates a local source list. <a class="ref" href="spec/0.2/#5.1">5.1</a> <a class="ref" href="spec/0.2/#7.5">7.5</a></td></tr>
+            <tr><td><code>toa source LIBDIR --publish --to ADDRESS <span class="nw">[--new-address]</span> <span class="nw">[--base DIR]</span> <span class="nw">[--latest]</span> <span class="nw">[--mark NAME]...</span> <span class="nw">[--unmark NAME]...</span> <span class="nw">[-n]</span></code></td><td>Tidy a library before committing: cleans sidecar source lists, rebuilds <code>library.source.jsonl</code>, updates <code>latest</code> marks, and lists everything becoming public (objects, file dependencies, <code>toaDisclose</code> values, addresses, changes since <code>--base</code>). Never commits or pushes. <a class="ref" href="spec/0.2/#5.3">5.3</a> <a class="ref" href="spec/0.2/#7.2">7.2</a></td></tr>
+            <tr><td><code>toa fetch TARGET... <span class="nw">[-r]</span> <span class="nw">[-o DIR]</span> <span class="nw">[-p FILE]</span> <span class="nw">[-n]</span></code></td><td>Fetch objects by name from workspace sources, verifying files before writing. <code>-r</code> fetches the dependency tree; <code>-o DIR</code> writes into <code>DIR</code>; <code>-p FILE</code> prints one verified file to stdout. <a class="ref" href="spec/0.2/#7.3">7.3</a></td></tr>
+            <tr><td><code>toa check LIBDIR <span class="nw">[--base DIR]</span> <span class="nw">[--types]</span> <span class="nw">[--rules FILE]...</span></code></td><td>Run directory-side library checks on a checkout (never reads git). <code>--base</code> compares notes, removal records, and changes against a published baseline; <code>--types</code> runs type checks; <code>--rules</code> applies stricter rules tables. <a class="ref" href="spec/0.2/#6.4">6.4</a></td></tr>
+            <tr><td><code>toa index <span class="nw">[-o DIR]</span> <span class="nw">[--full]</span> <span class="nw">[--follow-includes]</span></code></td><td>Build a sharded JSON index of every library included by the workspace, recording reverse lookups, lineage, and <code>first_seen</code> times without reading git commits. <a class="ref" href="spec/0.2/#8.2">8.2</a> <a class="ref" href="spec/0.2/#8.3">8.3</a></td></tr>
           </tbody>
         </table>
 
-        <h3>Retrieval &amp; indexing</h3>
+        <h2 id="type-tools"><span class="sec">7</span>Type tools</h2>
+        <p>Each standard type has a companion executable: <code>toa-ifc</code>, <code>toa-ckt</code>, <code>toa-tbn</code>, <code>toa-tpl</code>, <code>toa-evd</code>, <code>toa-adp</code>, <code>toa-doc</code>, and <code>toa-lib</code>. Run them directly or via <code>toa &lt;prefix&gt; ...</code> (for example, <code>toa ckt check X</code>). None of them runs simulations or analysis scripts; assembly writes a handoff file <code>toa-run.json</code> for the user or agent running the simulator.</p>
         <table class="cmds">
           <tbody>
-            <tr><td><code>toa fetch NAME... <span class="nw">[--into DIR]</span> <span class="nw">[--workspace FILE]</span> <span class="nw">[--offline]</span> <span class="nw">[--allow-host HOST]...</span> <span class="nw">[--yes]</span></code></td><td>Fetch objects by name from local storage, then workspace-list sources, verifying files before writing. Unlisted hosts prompt or require <code>--allow-host</code>. <a class="ref" href="spec/0.1/#7.3">7.3</a></td></tr>
-            <tr><td><code>toa cat NAME PATH <span class="nw">[--workspace FILE]</span> <span class="nw">[--offline]</span> <span class="nw">[--allow-host HOST]...</span></code></td><td>Locate and verify an object (like <code>toa fetch</code>), then print one file to stdout.</td></tr>
-            <tr><td><code>toa index <span class="nw">[--workspace FILE]</span> <span class="nw">[--out DIR]</span> <span class="nw">[--full]</span> <span class="nw">[--follow-includes]</span> <span class="nw">[--offline]</span> <span class="nw">[--allow-host HOST]...</span></code></td><td>Index all libraries included in the workspace list (non-interactive). <a class="ref" href="spec/0.1/#8.2">8.2</a></td></tr>
+            <tr><td><code>toa-&lt;prefix&gt; check TARGET...</code></td><td>Run type checks from the type's chapter: text hard rules (<code>forceable: false</code>) and content checks (<code>forceable: true</code>), plus field-definition rules when run standalone. Calls <code>rnl</code> for RNL symbols and netlists when installed. <a class="ref" href="spec/0.2/#3.5">3.5</a></td></tr>
+            <tr><td><code>toa-&lt;prefix&gt; label TARGET...</code></td><td>Suggest a readable name for each object or draft according to its type specification. <a class="ref" href="spec/0.2/#6.2">6.2</a></td></tr>
+            <tr><td><code>toa-&lt;prefix&gt; schema</code>, <code>template</code></td><td>Print the type's JSON Schema field definition or empty draft template files to stdout. <a class="ref" href="spec/0.2/#9">9</a></td></tr>
+            <tr><td><code>toa-ckt assemble CKT <span class="nw">[-o DIR]</span> <span class="nw">[-n]</span></code></td><td>Write the circuit's full dependency tree as one renamed set of netlists and <code>toa-run.json</code> (<code>kind: circuit</code>) for LVS, schematics, or downstream tools. <a class="ref" href="spec/0.2/#7.6">7.6</a> <a class="ref" href="spec/0.2/#13">13</a></td></tr>
+            <tr><td><code>toa-tpl tests PLAN</code></td><td>List every expanded test name and its combined inputs, with the config each value came from. <a class="ref" href="spec/0.2/#15">15</a></td></tr>
+            <tr><td><code>toa-tpl assemble PLAN <span class="nw">[-t TEST]...</span> <span class="nw">[-k [-f] [--no-plan]]</span> <span class="nw">[-o DIR]</span> <span class="nw">[-n]</span> <span class="nw">[--sample K]</span> <span class="nw">[--mode each|batch]</span> <span class="nw">[--lang-switch]</span></code></td><td>Create a run directory and <code>toa-run.json</code> for each test (renamed netlists, wrapper subcircuit, probes, models, conditions). <code>-k</code> freezes drafts first so the run can produce an evidence record; supports Monte Carlo <code>each</code>/<code>batch</code> modes and Spectre/SPICE <code>--lang-switch</code>. <a class="ref" href="spec/0.2/#7.6">7.6</a> <a class="ref" href="spec/0.2/#15">15</a></td></tr>
+            <tr><td><code>toa-evd check --fix DRAFT...</code></td><td>Compute Monte Carlo statistics (<code>n</code>, <code>failed</code>, <code>mean</code>, <code>sigma</code>, <code>min</code>, <code>max</code>) from <code>evidence/samples.csv</code> in IEEE 754 binary64, update <code>evd.yaml</code> in place, and run full checks. <a class="ref" href="spec/0.2/#16.3">16.3</a></td></tr>
+            <tr><td><code>toa-evd new RUNDIR <span class="nw">[-o DIR]</span></code></td><td>Verify an official run directory (<code>kind: run</code>) against its <code>toa-run.json</code> and create an evidence record draft with inputs filled in and results marked <code>TOA-FILL-IN</code>. <a class="ref" href="spec/0.2/#16">16</a></td></tr>
+            <tr><td><code>toa-evd assemble RECORD <span class="nw">[-o DIR]</span> <span class="nw">[-n]</span> <span class="nw">[--sample K]</span> <span class="nw">[--mode each|batch]</span> <span class="nw">[--lang-switch]</span></code></td><td>Write out a record's inputs into a fresh official run directory to reproduce it. <a class="ref" href="spec/0.2/#7.6">7.6</a> <a class="ref" href="spec/0.2/#16">16</a></td></tr>
+            <tr><td><code>toa-evd compare A B</code></td><td>Compare two evidence records of the same testbench: <code>same</code>, <code>different</code>, <code>insufficient</code>, or side-by-side <code>statistics</code> for Monte Carlo records with different inputs. <a class="ref" href="spec/0.2/#16.4">16.4</a></td></tr>
           </tbody>
         </table>
 
-        <h2 id="options"><span class="sec">6</span>Options and exit codes</h2>
+        <h2 id="options"><span class="sec">8</span>Options and exit codes</h2>
+        <p>Global options apply to <code>toa</code> and every type tool, before or after the subcommand. Short options can be combined (<code>-drc</code>) and keep the same meaning everywhere.</p>
         <table>
+          <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
           <tbody>
-            <tr><td><code>--json</code></td><td>Emit JSON Lines to stdout for scripts and agents.</td></tr>
-            <tr><td><code>-C DIR</code></td><td>Run with DIR as working directory.</td></tr>
-            <tr><td><code>--git=auto|system|builtin</code></td><td>Select git backend; see <a href="#git">Git integration</a>.</td></tr>
-            <tr><td><code>--version</code>, <code>--help</code></td><td>Print tool/TOA version or help.</td></tr>
+            <tr><td><code>-C DIR</code></td><td>Run as if started in <code>DIR</code>.</td></tr>
+            <tr><td><code>-w, --workspace W</code></td><td>Add a source list (<code>*.source.jsonl</code>), a local directory, or a library address (<code>https://</code>, <code>ssh://</code>); repeatable. Adds to the default <code>workspace.source.jsonl</code> in the current directory.</td></tr>
+            <tr><td><code>--no-workspace</code></td><td>Ignore the default <code>workspace.source.jsonl</code> in the current directory.</td></tr>
+            <tr><td><code>--offline</code></td><td>Connect to no remote host.</td></tr>
+            <tr><td><code>--allow-host HOST</code>, <code>-y, --yes</code></td><td>Allow connecting to <code>HOST</code> (repeatable) or all hosts for this run only (never remembered).</td></tr>
+            <tr><td><code>--tool-timeout SECONDS</code></td><td>Stop a type-tool or <code>rnl</code> call after <code>SECONDS</code> (1 or more) and mark that step <code>incomplete</code>.</td></tr>
+            <tr><td><code>--json</code></td><td>Emit JSON Lines to stdout, ending in a <code>result</code> object with <code>status</code>, <code>ok</code>, counts, <code>unchecked</code>, and <code>why</code>.</td></tr>
+            <tr><td><code>--git=auto|system|builtin</code></td><td>Select git backend for downloading; see <a href="#git">Git integration</a>.</td></tr>
+            <tr><td><code>-V, --version</code>, <code>-h, --help</code></td><td>Print version (including TOA version, git, and found type tools) or help.</td></tr>
+          </tbody>
+        </table>
+        <table>
+          <thead><tr><th>Short option</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>-r</code> / <code>--recursive</code></td><td>Walk the whole dependency tree along <code>dependencies.toa</code>.</td></tr>
+            <tr><td><code>-d</code> / <code>--deps</code></td><td>Include object and file dependencies.</td></tr>
+            <tr><td><code>-c</code> / <code>--check</code></td><td>Check only; report readiness via exit code.</td></tr>
+            <tr><td><code>-o</code> / <code>--out PATH</code></td><td>Output file or directory.</td></tr>
+            <tr><td><code>-n</code> / <code>--dry-run</code></td><td>Preview actions and problems without changing files.</td></tr>
+            <tr><td><code>-f</code> / <code>--force</code></td><td>Allow forceable content-check errors when sealing or freezing.</td></tr>
+            <tr><td><code>-k</code> / <code>--keep</code></td><td>Freeze copies into objects while keeping drafts editable.</td></tr>
+            <tr><td><code>-p</code> / <code>--print FILE</code></td><td>Print one verified file of an object to stdout.</td></tr>
+            <tr><td><code>-u</code> / <code>--updates</code></td><td>List newer generations marked <code>latest</code>.</td></tr>
+            <tr><td><code>-t</code> / <code>--test NAME</code></td><td>Select specific test(s) in <code>toa-tpl assemble</code>.</td></tr>
           </tbody>
         </table>
         <table>
           <thead><tr><th>Exit code</th><th>Meaning</th></tr></thead>
           <tbody>
-            <tr><td><code>0</code></td><td>Success.</td></tr>
-            <tr><td><code>1</code></td><td>Problems found.</td></tr>
-            <tr><td><code>2</code></td><td>Usage error.</td></tr>
-            <tr><td><code>3</code></td><td>Runtime error (missing required git or unreadable files).</td></tr>
-            <tr><td><code>4</code></td><td>Fetch failed (not found, offline, or host disallowed).</td></tr>
-          </tbody>
-        </table>
-
-        <h2 id="planned"><span class="sec">7</span>Planned commands</h2>
-        <p>Not yet implemented. Until <code>toa new</code> is, write a new draft directory by hand; to start from an existing object, use <code>toa derive</code>.</p>
-        <table class="cmds">
-          <tbody>
-            <tr><td><code>toa new</code> <span class="pill plain">planned</span></td><td>Scaffold a new draft with a template manifest.</td></tr>
-            <tr><td><code>toa show</code>, <code>toa tree</code> <span class="pill plain">planned</span></td><td>Inspect manifest fields, references, and sidecar files; display the dependency tree.</td></tr>
-            <tr><td><code>toa where</code>, <code>toa used-by</code>, <code>toa updates</code> <span class="pill plain">planned</span></td><td>Locate sources; list reverse references; check for newer generations.</td></tr>
-            <tr><td><code>toa catalog</code>, <code>toa note</code>, <code>toa source expand</code> <span class="pill plain">planned</span></td><td>Rebuild the library list; attach a note; expand included source lists.</td></tr>
-            <tr><td><code>toa hook install</code> <span class="pill plain">planned</span></td><td>Install an optional check-only commit hook.</td></tr>
+            <tr><td><code>0</code></td><td>Done, no errors (warnings allowed).</td></tr>
+            <tr><td><code>1</code></td><td>Problems found or incomplete (check <code>status</code> in the final <code>--json</code> line).</td></tr>
+            <tr><td><code>2</code></td><td>Usage error, unreadable rules table, or unreadable <code>-w FILE</code> source list.</td></tr>
+            <tr><td><code>130</code></td><td>Interrupted (Ctrl-C); file-modifying commands roll back.</td></tr>
+            <tr><td><code>141</code></td><td>Output pipe closed early (e.g., <code>| head -1</code>); command finishes cleanly without error.</td></tr>
           </tbody>
         </table>
       </article>
@@ -211,7 +248,7 @@ ots verify -f name "$s/20261125-btc.ots"</code></pre>
   <div class="wrap">
     <div>TOA, True-OpenAccess. Code MIT · text CC-BY-4.0 · data CC0-1.0. The English text of the standard is normative.</div>
     <nav aria-label="Footer">
-      <a href="spec/0.1/">Standard</a>
+      <a href="spec/0.2/">Standard</a>
       <a href="tools.html">Tools</a>
       <a href="agents.html">Agents</a>
       <a href="../llms.txt">llms.txt</a>

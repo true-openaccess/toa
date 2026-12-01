@@ -12,9 +12,10 @@
      fig-n, drawn upright, for phones. The panel on the left shows only the one or two commands that
      matter, large, each with a line or two of what it returns: not a whole terminal.
 
-     Object names: ifc_12ad57c5... and ckt_876f99c0... are real, the interface and circuit of the
-     official example rebuilt with the 0.1 type names and hashed by toa; so is 6d99388d..., the same
-     circuit with w=4u changed to w=5u. The other names in the tour are made up. -->
+     Object names: ifc_525dcfcb..., ckt_2aed8d24..., tbn_35e15e04..., and lib_765ea155... are real,
+     from toa/examples/official/ (TOA 0.2), verified by toa 0.2.0; 0ecb7acc... is ckt_2aed8d24...
+     with w=4u changed to w=5u in place, and ckt_4b501617... is a draft copied from it with that
+     edit. The other names in the tour are illustrative. -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -38,7 +39,7 @@
     <marker id="ah-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow-w" d="M0 0L10 5L0 10z"/></marker>
   </defs>
 </svg>
-<div class="preview-bar"><div class="wrap">Mockup of the site, phase 2: the home page, the standard, the tool, agents, translation status. The standard&#x27;s downloads are left out of the mockup. Preview of Chinese (Simplified), a language not yet published: the published site offers it in no menu.</div></div>
+<div class="preview-bar"><div class="wrap">Mockup of the site for TOA 0.2 and toa 0.2.0. The standard&#x27;s downloads are left out of the mockup. Preview of Chinese (Simplified), a language not yet published: the published site offers it in no menu.</div></div>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html" aria-label="TOA 首页">
@@ -47,7 +48,7 @@
     </a>
     <nav class="nav" aria-label="页面">
       <a class="on" href="index.html" aria-current="page">概览</a>
-      <a href="spec/0.1/">标准</a>
+      <a href="spec/0.2/">标准</a>
       <a href="tools.html">工具</a>
       <a href="agents.html">Agent</a>
       <a href="https://true-openaccess.github.io/gazettoa/">Gazettoa</a>
@@ -77,22 +78,22 @@
     <div class="wrap" style="display:block">
       <div class="hero-top">
         <div class="hero-lead">
-          <div class="kicker">True-OpenAccess<span class="chip warn">TOA 0.1 · 草稿</span></div>
+          <div class="kicker">True-OpenAccess<span class="chip ok">TOA 0.2</span></div>
           <h1>TOA：真正开放的电路设计对象标准</h1>
           <p class="def">Agent 原生可读，且可安全、不被篡改地公开分享的设计对象。</p>
           <div class="actions">
             <a class="btn primary" href="#tour">工作原理</a>
-            <a class="btn" href="spec/0.1/">阅读标准</a>
-            <a class="btn" href="https://github.com/true-openaccess/toa">查看源码</a>
+            <a class="btn" href="spec/0.2/">阅读标准</a>
+            <a class="btn" href="tools.html">下载工具</a>
           </div>
         </div>
 
         <dl class="plate" aria-label="项目状态">
           <div class="main"><dt>项目</dt><dd>TOA <small>True-OpenAccess</small></dd></div>
           <div><dt>定位</dt><dd>电路设计对象标准</dd></div>
-          <div><dt>标准</dt><dd>TOA 0.1 <span class="pill draft">草稿</span></dd></div>
-          <div><dt>工具</dt><dd><code>toa</code>，开发中</dd></div>
-          <div><dt>发布</dt><dd>暂无</dd></div>
+          <div><dt>标准</dt><dd>TOA 0.2 <span class="pill ok">已发布</span></dd></div>
+          <div><dt>工具</dt><dd><code>toa</code> 0.2.0</dd></div>
+          <div><dt>发布</dt><dd><a href="https://github.com/true-openaccess/toa/releases/tag/v0.2.0">v0.2.0</a></dd></div>
           <div><dt>许可证</dt><dd>代码 MIT · 文本 CC-BY-4.0 · 数据 CC0-1.0</dd></div>
         </dl>
       </div>
@@ -129,13 +130,13 @@
               <div class="keys">
                 <div class="key">
                   <p class="when">将草稿定稿：</p>
-                  <code class="cmd fade" data-at="1">toa seal</code>
-                  <p class="out fade" data-at="2">ckt_draft-razavi → <b class="h">ckt_876f99c0…</b></p>
+                  <code class="cmd fade" data-at="1">toa seal ./</code>
+                  <p class="out fade" data-at="2">ckt_draft-razavi → <b class="h">ckt_2aed8d24…</b></p>
                 </div>
                 <div class="key">
-                  <p class="when fade" data-at="4">复制后将 w=4u 改为 w=5u 并重算哈希：</p>
-                  <code class="cmd fade" data-at="5">toa hash copy/</code>
-                  <p class="out fade" data-at="5"><b class="h">6d99388d…</b> <span class="note">新对象，新名称</span></p>
+                  <p class="when fade" data-at="4">复制为草稿，将 w=4u 改为 w=5u 后预览新名：</p>
+                  <code class="cmd fade" data-at="5">toa verify ckt_draft-edit/</code>
+                  <p class="out fade" data-at="5"><b class="h">ckt_4b501617…</b> <span class="note">新对象，新名称</span></p>
                 </div>
               </div>
             </div>
@@ -159,7 +160,7 @@
                 <g class="fade" data-at="2">
                   <rect class="box" x="424" y="57" width="164" height="42" rx="21"/>
                   <rect class="ico" x="439" y="76" width="12" height="10" rx="2"/><path class="ico" d="M441 76v-3a4 4 0 0 1 8 0v3"/>
-                  <text class="mono hs b" x="459" y="83">ckt_876f99c0…</text>
+                  <text class="mono hs b" x="459" y="83">ckt_2aed8d24…</text>
                   <text class="sm mu" x="506" y="121" text-anchor="middle">对象名</text>
                 </g>
                 <g class="fade move" data-at="3" style="--dy:-170px">
@@ -181,7 +182,7 @@
                 <g class="fade" data-at="5">
                   <rect class="box" x="424" y="227" width="164" height="42" rx="21"/>
                   <rect class="ico" x="439" y="246" width="12" height="10" rx="2"/><path class="ico" d="M441 246v-3a4 4 0 0 1 8 0v3"/>
-                  <text class="mono hs b" x="459" y="253">ckt_6d99388d…</text>
+                  <text class="mono hs b" x="459" y="253">ckt_4b501617…</text>
                   <text class="sm mu" x="506" y="291" text-anchor="middle">新对象，新名称</text>
                 </g>
                 <g class="fade" data-at="6">
@@ -206,7 +207,7 @@
                 <path class="la fade draw" data-at="2" pathLength="100" d="M262 84V104" marker-end="url(#ah-a)"/>
                 <g class="fade" data-at="2">
                   <rect class="box" x="190" y="108" width="144" height="36" rx="18"/>
-                  <text class="mono hs b sm" x="262" y="131" text-anchor="middle">ckt_876f99c0…</text>
+                  <text class="mono hs b sm" x="262" y="131" text-anchor="middle">ckt_2aed8d24…</text>
                 </g>
                 <g class="fade" data-at="6">
                   <circle class="okc" cx="330" cy="110" r="10"/><path class="mk" d="M325 110l4 4 7-8"/>
@@ -230,7 +231,7 @@
                 <path class="la fade draw" data-at="5" pathLength="100" d="M262 264V284" marker-end="url(#ah-a)"/>
                 <g class="fade" data-at="5">
                   <rect class="box" x="190" y="288" width="144" height="36" rx="18"/>
-                  <text class="mono hs b sm" x="262" y="311" text-anchor="middle">ckt_6d99388d…</text>
+                  <text class="mono hs b sm" x="262" y="311" text-anchor="middle">ckt_4b501617…</text>
                   <text class="xs mu" x="262" y="342" text-anchor="middle">新对象，新名称</text>
                 </g>
               </svg>
@@ -246,25 +247,25 @@
         <article class="tstep" id="ts-2" role="tabpanel" aria-labelledby="tt-2">
           <header class="tstep-head">
             <h3>对象自组织</h3>
-            <p>对象按名字引用它用到的对象，完整设计可以跨库组装，不需要集中的库表。</p>
+            <p>每个对象在 <code>toa.yaml</code> 中按名字写明依赖，完整设计可以跨库组装，不需要集中的库表。</p>
           </header>
           <div class="tstep-body">
             <div class="tpanel">
               <div class="ph"><span>toa.yaml</span><span class="faint">节选</span></div>
               <div class="tcode big">
+                <span class="l"><i class="k">toa:</i> 1</span>
                 <span class="l"><i class="k">type:</i> ckt</span>
-                <span class="l lit" data-at="2"><i class="k">ifc:</i> <i class="h">ifc_12ad57c5…</i></span>
-                <span class="l"><i class="k">uses:</i></span>
-                <span class="l">  <i class="k">latch:</i></span>
-                <span class="l lit" data-at="2">    <i class="k">ifc:</i> <i class="h">ifc_1f0c663d…</i></span>
-                <span class="l lit" data-at="2">    <i class="k">ckt:</i> <i class="h">ckt_01a3e82c…</i></span>
+                <span class="l"><i class="k">dependencies:</i></span>
+                <span class="l">  <i class="k">toa:</i></span>
+                <span class="l lit" data-at="2">  - <i class="h">ifc_525dcfcb…</i></span>
+                <span class="l lit" data-at="2">  - <i class="h">ckt_01a3e82c…</i></span>
               </div>
-              <p class="keynote fade" data-at="2">高亮行按哈希引用其他对象。</p>
+              <p class="keynote fade" data-at="2">高亮行按内容哈希写明依赖对象。</p>
             </div>
             <div class="tpanel tfig">
               <div class="ph"><span>示意图</span></div>
               <svg class="dg fig-w" viewBox="0 0 600 370" role="img" aria-labelledby="ts2-t">
-                <title id="ts2-t">六个对象沿引用组装：验证记录连向电路网表与测试用例，电路网表连向模块定义与锁存器的电路网表。</title>
+                <title id="ts2-t">六个对象沿依赖组装：验证记录连向电路网表与测试用例，电路网表连向模块定义与锁存器的电路网表。</title>
                 <path class="ln fade draw" data-at="2" pathLength="100" d="M300 150V80" marker-end="url(#ah-n)"/>
                 <path class="ln fade draw" data-at="2" pathLength="100" d="M500 150V80" marker-end="url(#ah-n)"/>
                 <path class="ln fade draw" data-at="2" pathLength="100" d="M375 176H421" marker-end="url(#ah-n)"/>
@@ -278,12 +279,12 @@
                   <text class="mono xs acc" x="398" y="194" text-anchor="middle">uses</text>
                   <text class="mono xs acc" x="106" y="104">ifc</text>
                   <text class="mono xs acc" x="272" y="252">dut</text>
-                  <text class="mono xs acc" x="128" y="252" text-anchor="end">tbs</text>
+                  <text class="mono xs acc" x="128" y="252" text-anchor="end">tbn</text>
                 </g>
                 <g class="move" data-at="1" style="--dx:155px;--dy:236px;--r:-6deg">
                   <rect class="box" x="225" y="24" width="150" height="52" rx="8"/>
                   <text class="sm b" x="300" y="45" text-anchor="middle">模块定义</text>
-                  <text class="mono xs hs" x="300" y="64" text-anchor="middle">ifc_12ad57c5…</text>
+                  <text class="mono xs hs" x="300" y="64" text-anchor="middle">ifc_525dcfcb…</text>
                 </g>
                 <g class="move" data-at="1" style="--dx:-385px;--dy:16px;--r:5deg">
                   <rect class="box" x="425" y="24" width="150" height="52" rx="8"/>
@@ -293,7 +294,7 @@
                 <g class="move" data-at="1" style="--dx:405px;--dy:-30px;--r:4deg">
                   <rect class="box" x="25" y="150" width="150" height="52" rx="8"/>
                   <text class="sm b" x="100" y="171" text-anchor="middle">测试用例</text>
-                  <text class="mono xs hs" x="100" y="190" text-anchor="middle">tb_4b65fa3e…</text>
+                  <text class="mono xs hs" x="100" y="190" text-anchor="middle">tbn_35e15e04…</text>
                 </g>
                 <g class="move" data-at="1" style="--dx:-195px;--dy:100px;--r:-4deg">
                   <rect class="abox" x="225" y="150" width="150" height="52" rx="8"/>
@@ -312,11 +313,11 @@
                 </g>
                 <g class="fade" data-at="3">
                   <rect class="ld" x="10" y="10" width="580" height="334" rx="12"/>
-                  <text class="sm acc b" x="586" y="362" text-anchor="end">顺着引用找齐每个部分</text>
+                  <text class="sm acc b" x="586" y="362" text-anchor="end">顺着依赖找齐每个部分</text>
                 </g>
               </svg>
               <svg class="dg fig-n" viewBox="0 0 340 330" role="img" aria-labelledby="ts2-n">
-                <title id="ts2-n">六个对象沿引用组装：验证记录连向电路网表与测试用例，电路网表连向模块定义与锁存器的电路网表。</title>
+                <title id="ts2-n">六个对象沿依赖组装：验证记录连向电路网表与测试用例，电路网表连向模块定义与锁存器的电路网表。</title>
                 <path class="ln fade draw" data-at="2" pathLength="100" d="M170 120V66" marker-end="url(#ah-n)"/>
                 <path class="ln fade draw" data-at="2" pathLength="100" d="M284 120V66" marker-end="url(#ah-n)"/>
                 <path class="ln fade draw" data-at="2" pathLength="100" d="M222 145H228" marker-end="url(#ah-n)"/>
@@ -328,12 +329,12 @@
                   <text class="mono xs acc" x="289" y="98">ifc</text>
                   <text class="mono xs acc" x="61" y="82">ifc</text>
                   <text class="mono xs acc" x="156" y="212">dut</text>
-                  <text class="mono xs acc" x="74" y="212" text-anchor="end">tbs</text>
+                  <text class="mono xs acc" x="74" y="212" text-anchor="end">tbn</text>
                 </g>
                 <g class="move" data-at="1" style="--dx:-60px;--dy:220px;--r:-6deg">
                   <rect class="box" x="118" y="12" width="104" height="50" rx="7"/>
                   <text class="xs b" x="170" y="32" text-anchor="middle">模块定义</text>
-                  <text class="mono xs hs" x="170" y="50" text-anchor="middle">ifc_12ad…</text>
+                  <text class="mono xs hs" x="170" y="50" text-anchor="middle">ifc_525d…</text>
                 </g>
                 <g class="move" data-at="1" style="--dx:-226px;--dy:110px;--r:5deg">
                   <rect class="box" x="232" y="12" width="104" height="50" rx="7"/>
@@ -343,7 +344,7 @@
                 <g class="move" data-at="1" style="--dx:230px;--dy:-100px;--r:4deg">
                   <rect class="box" x="4" y="120" width="104" height="50" rx="7"/>
                   <text class="xs b" x="56" y="140" text-anchor="middle">测试用例</text>
-                  <text class="mono xs hs" x="56" y="158" text-anchor="middle">tb_4b65…</text>
+                  <text class="mono xs hs" x="56" y="158" text-anchor="middle">tbn_35e1…</text>
                 </g>
                 <g class="move" data-at="1" style="--dx:-110px;--dy:-100px;--r:-4deg">
                   <rect class="abox" x="118" y="120" width="104" height="50" rx="7"/>
@@ -362,13 +363,13 @@
                 </g>
                 <g class="fade" data-at="3">
                   <rect class="ld" x="1" y="4" width="338" height="290" rx="10"/>
-                  <text class="xs acc b" x="336" y="314" text-anchor="end">顺着引用找齐每个部分</text>
+                  <text class="xs acc b" x="336" y="314" text-anchor="end">顺着依赖找齐每个部分</text>
                 </g>
               </svg>
             </div>
           </div>
           <ul class="tlist">
-            <li class="fade" data-at="3"><span class="i ok">✓</span><span>引用写明设计需要的每个部分，不论存在哪个库。<code>toa fetch</code> 按名字逐个取回；自动顺着引用取齐还在计划中。</span></li>
+            <li class="fade" data-at="3"><span class="i ok">✓</span><span><code>dependencies.toa</code> 写明设计跨库需要的每个对象，不分类型。<code>toa fetch -r</code> 自动取回并核对整棵依赖树。</span></li>
             <li class="fade" data-at="1"><span class="i info">i</span><span>旁挂来源表只提示去哪里取，取到的内容由对象名核对。</span></li>
           </ul>
         </article>
@@ -385,13 +386,13 @@
               <div class="keys">
                 <div class="key">
                   <p class="when">核对对象完整性：</p>
-                  <code class="cmd">toa verify ckt_876f99c0…/</code>
+                  <code class="cmd">toa verify ckt_2aed8d24…/</code>
                   <p class="out fade" data-at="1"><span class="tag ok">ok</span></p>
                 </div>
                 <div class="key">
                   <p class="when fade" data-at="2">镜像被篡改 1 字节：</p>
-                  <code class="cmd fade" data-at="2">toa verify mirror/ckt_876f99c0…/</code>
-                  <p class="out fade" data-at="2"><span class="tag bad">error</span> E_NAME_MISMATCH<span class="sub">the files hash to <b class="h">6d99388d…</b></span></p>
+                  <code class="cmd fade" data-at="2">toa verify mirror/ckt_2aed8d24…/</code>
+                  <p class="out fade" data-at="2"><span class="tag bad">error</span> E_NAME_MISMATCH<span class="sub">the files hash to <b class="h">0ecb7acc…</b></span></p>
                 </div>
               </div>
             </div>
@@ -401,10 +402,10 @@
                 <title id="ts3-t">三个对象由 base 与 dut 成链。篡改副本核对失败；修改派生新链，原链不变；多副本防丢失。</title>
                 <g>
                   <rect class="box" x="20" y="36" width="150" height="56" rx="8"/>
-                  <text class="sm b" x="95" y="58" text-anchor="middle">sky130-razavi.g1</text>
-                  <text class="mono xs hs" x="95" y="78" text-anchor="middle">ckt_876f99c0…</text>
+                  <text class="sm b" x="95" y="58" text-anchor="middle">razavi.g1</text>
+                  <text class="mono xs hs" x="95" y="78" text-anchor="middle">ckt_2aed8d24…</text>
                   <rect class="box" x="225" y="36" width="150" height="56" rx="8"/>
-                  <text class="sm b" x="300" y="58" text-anchor="middle">sky130-razavi.g2</text>
+                  <text class="sm b" x="300" y="58" text-anchor="middle">razavi.g2</text>
                   <text class="mono xs hs" x="300" y="78" text-anchor="middle">ckt_1ec6249c…</text>
                   <rect class="box" x="430" y="36" width="150" height="56" rx="8"/>
                   <text class="sm b" x="505" y="58" text-anchor="middle">验证记录</text>
@@ -419,7 +420,7 @@
                   <path class="lb" d="M95 92V134" marker-end="url(#ah-b)"/>
                   <rect class="tbox" x="20" y="140" width="150" height="56" rx="8"/>
                   <text class="sm b" x="95" y="162" text-anchor="middle">篡改副本</text>
-                  <text class="mono xs hs" x="95" y="182" text-anchor="middle">ckt_876f99c0…</text>
+                  <text class="mono xs hs" x="95" y="182" text-anchor="middle">ckt_2aed8d24…</text>
                   <circle class="badc" cx="168" cy="142" r="10"/><path class="mk" d="M164 138l8 8M172 138l-8 8"/>
                   <text class="sm badt b" x="190" y="164">哈希不匹配：</text>
                   <text class="sm badt b" x="190" y="184">工具一律拒收</text>
@@ -427,7 +428,7 @@
                 <g class="fade" data-at="3">
                   <rect class="ghost" x="20" y="140" width="150" height="56" rx="8"/>
                   <text class="sm b" x="95" y="162" text-anchor="middle">g1（已改）</text>
-                  <text class="mono xs hs" x="95" y="182" text-anchor="middle">ckt_6d99388d…</text>
+                  <text class="mono xs hs" x="95" y="182" text-anchor="middle">ckt_0ecb7acc…</text>
                   <rect class="ghost" x="225" y="140" width="150" height="56" rx="8"/>
                   <text class="sm b" x="300" y="162" text-anchor="middle">g2（重定稿）</text>
                   <text class="mono xs hs" x="300" y="182" text-anchor="middle">ckt_c41d8a09…</text>
@@ -473,7 +474,7 @@
                 <g>
                   <rect class="box" x="4" y="10" width="100" height="50" rx="7"/>
                   <text class="xs b" x="54" y="30" text-anchor="middle">g1</text>
-                  <text class="mono xs hs" x="54" y="48" text-anchor="middle">ckt_876f…</text>
+                  <text class="mono xs hs" x="54" y="48" text-anchor="middle">ckt_2aed…</text>
                   <rect class="box" x="120" y="10" width="100" height="50" rx="7"/>
                   <text class="xs b" x="170" y="30" text-anchor="middle">g2</text>
                   <text class="mono xs hs" x="170" y="48" text-anchor="middle">ckt_1ec6…</text>
@@ -487,7 +488,7 @@
                   <path class="lb" d="M54 60V86" marker-end="url(#ah-b)"/>
                   <rect class="tbox" x="4" y="90" width="100" height="50" rx="7"/>
                   <text class="xs b" x="54" y="110" text-anchor="middle">篡改副本</text>
-                  <text class="mono xs hs" x="54" y="128" text-anchor="middle">ckt_876f…</text>
+                  <text class="mono xs hs" x="54" y="128" text-anchor="middle">ckt_2aed…</text>
                   <circle class="badc" cx="102" cy="92" r="9"/><path class="mk" d="M98 88l8 8M106 88l-8 8"/>
                   <text class="xs badt b" x="120" y="112">哈希不匹配：</text>
                   <text class="xs badt b" x="120" y="128">工具一律拒收</text>
@@ -495,7 +496,7 @@
                 <g class="fade" data-at="3">
                   <rect class="ghost" x="4" y="90" width="100" height="50" rx="7"/>
                   <text class="xs b" x="54" y="110" text-anchor="middle">g1（已改）</text>
-                  <text class="mono xs hs" x="54" y="128" text-anchor="middle">ckt_6d99…</text>
+                  <text class="mono xs hs" x="54" y="128" text-anchor="middle">ckt_0ecb…</text>
                   <rect class="ghost" x="120" y="90" width="100" height="50" rx="7"/>
                   <text class="xs b" x="170" y="110" text-anchor="middle">g2（重定稿）</text>
                   <text class="mono xs hs" x="170" y="128" text-anchor="middle">ckt_c41d…</text>
@@ -556,22 +557,22 @@
               <div class="keys">
                 <p class="say"><b class="who">你 ›</b> 把 StrongARM 比较器移植到 gf180。</p>
                 <div class="key">
-                  <p class="when fade" data-at="2">从电路网表派生草稿：</p>
-                  <code class="cmd fade" data-at="2">toa derive ckt_876f99c0… <span class="nw">--tag gf180</span></code>
-                  <p class="out fade" data-at="2">ckt_876f99c0… → <b>ckt_draft-gf180</b></p>
+                  <p class="when fade" data-at="2">从电路网表复制出草稿：</p>
+                  <code class="cmd fade" data-at="2">toa draft ckt_2aed8d24… <span class="nw">--name gf180</span></code>
+                  <p class="out fade" data-at="2">ckt_2aed8d24… → <b>ckt_draft-gf180</b></p>
                 </div>
                 <div class="key">
                   <p class="when fade" data-at="3">修改草稿后定稿：</p>
-                  <code class="cmd fade" data-at="3">toa seal</code>
+                  <code class="cmd fade" data-at="3">toa seal ./</code>
                   <p class="out fade" data-at="4">ckt_draft-gf180 → <b class="h">ckt_3f8e21aa…</b></p>
                 </div>
-                <p class="say fade" data-at="5"><b class="who">Agent ›</b> 完成：ckt_3f8e21aa…，基于 ckt_876f99c0…</p>
+                <p class="say fade" data-at="5"><b class="who">Agent ›</b> 完成：ckt_3f8e21aa…，基于 ckt_2aed8d24…</p>
               </div>
             </div>
             <div class="tpanel tfig">
               <div class="ph"><span>示意图</span></div>
               <svg class="dg fig-w" viewBox="0 0 600 370" role="img" aria-labelledby="ts4-t">
-                <title id="ts4-t">Agent 读明文，用 toa derive 派生草稿并修改，检查定稿后引用新对象名，交由人工审阅。</title>
+                <title id="ts4-t">Agent 读明文，用 toa draft 复制出草稿并修改，检查定稿后引用新对象名，交由人工审阅。</title>
                 <g class="fade" data-at="1">
                   <text class="sm mu" x="20" y="28">明文</text>
                   <rect class="file" x="20" y="40" width="186" height="34" rx="5"/><text class="mono sm" x="32" y="62">toa.yaml</text><text class="xs fa" x="196" y="62" text-anchor="end">YAML</text>
@@ -591,21 +592,21 @@
                 </g>
                 <path class="la fade draw" data-at="2" pathLength="100" d="M334 116L404 84" marker-end="url(#ah-a)"/>
                 <g class="fade" data-at="2">
-                  <text class="mono xs acc" x="358" y="78" text-anchor="middle">toa derive</text>
+                  <text class="mono xs acc" x="358" y="78" text-anchor="middle">toa draft</text>
                   <rect class="ghost" x="410" y="40" width="172" height="70" rx="8"/>
                   <text class="sm b" x="496" y="60" text-anchor="middle">草稿</text>
-                  <text class="mono xs" x="496" y="79" text-anchor="middle">name: gf180-razavi</text>
-                  <text class="mono xs hs" x="496" y="98" text-anchor="middle">base: ckt_876f99c0…</text>
+                  <text class="mono xs" x="496" y="79" text-anchor="middle">ckt_draft-gf180</text>
+                  <text class="mono xs hs" x="496" y="98" text-anchor="middle">base: ckt_2aed8d24…</text>
                 </g>
                 <path class="la fade draw" data-at="3" pathLength="100" d="M496 112V138" marker-end="url(#ah-a)"/>
                 <g class="fade" data-at="3">
                   <rect class="box" x="410" y="142" width="172" height="44" rx="8"/>
-                  <text class="mono xs" x="424" y="169">toa seal --dry-run</text>
+                  <text class="mono xs" x="424" y="169">toa seal -n ./</text>
                   <circle class="okc" cx="562" cy="164" r="10"/><path class="mk" d="M557 164l4 4 7-8"/>
                 </g>
                 <path class="la fade draw" data-at="4" pathLength="100" d="M496 188V214" marker-end="url(#ah-a)"/>
                 <g class="fade" data-at="4">
-                  <text class="mono xs acc" x="504" y="206">toa seal</text>
+                  <text class="mono xs acc" x="504" y="204">toa seal ./</text>
                   <rect class="abox" x="410" y="218" width="172" height="42" rx="21"/>
                   <rect class="ico" x="426" y="237" width="12" height="10" rx="2"/><path class="ico" d="M428 237v-3a4 4 0 0 1 8 0v3"/>
                   <text class="mono hs b" x="446" y="244">ckt_3f8e21aa…</text>
@@ -618,7 +619,7 @@
                 </g>
               </svg>
               <svg class="dg fig-n" viewBox="0 0 340 425" role="img" aria-labelledby="ts4-n">
-                <title id="ts4-n">Agent 读明文，用 toa derive 派生草稿并修改，检查定稿后引用新对象名，交由人工审阅。</title>
+                <title id="ts4-n">Agent 读明文，用 toa draft 复制出草稿并修改，检查定稿后引用新对象名，交由人工审阅。</title>
                 <g class="fade" data-at="1">
                   <rect class="file" x="4" y="8" width="164" height="30" rx="5"/><text class="mono xs" x="14" y="27">toa.yaml</text><text class="xs fa" x="160" y="27" text-anchor="end">YAML</text>
                   <rect class="file" x="172" y="8" width="164" height="30" rx="5"/><text class="mono xs" x="182" y="27">*.scs</text><text class="xs fa" x="328" y="27" text-anchor="end">Spectre, RNL</text>
@@ -636,13 +637,13 @@
                 <g class="fade" data-at="2">
                   <rect class="ghost" x="70" y="168" width="200" height="62" rx="8"/>
                   <text class="xs b" x="170" y="186" text-anchor="middle">草稿</text>
-                  <text class="mono xs" x="170" y="203" text-anchor="middle">name: gf180-razavi</text>
-                  <text class="mono xs hs" x="170" y="220" text-anchor="middle">base: ckt_876f99c0…</text>
+                  <text class="mono xs" x="170" y="203" text-anchor="middle">ckt_draft-gf180</text>
+                  <text class="mono xs hs" x="170" y="220" text-anchor="middle">base: ckt_2aed8d24…</text>
                 </g>
                 <path class="la fade draw" data-at="3" pathLength="100" d="M170 232V248" marker-end="url(#ah-a)"/>
                 <g class="fade" data-at="3">
                   <rect class="box" x="70" y="252" width="200" height="38" rx="8"/>
-                  <text class="mono xs" x="84" y="275">toa seal --dry-run</text>
+                  <text class="mono xs" x="84" y="275">toa seal -n ./</text>
                   <circle class="okc" cx="252" cy="271" r="9"/><path class="mk" d="M248 271l3 3 6-7"/>
                 </g>
                 <path class="la fade draw" data-at="4" pathLength="100" d="M170 292V308" marker-end="url(#ah-a)"/>
@@ -660,7 +661,7 @@
             </div>
           </div>
           <ul class="tlist">
-            <li class="fade" data-at="1"><span class="i ok">✓</span><span>YAML 入口文件、SPICE/Spectre 网表（含 RNL 原理图）与 Markdown 说明，无二进制库与私有 API。</span></li>
+            <li class="fade" data-at="1"><span class="i ok">✓</span><span>YAML 入口文件与类型文件、SPICE/Spectre 网表（含 RNL 原理图）与 Markdown 说明，无二进制库与私有 API。</span></li>
             <li class="fade" data-at="5"><span class="i info">i</span><span>工程师以明文 diff 审阅 Agent 改动，或在 <a href="https://true-openaccess.github.io/gazettoa/">Gazettoa</a> 中浏览。</span></li>
           </ul>
         </article>
@@ -669,7 +670,7 @@
         <article class="tstep" id="ts-5" role="tabpanel" aria-labelledby="tt-5">
           <header class="tstep-head">
             <h3>按类型扩展</h3>
-            <p>类型由前缀与类型规格定义，新增数据类型不改命名、核对与传输规则。</p>
+            <p>入口文件核心已冻结；每种类型由三字母前缀搭配类型文件与字段定义，新增数据类型不改命名、核对与传输规则。</p>
           </header>
           <div class="tstep-body">
             <div class="tpanel">
@@ -681,60 +682,65 @@
                   <p class="part h">所有类型通用哈希规则</p>
                 </div>
                 <div class="key">
-                  <p class="when">TOA 0.1</p>
-                  <p class="types"><code>ifc</code> <code>ckt</code> <code>tb</code> <code>evd</code> <code>doc</code> <code>lib</code> <code class="later fade" data-at="1">lay</code></p>
+                  <p class="when">TOA 0.2</p>
+                  <p class="types"><code>ifc</code> <code>ckt</code> <code>tbn</code> <code>tpl</code> <code>evd</code> <code>adp</code> <code>doc</code> <code>lib</code> <code class="later fade" data-at="1">lay</code></p>
                   <p class="when fade" data-at="1">lay: 版图（已预留），更多规划中</p>
                 </div>
               </div>
             </div>
             <div class="tpanel tfig">
               <div class="ph"><span>示意图</span></div>
-              <svg class="dg fig-w" viewBox="0 0 600 360" role="img" aria-labelledby="ts5-t">
-                <title id="ts5-t">TOA 0.1 六种类型、规划中新类型、可扩展的验证记录种类及透传处理的未知私有类型。</title>
-                <text class="sm b" x="20" y="26">TOA 0.1</text>
+              <svg class="dg fig-w" viewBox="0 0 600 410" role="img" aria-labelledby="ts5-t">
+                <title id="ts5-t">TOA 0.2 八种类型、规划中新类型、可扩展的验证记录种类及透传处理的未知私有类型。</title>
+                <text class="sm b" x="20" y="24">TOA 0.2</text>
                 <g>
-                  <rect class="abox" x="20" y="38" width="88" height="58" rx="8"/><text class="mono b" x="64" y="63" text-anchor="middle">ifc</text><text class="xs mu" x="64" y="84" text-anchor="middle">模块定义</text>
-                  <rect class="abox" x="116" y="38" width="88" height="58" rx="8"/><text class="mono b" x="160" y="63" text-anchor="middle">ckt</text><text class="xs mu" x="160" y="84" text-anchor="middle">电路网表</text>
-                  <rect class="abox" x="212" y="38" width="88" height="58" rx="8"/><text class="mono b" x="256" y="63" text-anchor="middle">tb</text><text class="xs mu" x="256" y="84" text-anchor="middle">测试用例</text>
-                  <rect class="abox" x="308" y="38" width="88" height="58" rx="8"/><text class="mono b" x="352" y="63" text-anchor="middle">evd</text><text class="xs mu" x="352" y="84" text-anchor="middle">验证记录</text>
-                  <rect class="abox" x="404" y="38" width="88" height="58" rx="8"/><text class="mono b" x="448" y="63" text-anchor="middle">doc</text><text class="xs mu" x="448" y="84" text-anchor="middle">文档</text>
-                  <rect class="abox" x="500" y="38" width="88" height="58" rx="8"/><text class="mono b" x="544" y="63" text-anchor="middle">lib</text><text class="xs mu" x="544" y="84" text-anchor="middle">冻结库</text>
+                  <rect class="abox" x="20" y="34" width="134" height="50" rx="8"/><text class="mono b" x="87" y="56" text-anchor="middle">ifc</text><text class="xs mu" x="87" y="75" text-anchor="middle">模块定义</text>
+                  <rect class="abox" x="162" y="34" width="134" height="50" rx="8"/><text class="mono b" x="229" y="56" text-anchor="middle">ckt</text><text class="xs mu" x="229" y="75" text-anchor="middle">电路网表</text>
+                  <rect class="abox" x="304" y="34" width="134" height="50" rx="8"/><text class="mono b" x="371" y="56" text-anchor="middle">tbn</text><text class="xs mu" x="371" y="75" text-anchor="middle">测试用例</text>
+                  <rect class="abox" x="446" y="34" width="134" height="50" rx="8"/><text class="mono b" x="513" y="56" text-anchor="middle">tpl</text><text class="xs mu" x="513" y="75" text-anchor="middle">测试计划</text>
+                  <rect class="abox" x="20" y="92" width="134" height="50" rx="8"/><text class="mono b" x="87" y="114" text-anchor="middle">evd</text><text class="xs mu" x="87" y="133" text-anchor="middle">验证记录</text>
+                  <rect class="abox" x="162" y="92" width="134" height="50" rx="8"/><text class="mono b" x="229" y="114" text-anchor="middle">adp</text><text class="xs mu" x="229" y="133" text-anchor="middle">适配器</text>
+                  <rect class="abox" x="304" y="92" width="134" height="50" rx="8"/><text class="mono b" x="371" y="114" text-anchor="middle">doc</text><text class="xs mu" x="371" y="133" text-anchor="middle">文档</text>
+                  <rect class="abox" x="446" y="92" width="134" height="50" rx="8"/><text class="mono b" x="513" y="114" text-anchor="middle">lib</text><text class="xs mu" x="513" y="133" text-anchor="middle">冻结库</text>
                 </g>
                 <g class="fade move" data-at="1" style="--dy:-40px">
-                  <text class="sm wt b" x="20" y="130">规划中的类型（前缀待定）</text>
-                  <rect class="ghost" x="20" y="142" width="184" height="32" rx="8"/><text class="sm" x="112" y="163" text-anchor="middle">版图 <tspan class="mono b">lay</tspan></text>
-                  <rect class="ghost" x="212" y="142" width="184" height="32" rx="8"/><text class="sm" x="304" y="163" text-anchor="middle">后仿网表</text>
-                  <rect class="ghost" x="404" y="142" width="184" height="32" rx="8"/><text class="sm" x="496" y="163" text-anchor="middle">表征模型</text>
-                  <rect class="ghost" x="20" y="180" width="184" height="32" rx="8"/><text class="sm" x="112" y="201" text-anchor="middle">后端接口</text>
-                  <rect class="ghost" x="212" y="180" width="184" height="32" rx="8"/><text class="sm" x="304" y="201" text-anchor="middle">生成器</text>
-                  <rect class="ghost" x="404" y="180" width="184" height="32" rx="8"/><text class="sm" x="496" y="201" text-anchor="middle">等等</text>
+                  <text class="sm wt b" x="20" y="176">规划中的类型（前缀待定）</text>
+                  <rect class="ghost" x="20" y="188" width="184" height="32" rx="8"/><text class="sm" x="112" y="209" text-anchor="middle">版图 <tspan class="mono b">lay</tspan></text>
+                  <rect class="ghost" x="212" y="188" width="184" height="32" rx="8"/><text class="sm" x="304" y="209" text-anchor="middle">后仿网表</text>
+                  <rect class="ghost" x="404" y="188" width="184" height="32" rx="8"/><text class="sm" x="496" y="209" text-anchor="middle">表征模型</text>
+                  <rect class="ghost" x="20" y="226" width="184" height="32" rx="8"/><text class="sm" x="112" y="247" text-anchor="middle">后端接口</text>
+                  <rect class="ghost" x="212" y="226" width="184" height="32" rx="8"/><text class="sm" x="304" y="247" text-anchor="middle">生成器</text>
+                  <rect class="ghost" x="404" y="226" width="184" height="32" rx="8"/><text class="sm" x="496" y="247" text-anchor="middle">等等</text>
                 </g>
                 <g class="fade" data-at="2">
-                  <text class="sm mu" x="20" y="250">验证记录种类</text>
-                  <rect class="abox" x="20" y="262" width="58" height="28" rx="14"/><text class="mono xs" x="49" y="281" text-anchor="middle">sim</text>
-                  <rect class="ghost" x="86" y="262" width="78" height="28" rx="14"/><text class="xs" x="125" y="281" text-anchor="middle">签核</text>
-                  <rect class="ghost" x="172" y="262" width="78" height="28" rx="14"/><text class="xs" x="211" y="281" text-anchor="middle">硅片实测</text>
-                  <rect class="ghost" x="258" y="262" width="40" height="28" rx="14"/><text class="xs" x="278" y="281" text-anchor="middle">…</text>
-                  <text class="xs mu" x="20" y="314">新增种类而非类型</text>
+                  <text class="sm mu" x="20" y="298">验证记录种类</text>
+                  <rect class="abox" x="20" y="310" width="46" height="28" rx="14"/><text class="mono xs" x="43" y="329" text-anchor="middle">sim</text>
+                  <rect class="abox" x="72" y="310" width="42" height="28" rx="14"/><text class="mono xs" x="93" y="329" text-anchor="middle">mc</text>
+                  <rect class="ghost" x="120" y="310" width="68" height="28" rx="14"/><text class="xs" x="154" y="329" text-anchor="middle">签核</text>
+                  <rect class="ghost" x="194" y="310" width="64" height="28" rx="14"/><text class="xs" x="226" y="329" text-anchor="middle">硅片实测</text>
+                  <rect class="ghost" x="264" y="310" width="34" height="28" rx="14"/><text class="xs" x="281" y="329" text-anchor="middle">…</text>
+                  <text class="xs mu" x="20" y="362">新增种类而非类型</text>
                 </g>
                 <g class="fade" data-at="3">
-                  <rect class="box" x="318" y="244" width="270" height="100" rx="8"/>
-                  <text class="mono hs b" x="334" y="270">xrf_8a1c07e2…</text>
-                  <text class="xs mu" x="334" y="290">未知私有类型</text>
-                  <circle class="okc" cx="344" cy="318" r="10"/><path class="mk" d="M339 318l4 4 7-8"/>
-                  <text class="sm okt b" x="362" y="323">照常取回、核对、保留</text>
+                  <rect class="box" x="326" y="292" width="262" height="100" rx="8"/>
+                  <text class="mono hs b" x="342" y="318">xrf_8a1c07e2…</text>
+                  <text class="xs mu" x="342" y="338">未知私有类型</text>
+                  <circle class="okc" cx="352" cy="366" r="10"/><path class="mk" d="M347 366l4 4 7-8"/>
+                  <text class="sm okt b" x="370" y="371">照常取回、核对、保留</text>
                 </g>
               </svg>
               <svg class="dg fig-n" viewBox="0 0 340 440" role="img" aria-labelledby="ts5-n">
-                <title id="ts5-n">TOA 0.1 六种类型、规划中新类型、可扩展的验证记录种类及透传处理的未知私有类型。</title>
-                <text class="xs b" x="4" y="14">TOA 0.1</text>
+                <title id="ts5-n">TOA 0.2 八种类型、规划中新类型、可扩展的验证记录种类及透传处理的未知私有类型。</title>
+                <text class="xs b" x="4" y="14">TOA 0.2</text>
                 <g>
-                  <rect class="abox" x="4" y="22" width="104" height="44" rx="7"/><text class="mono b sm" x="56" y="40" text-anchor="middle">ifc</text><text class="xs mu" x="56" y="58" text-anchor="middle">模块定义</text>
-                  <rect class="abox" x="118" y="22" width="104" height="44" rx="7"/><text class="mono b sm" x="170" y="40" text-anchor="middle">ckt</text><text class="xs mu" x="170" y="58" text-anchor="middle">电路网表</text>
-                  <rect class="abox" x="232" y="22" width="104" height="44" rx="7"/><text class="mono b sm" x="284" y="40" text-anchor="middle">tb</text><text class="xs mu" x="284" y="58" text-anchor="middle">测试用例</text>
-                  <rect class="abox" x="4" y="72" width="104" height="44" rx="7"/><text class="mono b sm" x="56" y="90" text-anchor="middle">evd</text><text class="xs mu" x="56" y="108" text-anchor="middle">验证记录</text>
-                  <rect class="abox" x="118" y="72" width="104" height="44" rx="7"/><text class="mono b sm" x="170" y="90" text-anchor="middle">doc</text><text class="xs mu" x="170" y="108" text-anchor="middle">文档</text>
-                  <rect class="abox" x="232" y="72" width="104" height="44" rx="7"/><text class="mono b sm" x="284" y="90" text-anchor="middle">lib</text><text class="xs mu" x="284" y="108" text-anchor="middle">冻结库</text>
+                  <rect class="abox" x="4" y="22" width="80" height="44" rx="7"/><text class="mono b sm" x="44" y="40" text-anchor="middle">ifc</text><text class="xs mu" x="44" y="58" text-anchor="middle">模块定义</text>
+                  <rect class="abox" x="88" y="22" width="80" height="44" rx="7"/><text class="mono b sm" x="128" y="40" text-anchor="middle">ckt</text><text class="xs mu" x="128" y="58" text-anchor="middle">电路网表</text>
+                  <rect class="abox" x="172" y="22" width="80" height="44" rx="7"/><text class="mono b sm" x="212" y="40" text-anchor="middle">tbn</text><text class="xs mu" x="212" y="58" text-anchor="middle">测试用例</text>
+                  <rect class="abox" x="256" y="22" width="80" height="44" rx="7"/><text class="mono b sm" x="296" y="40" text-anchor="middle">tpl</text><text class="xs mu" x="296" y="58" text-anchor="middle">测试计划</text>
+                  <rect class="abox" x="4" y="72" width="80" height="44" rx="7"/><text class="mono b sm" x="44" y="90" text-anchor="middle">evd</text><text class="xs mu" x="44" y="108" text-anchor="middle">验证记录</text>
+                  <rect class="abox" x="88" y="72" width="80" height="44" rx="7"/><text class="mono b sm" x="128" y="90" text-anchor="middle">adp</text><text class="xs mu" x="128" y="108" text-anchor="middle">适配器</text>
+                  <rect class="abox" x="172" y="72" width="80" height="44" rx="7"/><text class="mono b sm" x="212" y="90" text-anchor="middle">doc</text><text class="xs mu" x="212" y="108" text-anchor="middle">文档</text>
+                  <rect class="abox" x="256" y="72" width="80" height="44" rx="7"/><text class="mono b sm" x="296" y="90" text-anchor="middle">lib</text><text class="xs mu" x="296" y="108" text-anchor="middle">冻结库</text>
                 </g>
                 <g class="fade move" data-at="1" style="--dy:-30px">
                   <text class="xs wt b" x="4" y="144">规划中的类型（前缀待定）</text>
@@ -747,10 +753,11 @@
                 </g>
                 <g class="fade" data-at="2">
                   <text class="xs mu" x="4" y="276">验证记录种类</text>
-                  <rect class="abox" x="4" y="284" width="52" height="26" rx="13"/><text class="mono xs" x="30" y="301" text-anchor="middle">sim</text>
-                  <rect class="ghost" x="62" y="284" width="74" height="26" rx="13"/><text class="xs" x="99" y="301" text-anchor="middle">签核</text>
-                  <rect class="ghost" x="142" y="284" width="74" height="26" rx="13"/><text class="xs" x="179" y="301" text-anchor="middle">硅片实测</text>
-                  <rect class="ghost" x="222" y="284" width="36" height="26" rx="13"/><text class="xs" x="240" y="301" text-anchor="middle">…</text>
+                  <rect class="abox" x="4" y="284" width="46" height="26" rx="13"/><text class="mono xs" x="27" y="301" text-anchor="middle">sim</text>
+                  <rect class="abox" x="56" y="284" width="42" height="26" rx="13"/><text class="mono xs" x="77" y="301" text-anchor="middle">mc</text>
+                  <rect class="ghost" x="104" y="284" width="68" height="26" rx="13"/><text class="xs" x="138" y="301" text-anchor="middle">签核</text>
+                  <rect class="ghost" x="178" y="284" width="64" height="26" rx="13"/><text class="xs" x="210" y="301" text-anchor="middle">硅片实测</text>
+                  <rect class="ghost" x="248" y="284" width="34" height="26" rx="13"/><text class="xs" x="265" y="301" text-anchor="middle">…</text>
                 </g>
                 <g class="fade" data-at="3">
                   <rect class="box" x="4" y="330" width="332" height="96" rx="8"/>
@@ -763,7 +770,7 @@
             </div>
           </div>
           <ul class="tlist">
-            <li class="fade" data-at="2"><span class="i plus">+</span><span>签核、硅片实测与表征作为 evd 新种类扩展，不增新类型。</span></li>
+            <li class="fade" data-at="2"><span class="i plus">+</span><span>已内置仿真（<code>sim</code>）与 Monte Carlo（<code>mc</code>）；签核、硅片实测与表征作为 <code>evd</code> 新种类扩展，不增新类型。</span></li>
             <li class="fade" data-at="3"><span class="i ok">✓</span><span>未知类型照常取回、核对、保留；x 开头前缀供私有与实验类型用。</span></li>
           </ul>
         </article>
@@ -805,29 +812,28 @@
         <span class="no" aria-hidden="true">03</span>
         <span class="kick">快速上手</span>
         <h2>一个入口文件，几条命令</h2>
-        <p>以 StrongARM 比较器展示入口文件与核心命令。</p>
+        <p>以 StrongARM 比较器展示 TOA 0.2 入口文件与核心 <code>toa</code> 命令。</p>
       </header>
       <div class="grid c2 start">
         <div class="card">
-          <div class="card-head"><h3>入口文件</h3><span class="tag mono">ckt_876f99c0…/toa.yaml</span></div>
+          <div class="card-head"><h3>入口文件</h3><span class="tag mono">ckt_2aed8d24…/toa.yaml</span></div>
           <div class="tcode">
+            <span class="l"><i class="k">toa:</i> 1</span>
             <span class="l"><i class="k">type:</i> ckt</span>
+            <span class="l"><i class="k">title:</i> The classic StrongARM latch</span>
             <span class="l"><i class="k">license:</i> CC0-1.0</span>
-            <span class="l"><i class="k">ifc:</i> <i class="h">ifc_12ad57c51e8f36cac47a4b8a53f2949315f190f5</i></span>
-            <span class="l"><i class="k">name:</i> sky130-razavi</span>
-            <span class="l"><i class="k">form:</i> transistor</span>
-            <span class="l"><i class="k">specifications:</i> {process: sky130}</span>
-            <span class="l"><i class="k">description:</i> The classic StrongARM latch.</span>
-            <span class="l"><i class="k">files:</i></span>
-            <span class="l">  <i class="k">netlist:</i></span>
-            <span class="l">  - strongarm_comp.scs</span>
+            <span class="l"><i class="k">dependencies:</i></span>
+            <span class="l">  <i class="k">toa:</i></span>
+            <span class="l">  - <i class="h">ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb</i></span>
+            <span class="l">  <i class="k">file:</i></span>
+            <span class="l">  - {file: devices.cdl, match: ['example devices 1.0']}</span>
           </div>
           <table class="data notes">
             <tbody>
-              <tr><td><code>type</code></td><td>对象类型，与对象名前缀一致。</td></tr>
-              <tr><td><code>ifc</code></td><td>实现的模块定义（必填引用）。</td></tr>
-              <tr><td><code>name</code></td><td>设计名称，各代沿用（记为 sky130-razavi.g1、.g2 等）。</td></tr>
-              <tr><td><code>files</code></td><td>同目录网表文件。</td></tr>
+              <tr><td><code>toa</code></td><td>入口文件格式号（<code>1</code>，自 TOA 0.2 起核心冻结）。</td></tr>
+              <tr><td><code>type</code></td><td>对象类型，与对象名前缀及类型文件（<code>ckt.yaml</code>）一致。</td></tr>
+              <tr><td><code>dependencies</code></td><td>必需的 TOA 对象（<code>toa</code>）与外部文件（<code>file</code>）。</td></tr>
+              <tr><td><code>ckt.yaml</code></td><td>与 <code>toa.yaml</code> 同目录的类型文件，记录 <code>ifc</code>、<code>subckt</code>、<code>form</code> 与 <code>files.netlist</code>。</td></tr>
             </tbody>
           </table>
         </div>
@@ -835,28 +841,28 @@
           <div class="card-head"><h3>命令</h3><span class="tag">输出示例，名称已缩写</span></div>
           <div class="tcode">
             <span class="l"><i class="c"># 将草稿定稿为哈希命名对象</i></span>
-            <span class="l"><i class="p">$</i> toa seal</span>
-            <span class="l">ifc_draft-sac -&gt; <i class="h">ifc_12ad57c5…</i></span>
-            <span class="l">ckt_draft-razavi -&gt; <i class="h">ckt_876f99c0…</i></span>
+            <span class="l"><i class="p">$</i> toa seal ./</span>
+            <span class="l">ifc_draft-sac -&gt; <i class="h">ifc_525dcfcb…</i></span>
+            <span class="l">ckt_draft-razavi -&gt; <i class="h">ckt_2aed8d24…</i></span>
             <span class="l sep"></span>
             <span class="l"><i class="c"># 读文件核对对象</i></span>
-            <span class="l"><i class="p">$</i> toa verify ckt/strongarm-comp/sky130-razavi/ckt_876f99c0…</span>
-            <span class="l"><i class="ok">ok</i>   ckt/strongarm-comp/sky130-razavi/ckt_876f99c0…</span>
+            <span class="l"><i class="p">$</i> toa verify --types ckt_2aed8d24…/</span>
+            <span class="l"><i class="ok">ok</i>   ckt_2aed8d24…/</span>
             <span class="l sep"></span>
-            <span class="l"><i class="c"># 整理清单并提交（不推送）</i></span>
-            <span class="l"><i class="p">$</i> toa publish --commit</span>
-            <span class="l">2 object(s) published this time; … nothing was pushed</span>
+            <span class="l"><i class="c"># 提交前整理清单并核对公开项</i></span>
+            <span class="l"><i class="p">$</i> toa source . --publish --to https://… --latest</span>
+            <span class="l">tidied 2 source list(s); library.source.jsonl written</span>
             <span class="l sep"></span>
-            <span class="l"><i class="c"># 执行库的检查</i></span>
-            <span class="l"><i class="p">$</i> toa check</span>
-            <span class="l"><i class="ok">ok</i>   HEAD: …</span>
+            <span class="l"><i class="c"># 对检出目录做库的检查</i></span>
+            <span class="l"><i class="p">$</i> toa check . --types</span>
+            <span class="l"><i class="ok">ok</i>   2 object(s) checked</span>
             <span class="l sep"></span>
-            <span class="l"><i class="c"># 按名取对象，核对后落盘</i></span>
-            <span class="l"><i class="p">$</i> toa fetch ckt_876f99c0… --into objs</span>
-            <span class="l">ckt_876f99c0…  objs/ckt_876f99c0…  (from …)</span>
+            <span class="l"><i class="c"># 取整棵依赖树，核对后落盘</i></span>
+            <span class="l"><i class="p">$</i> toa fetch -r ckt_2aed8d24… -o objs</span>
+            <span class="l">ckt_2aed8d24…  objs/ckt_2aed8d24…  (from …)</span>
           </div>
           <div class="card-body">
-            <p class="muted"><code>toa</code> 尚未发布，请<a href="tools.html">从源码编译</a>；支持系统或内置 git，本地无需 git。</p>
+            <p class="muted"><a href="tools.html">下载 <code>toa</code> 0.2.0</a> 或从源码编译；支持系统或内置 git，本地定稿与核对无需 git。</p>
           </div>
         </div>
       </div>
@@ -876,19 +882,19 @@
         <div class="card">
           <div class="card-head"><h3>目录结构</h3></div>
           <div class="tree"><span class="dir">my-library/</span>
+  .gitattributes        <span class="c">* -text</span>
   library.source.jsonl  <span class="c">库的清单</span>
-  <span class="dir">ifc/</span>strongarm-comp/<span class="hash">ifc_12ad…</span>/
-  <span class="dir">ckt/</span>strongarm-comp/sky130-razavi.g1/
-      <span class="hash">ckt_876f…</span>/
-      <span class="hash">ckt_876f…</span>.source.jsonl
-  <span class="dir">lib/</span>my-library.g1/<span class="hash">lib_…</span>/</div>
+  <span class="hash">ifc_525d…</span>/
+  <span class="hash">ckt_2aed…</span>/
+  <span class="hash">ckt_2aed…</span>.source.jsonl
+  <span class="hash">lib_765e…</span>/</div>
           <div class="card-body"><p>每个对象以哈希独立成目录，旁挂来源表指明依赖来源。</p></div>
         </div>
         <div class="card">
           <div class="card-head"><h3>最新标记</h3><span class="tag mono">latest</span></div>
           <div class="tcode">
             <span class="l">{"object": "<i class="h">ckt_1ec6…</i>",</span>
-            <span class="l"> "label": "strongarm-comp/sky130-razavi.g2",</span>
+            <span class="l"> "label": "strongarm-comp/razavi.g2",</span>
             <span class="l"> <i class="k">"latest": true</i>, …}</span>
           </div>
           <div class="card-body"><p>对象不可变，“最新”标在库的清单中：各库指定推荐一代，可随时迁移或撤回。</p></div>
@@ -896,12 +902,15 @@
         <div class="card">
           <div class="card-head"><h3>冻结库</h3><span class="tag mono">lib</span></div>
           <div class="tcode">
+            <span class="l"><i class="k">toa:</i> 1</span>
             <span class="l"><i class="k">type:</i> lib</span>
-            <span class="l"><i class="k">name:</i> toa-official</span>
-            <span class="l"><i class="k">base:</i> [<i class="h">lib_…</i>]  <i class="c"># 上一版本</i></span>
-            <span class="l"><i class="c"># 附成员表 members.source.jsonl</i></span>
+            <span class="l"><i class="k">title:</i> Release 2026-12</span>
+            <span class="l"><i class="k">base:</i> <i class="h">lib_…</i>  <i class="c"># 上一版本</i></span>
+            <span class="l"><i class="k">dependencies:</i></span>
+            <span class="l">  <i class="k">toa:</i> [<i class="h">ifc_525d…</i>, <i class="h">ckt_2aed…</i>]</span>
+            <span class="l"><i class="c"># 附 lib.yaml 记可读名</i></span>
           </div>
-          <div class="card-body"><p>定稿含成员表的 lib 对象即可冻结发布；新版用 base 衔接并标 latest。</p></div>
+          <div class="card-body"><p>定稿将成员列在 <code>dependencies.toa</code>（可读名在 <code>lib.yaml</code>）中的 lib 对象即可冻结发布；新版用 <code>base</code> 衔接并标 <code>latest</code>。</p></div>
         </div>
       </div>
     </div>
@@ -913,16 +922,16 @@
       <header class="sec-head">
         <span class="no" aria-hidden="true">05</span>
         <span class="kick">状态</span>
-        <h2>开发中，尚未发布</h2>
+        <h2>TOA 0.2 与 <code>toa</code> 0.2.0</h2>
       </header>
       <div class="status-grid">
         <div class="table-wrap">
           <table class="data">
             <thead><tr><th>组件</th><th>状态</th><th>入口</th></tr></thead>
             <tbody>
-              <tr><td>TOA 0.1 标准</td><td><span class="pill draft">起草中</span></td><td><a href="spec/0.1/">阅读草稿</a></td></tr>
-              <tr><td>参考工具 <code>toa</code>（Windows / Linux / macOS）</td><td><span class="pill draft">开发中</span></td><td><a href="tools.html">从源码编译</a></td></tr>
-              <tr><td>测试向量和一致性测试</td><td><span class="pill draft">开发中</span></td><td><a href="https://github.com/true-openaccess/toa">源码仓库</a></td></tr>
+              <tr><td>TOA 0.2 标准</td><td><span class="pill ok">0.2</span></td><td><a href="spec/0.2/">阅读标准</a></td></tr>
+              <tr><td>参考工具 <code>toa</code> 0.2.0（Windows / Linux / macOS）</td><td><span class="pill ok">0.2.0</span></td><td><a href="tools.html">下载与命令</a></td></tr>
+              <tr><td>测试向量和一致性测试</td><td><span class="pill ok">0.2</span></td><td><a href="https://github.com/true-openaccess/toa">源码仓库</a></td></tr>
               <tr><td>Gazettoa（在线库浏览器）</td><td><span class="pill plain">预览</span></td><td><a href="https://true-openaccess.github.io/gazettoa/">浏览库</a></td></tr>
               <tr><td>中文译本（网站与标准）</td><td><span class="pill plain">预览</span></td><td><a href="translation.html">翻译进度</a></td></tr>
             </tbody>
@@ -932,9 +941,9 @@
           <div class="card-head"><h3>最近</h3><a class="tag" href="timeline.html">完整时间轴 →</a></div>
           <div class="card-body">
             <ol class="tl">
-        <li class="now"><time datetime="2026-11-25">2026-11-25</time><b>时间戳交给对象的主人</b><p>时间戳目录里放什么，由对象的主人决定。工具页建议用 OpenTimestamps；对象没有证明时，Gazettoa 会链到这条建议。 <a href="tools.html#timestamps">了解更多</a></p></li>
+        <li class="now"><time datetime="2026-12">2026-12</time><b>TOA 0.2 与 <code>toa</code> 0.2.0</b><p>发布 TOA 0.2 标准（冻结入口文件核心、类型文件、测试计划和适配器）及参考工具 <code>toa</code> 0.2.0 和八个类型工具的第一个发布版。 <a href="https://github.com/true-openaccess/toa/releases/tag/v0.2.0">v0.2.0 发布页</a></p></li>
+        <li><time datetime="2026-11-25">2026-11-25</time><b>时间戳交给对象的主人</b><p>时间戳目录里放什么，由对象的主人决定。工具页建议用 OpenTimestamps；对象没有证明时，Gazettoa 会链到这条建议。 <a href="tools.html#timestamps">了解更多</a></p></li>
         <li><time datetime="2026-11-25">2026-11-25</time><b>Monte Carlo 记录</b><p>标准草稿加入 <code>mc</code> 类的验证记录，用于 Monte Carlo 仿真；Gazettoa 能显示测试用例和这些记录。</p></li>
-        <li><time datetime="2026-11-24">2026-11-24</time><b>测试用例写进标准草稿</b><p>标准草稿写明测试用例怎样测一个电路网表：它的 socket 和探针、一次仿真怎样组装，以及电路网表可以写明的目标。首页介绍了怎样先发布性能、后发布设计。 <a href="index.html#results-first">这种用法</a></p></li>
             </ol>
           </div>
         </div>
@@ -951,8 +960,8 @@
         <h2>文档与资源</h2>
       </header>
       <div class="grid c4">
-        <a class="card" href="spec/0.1/"><div class="card-head"><h3>标准</h3></div><div class="card-body"><p>TOA 0.1 正文与类型规格。</p><span class="go">阅读 →</span></div></a>
-        <a class="card" href="tools.html"><div class="card-head"><h3>工具</h3></div><div class="card-body"><p><code>toa</code> 命令与编译指南。</p><span class="go">打开 →</span></div></a>
+        <a class="card" href="spec/0.2/"><div class="card-head"><h3>标准</h3></div><div class="card-body"><p>TOA 0.2 正文、类型规格与附录。</p><span class="go">阅读 →</span></div></a>
+        <a class="card" href="tools.html"><div class="card-head"><h3>工具</h3></div><div class="card-body"><p><code>toa</code> 0.2.0 下载、命令与编译指南。</p><span class="go">打开 →</span></div></a>
         <a class="card" href="agents.html"><div class="card-head"><h3>面向 Agent</h3></div><div class="card-body"><p>AI Agent 指南、规范与 <code>llms.txt</code>。</p><span class="go">打开 →</span></div></a>
         <a class="card" href="https://github.com/true-openaccess/toa"><div class="card-head"><h3>源码</h3></div><div class="card-body"><p>标准、工具与本站源码。</p><span class="go">GitHub →</span></div></a>
       </div>
@@ -964,7 +973,7 @@
   <div class="wrap">
     <div>TOA（True-OpenAccess）· 代码 MIT · 文本 CC-BY-4.0 · 数据 CC0-1.0 · 标准以英文为准。</div>
     <nav aria-label="页脚">
-      <a href="spec/0.1/">标准</a>
+      <a href="spec/0.2/">标准</a>
       <a href="tools.html">工具</a>
       <a href="agents.html">Agent</a>
       <a href="../llms.txt">llms.txt</a>

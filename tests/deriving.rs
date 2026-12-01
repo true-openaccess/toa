@@ -1,4 +1,5 @@
-//! `toa derive`: a draft copied from an object, its `base` pointing back; then sealed.
+//! `toa draft`: a draft copied out of an object (7.1), its `base` the object's own or, with
+//! `next`, the object; then changed and sealed. The object is never changed.
 
 #[path = "support.rs"]
 mod support;
@@ -9,8 +10,12 @@ use support::{commit_all, library, temp, write};
 use toa_repo::derive::{self, DeriveError, Options};
 use toa_repo::seal::{self, SealOptions};
 
+fn tools() -> toa_repo::tools::Tools {
+    toa_repo::tools::Tools::in_dirs(Vec::new())
+}
+
 fn opts() -> SealOptions {
-    SealOptions { dry_run: false, lookup: Vec::new(), workspace: None }
+    SealOptions::default()
 }
 
 fn only_dir(parent: &Path, prefix: &str) -> String {
@@ -36,71 +41,70 @@ fn history(dir: &Path) -> serde_json::Value {
 }
 
 fn into(dir: &Path) -> Options {
-    Options { tag: None, into: dir.to_path_buf(), dry_run: false }
+    Options { into: dir.to_path_buf(), ..Default::default() }
 }
 
-const IP: &str = "type: ifc\nlicense: MIT\nname: x\ntitle: X\npins:\n- {name: a}\n";
-
 #[test]
-fn derive_change_and_seal() {
+fn copy_out_change_and_seal() {
     let home = temp("derive-home");
     let lib = temp("derive-lib");
     library(&home, &lib);
     let g = support::system_git(&home);
-    let net: String = (0..20).map(|i| format!("R{i} a b 1k\n")).collect::<String>() + "subckt x a\nends x\n";
-    write(&lib.join("ifc/x/ifc_draft-a/toa.yaml"), IP.as_bytes());
-    let imp = "type: ckt\nlicense: MIT\nifc: ifc_draft-a   # the interface\nname: s_x\nform: ideal\nfiles:\n  netlist: [n.scs]\n";
-    write(&lib.join("ckt/x/s.g1/ckt_draft-b/toa.yaml"), imp.as_bytes());
-    write(&lib.join("ckt/x/s.g1/ckt_draft-b/n.scs"), net.as_bytes());
-    write(&lib.join("ckt/x/s.g1/ckt_draft-b.notes/20261124-hello.md"), b"a note beside it\n");
-    seal::seal(&g, &lib, &opts()).unwrap();
+    write(&lib.join("ckt/ifc_draft-a/toa.yaml"), b"toa: 1\ntype: ifc\ntitle: X\nlicense: MIT\n");
+    write(&lib.join("ckt/ifc_draft-a/ifc.yaml"), b"module: x\npins:\n- {name: a}\n");
+    let ckt = "toa: 1\ntype: ckt\ntitle: S\nlicense: MIT\ndependencies:\n  toa: [ifc_draft-a]   # the module\n";
+    write(&lib.join("ckt/ckt_draft-b/toa.yaml"), ckt.as_bytes());
+    write(
+        &lib.join("ckt/ckt_draft-b/ckt.yaml"),
+        b"ifc: ifc_draft-a\nsubckt: x\nform: ideal\nfiles:\n  netlist: [n.scs]\n",
+    );
+    write(&lib.join("ckt/ckt_draft-b/n.scs"), b"subckt x a\nends x\n");
+    write(&lib.join("ckt/ckt_draft-b.notes/20261124-hello.md"), b"a note beside it\n");
+    seal::seal(&g, &lib.join("ckt"), &opts()).unwrap();
     commit_all(&home, &lib, "first");
-    let ip = only_dir(&lib.join("ifc/x"), "ifc_");
-    let g1 = only_dir(&lib.join("ckt/x/s.g1"), "ckt_");
-    let g1_dir = lib.join("ckt/x/s.g1").join(&g1);
+    let g1 = only_dir(&lib.join("ckt"), "ckt_");
+    let g1_dir = lib.join("ckt").join(&g1);
     let before = toa_repo::fs::read_dir(&g1_dir).unwrap().files;
+    let sealed_text = std::fs::read_to_string(g1_dir.join("toa.yaml")).unwrap();
 
     // a dry run tells what it would do and writes nothing
-    let dry = derive::derive(&g1_dir, &Options { dry_run: true, ..into(&lib.join("ckt/x/s.g2")) }).unwrap();
-    assert_eq!((dry.draft.as_str(), dry.base_replaced), ("ckt_draft-s-x", false), "the tag from name, _ as -");
-    assert!(!lib.join("ckt/x/s.g2").exists());
+    let dry = derive::derive(&g1_dir, &Options { dry_run: true, ..into(&lib.join("ckt")) }, &tools()).unwrap();
+    assert!(dry.draft.starts_with("ckt_draft-") && dry.draft.ends_with(&g1[4..12]), "{}", dry.draft);
+    assert_eq!(dry.base.clone(), Some(g1.clone()));
+    assert!(!lib.join("ckt").join(&dry.draft).exists());
 
-    // derived: the files but history.json, nothing beside it, base added and no other byte changed
-    let d = derive::derive(&g1_dir, &into(&lib.join("ckt/x/s.g2"))).unwrap();
-    let draft = lib.join("ckt/x/s.g2/ckt_draft-s-x");
-    assert_eq!(d.path, draft);
-    assert_eq!(entries(&draft), ["n.scs", "toa.yaml"]);
-    assert_eq!(entries(&lib.join("ckt/x/s.g2")), ["ckt_draft-s-x"], "no notes, no temporary directory");
-    let sealed_text = std::fs::read_to_string(g1_dir.join("toa.yaml")).unwrap();
-    assert_eq!(std::fs::read_to_string(draft.join("toa.yaml")).unwrap(), format!("{sealed_text}base: [{g1}]\n"));
-
-    // changed and sealed: base points back, one generation more (one series)
-    write(&draft.join("n.scs"), format!("{net}* changed\n").as_bytes());
-    seal::seal(&g, &lib, &opts()).unwrap();
-    commit_all(&home, &lib, "second");
-    let g2 = only_dir(&lib.join("ckt/x/s.g2"), "ckt_");
-    let g2_dir = lib.join("ckt/x/s.g2").join(&g2);
-    let text = std::fs::read_to_string(g2_dir.join("toa.yaml")).unwrap();
-    assert!(
-        text.ends_with(&format!("base: [{g1}]\n")) && text.contains(&format!("ifc: {ip}   # the interface")),
-        "{text}"
+    // the next generation: the files but history.json, nothing beside it, base added and no
+    // other byte changed
+    let d = derive::derive(&g1_dir, &Options { tag: Some("two".into()), ..into(&lib.join("ckt")) }, &tools()).unwrap();
+    assert_eq!(entries(&d.path), ["ckt.yaml", "n.scs", "toa.yaml"]);
+    assert!(!lib.join("ckt/ckt_draft-two.notes").exists(), "no notes");
+    assert_eq!(
+        std::fs::read_to_string(d.path.join("toa.yaml")).unwrap(),
+        sealed_text.replacen("toa: 1\n", &format!("toa: 1\nbase: {g1}\n"), 1)
     );
-    assert_eq!(history(&g2_dir), serde_json::json!({"history": [g1], "generation": 2}));
+    // changed and sealed: base points back, generation 2
+    write(&d.path.join("n.scs"), b"subckt x a\n* changed\nends x\n");
+    let r = seal::seal(&g, &lib.join("ckt"), &opts()).unwrap();
+    let g2 = r.objects[0].1.clone();
+    let g2_dir = lib.join("ckt").join(&g2);
+    assert_eq!(history(&g2_dir), serde_json::json!({"history": [g1]}));
+    commit_all(&home, &lib, "second");
 
-    // derived again, base replaced; with another name it is generation 1 of a new series
-    let d = derive::derive(&g2_dir, &Options { tag: Some("other".into()), ..into(&lib.join("ckt/x/o.g1")) }).unwrap();
-    assert!(d.base_replaced);
-    let draft = lib.join("ckt/x/o.g1/ckt_draft-other");
-    assert!(g2_dir.join("history.json").is_file());
-    assert_eq!(entries(&draft), ["n.scs", "toa.yaml"], "history.json is written again by sealing");
-    let t = std::fs::read_to_string(draft.join("toa.yaml")).unwrap();
-    assert_eq!(t, text.replace(&format!("base: [{g1}]\n"), &format!("base: [{g2}]\n")));
-    write(&draft.join("toa.yaml"), t.replace("name: s_x", "name: other").as_bytes());
-    seal::seal(&g, &lib, &opts()).unwrap();
-    let o1 = only_dir(&lib.join("ckt/x/o.g1"), "ckt_");
-    assert_eq!(history(&lib.join("ckt/x/o.g1").join(&o1)), serde_json::json!({"history": [g2, g1], "generation": 1}));
+    // a replacement of the second: its base is the second's own, g1; sealed, history [g1]
+    let d = derive::derive(
+        &g2_dir,
+        &Options { tag: Some("fix".into()), replace: true, ..into(&lib.join("ckt")) },
+        &tools(),
+    )
+    .unwrap();
+    assert_eq!(d.base.as_deref(), Some(g1.as_str()));
+    assert_eq!(std::fs::read(d.path.join("toa.yaml")).unwrap(), std::fs::read(g2_dir.join("toa.yaml")).unwrap());
+    assert_eq!(entries(&d.path), ["ckt.yaml", "n.scs", "toa.yaml"], "history.json is written again by sealing");
+    write(&d.path.join("n.scs"), b"subckt x a\n* fixed\nends x\n");
+    let r = seal::seal(&g, &lib.join("ckt"), &opts()).unwrap();
+    assert_eq!(history(&lib.join("ckt").join(&r.objects[0].1)), serde_json::json!({"history": [g1]}));
 
-    // the object derived from is not changed by a byte
+    // the object copied from is not changed by a byte
     assert_eq!(toa_repo::fs::read_dir(&g1_dir).unwrap().files, before);
 }
 
@@ -110,43 +114,49 @@ fn what_stops_it_leaves_nothing() {
     let lib = temp("derive-stop-lib");
     library(&home, &lib);
     let g = support::system_git(&home);
-    // a type this tool does not know can be derived too
-    write(&lib.join("widget/w/widget_draft-a/toa.yaml"), b"type: widget\nlicense: MIT\n");
+    // a type this tool does not know can be copied out too
+    write(&lib.join("widget/w/widget_draft-a/toa.yaml"), b"toa: 1\ntype: widget\ntitle: W\n");
     write(&lib.join("widget/w/widget_draft-a/data.bin"), b"bytes\n");
-    seal::seal(&g, &lib, &opts()).unwrap();
+    seal::seal(&g, &lib.join("widget/w"), &opts()).unwrap();
     let w = only_dir(&lib.join("widget/w"), "widget_");
     let w_dir = lib.join("widget/w").join(&w);
     let out = lib.join("widget/w2");
-    let d = derive::derive(&w_dir, &into(&out)).unwrap();
-    assert_eq!(d.draft, format!("widget_draft-from-{}", &w["widget_".len().."widget_".len() + 8]));
+    let d = derive::derive(&w_dir, &into(&out), &tools()).unwrap();
+    assert_eq!(d.draft, format!("widget_draft-w-{}", &w["widget_".len().."widget_".len() + 8]));
     assert_eq!(
         std::fs::read_to_string(d.path.join("toa.yaml")).unwrap(),
-        format!("type: widget\nlicense: MIT\nbase: [{w}]\n")
+        format!("toa: 1\nbase: {w}\ntype: widget\ntitle: W\n")
     );
 
-    // the draft name taken: here, or by a draft anywhere in the repository
-    let again =
-        derive::derive(&w_dir, &Options { tag: Some(d.draft["widget_draft-".len()..].to_string()), ..into(&out) });
+    // the draft name taken in the directory
+    let again = derive::derive(
+        &w_dir,
+        &Options { tag: Some(d.draft["widget_draft-".len()..].to_string()), ..into(&out) },
+        &tools(),
+    );
     assert!(matches!(&again, Err(DeriveError::Problems(p)) if p[0].code == "E_DERIVE_EXISTS"), "{again:?}");
-    write(&lib.join("elsewhere/widget_draft-dup/toa.yaml"), b"type: widget\nlicense: MIT\n");
+    write(
+        &lib.join("elsewhere/widget_draft-dup/toa.yaml"),
+        b"toa: 1
+type: widget
+title: W
+",
+    );
     let fresh = lib.join("widget/w3");
-    let r = derive::derive(&w_dir, &Options { tag: Some("dup".into()), ..into(&fresh) });
-    assert!(matches!(&r, Err(DeriveError::Problems(p)) if p[0].code == "E_DERIVE_EXISTS"), "{r:?}");
-    assert!(!fresh.exists(), "nothing written, not even the directory");
-
     // a tag that is not one
     assert!(matches!(
-        derive::derive(&w_dir, &Options { tag: Some("Bad_Tag".into()), ..into(&fresh) }),
+        derive::derive(&w_dir, &Options { tag: Some("Bad_Tag".into()), ..into(&fresh) }, &tools()),
         Err(DeriveError::BadTag(_))
     ));
 
-    // a copy that does not verify from its files (7.4), and a draft: not derived
-    let bad = temp("derive-bad").join(&w);
-    write(&bad.join("toa.yaml"), b"type: widget\nlicense: MIT\n");
+    // a copy that does not verify from its files (7.4), and a draft: not copied out
+    let bad_dir = temp("derive-bad");
+    let bad = bad_dir.join(&w);
+    write(&bad.join("toa.yaml"), b"toa: 1\ntype: widget\ntitle: W\n");
     write(&bad.join("data.bin"), b"other bytes\n");
-    let r = derive::derive(&bad, &into(&fresh));
+    let r = derive::derive(&bad, &into(&fresh), &tools());
     assert!(matches!(&r, Err(DeriveError::Problems(p)) if toa_core::problem::has_errors(p)), "{r:?}");
-    let r = derive::derive(&lib.join("elsewhere/widget_draft-dup"), &into(&fresh));
+    let r = derive::derive(&lib.join("elsewhere/widget_draft-dup"), &into(&fresh), &tools());
     assert!(matches!(&r, Err(DeriveError::Problems(p)) if p[0].code == "E_DERIVE_NAME"), "{r:?}");
     assert!(!fresh.exists());
     assert_eq!(entries(&out), std::slice::from_ref(&d.draft), "no temporary directory left");

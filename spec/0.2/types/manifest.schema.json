@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOA 0.2 manifest toa.yaml",
+  "description": "The fields of the manifest toa.yaml, the same for every type (3.2), checked strictly when an object is sealed; readers ignore fields they do not know (3.2.4). Rules that JSON Schema cannot express, such as type equals the prefix of the object name, are in the text. Once sealed, an object holds no draft name (2.4); validating against this definition alone does not catch every one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "toa",
+    "type",
+    "title"
+  ],
+  "properties": {
+    "toa": {
+      "type": "integer",
+      "const": 1,
+      "description": "The version of the manifest format (3.2.4). Check separately that YAML reads it as an integer (3.2.3)."
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,7}$",
+      "description": "The type: the prefix of the object name (2.1)."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A title, a short single line.",
+      "not": {
+        "pattern": "^[ \\u0000-\\u001f\\u007f-\\u009f]*$"
+      }
+    },
+    "description": {
+      "type": "string"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "author": {
+      "type": "string",
+      "description": "A credit in free text; no proof of identity (3.2.1)."
+    },
+    "license": {
+      "type": "string",
+      "description": "SPDX licence expression of the whole object. Its syntax and the treatment of a forced seal are specified in 3.2.2."
+    },
+    "base": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,7}_[0-9a-f]{40}$",
+      "description": "The previous version of the sealed object (3.4). In a draft this may name a draft to be resolved at sealing (2.4, 7.1)."
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "toa": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]{1,7}_([0-9a-f]{40}|[0-9a-f]{64})$",
+                "description": "An object name (2.1), or a name of the form reserved for a later hash, which tools report but do not reject (3.3.1)."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "object"
+                ],
+                "properties": {
+                  "object": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]{1,7}_([0-9a-f]{40}|[0-9a-f]{64})$",
+                    "description": "An object name (2.1), or a name of the form reserved for a later hash, which tools report but do not reject (3.3.1)."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "description": "Further keys are ignored when reading or sealing (3.3.1)."
+              }
+            ]
+          }
+        },
+        "file": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                "minLength": 1,
+                "not": {
+                  "enum": [
+                    ".",
+                    ".."
+                  ]
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                    "minLength": 1,
+                    "not": {
+                      "enum": [
+                        ".",
+                        ".."
+                      ]
+                    }
+                  },
+                  "match": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "description": "Further keys are ignored when reading or sealing (3.3.1)."
+              }
+            ]
+          }
+        }
+      },
+      "description": "Columns toa and file (3.3). A column not known is an error when sealing, and kept when reading."
+    },
+    "references": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "toa": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]{1,7}_([0-9a-f]{40}|[0-9a-f]{64})$",
+                "description": "An object name (2.1), or a name of the form reserved for a later hash, which tools report but do not reject (3.3.1)."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "object"
+                ],
+                "properties": {
+                  "object": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]{1,7}_([0-9a-f]{40}|[0-9a-f]{64})$",
+                    "description": "An object name (2.1), or a name of the form reserved for a later hash, which tools report but do not reject (3.3.1)."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "description": "Further keys are ignored when reading or sealing (3.3.1)."
+              }
+            ]
+          }
+        },
+        "file": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                "minLength": 1,
+                "not": {
+                  "enum": [
+                    ".",
+                    ".."
+                  ]
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                    "minLength": 1,
+                    "not": {
+                      "enum": [
+                        ".",
+                        ".."
+                      ]
+                    }
+                  },
+                  "match": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "description": "Further keys are ignored when reading or sealing (3.3.1)."
+              }
+            ]
+          }
+        }
+      },
+      "description": "Columns toa and file (3.3). A column not known is an error when sealing, and kept when reading."
+    }
+  }
+}

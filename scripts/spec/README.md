@@ -9,7 +9,9 @@ python scripts/spec/build.py --stamp       # after bringing a translation in lin
 python scripts/spec/build.py --combine     # write the combined texts again after changing a chapter
 python scripts/spec/build.py --site DIR    # also write the web pages into the built site DIR
 python scripts/spec/build.py --no-pdf      # skip the PDFs
+python scripts/spec/build.py --unreleased  # also build the versions not released yet, for a local preview
 python scripts/spec/vectors.py --git       # check the test vectors, cross-checking hashes with git
+python scripts/spec/vectors.py --version 0.2 --write   # write the vectors of one version again
 ```
 
 Needs Python 3.10 or later (standard library only), git, [pandoc](https://pandoc.org/) 3.x and [Typst](https://typst.app/) 0.13 or later on PATH. `--check`, `--stamp` and `--combine` need only Python and git.
@@ -23,7 +25,19 @@ Needs Python 3.10 or later (standard library only), git, [pandoc](https://pandoc
 | `types/en/<prefix>.md`, `types/zh/<prefix>.md`, `types/<prefix>.schema.json` | the type specifications: text and definition of the fields |
 | `vectors/` | the test vectors, written and checked by `vectors.py` |
 
-Every folder named `major.minor` that holds `en/` is a version, and every version is built.
+Every folder named `major.minor` that holds `en/` is a version, and every version is checked.
+
+**Layout of a version.** `0.1` keeps its combined texts in `spec/` and its type specifications in `spec/types/`, appended to the text when it is built. A version with a `version.json` keeps everything in its own folder instead:
+
+| Path in `spec/<version>/` | Content |
+| --- | --- |
+| `version.json` | `released` (whether it is built by default) and `types` (the prefixes whose field definitions it has) |
+| `en/`, `zh/` | the parts, as above; the type specifications are chapters of the text |
+| `toa-<version>.md`, `toa-<version>.zh.md` | the combined texts |
+| `types/<prefix>.schema.json` | the field definitions of its types |
+| `vectors/` | its test vectors |
+
+**Unreleased versions** (`"released": false`) are checked but not built, and never written into a site, unless `--unreleased` or `--version` asks for them. So the site's build does not show a version before it is released.
 
 ## Output
 
@@ -84,6 +98,6 @@ pandoc runs with `--fail-if-warnings`, and any output of Typst fails the build. 
 | `toa.lua` | the pandoc filter: anchors and links of section references |
 | `page.html` | the plain web page, used until the site's template exists |
 | `print.typ` | the PDF template (adapted from rnl) |
-| `vectors.py` | writes and checks `spec/vectors/` |
+| `vectors.py` | writes and checks `spec/vectors/` (`0.1`) and `spec/0.2/vectors/` |
 
 `dist/` is ignored by git; `dist/work/` keeps the Typst sources.

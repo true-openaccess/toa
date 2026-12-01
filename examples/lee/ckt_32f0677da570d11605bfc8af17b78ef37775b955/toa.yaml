@@ -1,0 +1,11 @@
+toa: 1
+type: ckt
+title: A dynamic latch comparator with a wider input pair for less offset
+license: CC0-1.0
+author: Lee
+base: ckt_6ccf38f6d97ee6908763b83eac18e74521b1fafd
+dependencies:
+  toa:
+  - ifc_afe8e160fd6d950d8b1523099bab2640b4526e25
+  file:
+  - {file: devices.cdl, match: ['example devices 1.0']}

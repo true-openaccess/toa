@@ -1,0 +1,95 @@
+usage: toa [GLOBAL OPTION]... COMMAND [OPTION]... [TARGET]...
+       toa PREFIX COMMAND ...      the type tool toa-PREFIX, such as toa ckt check X
+
+Global options, before or after the command:
+  -C DIR                 as if started in DIR
+  -w, --workspace W      one more place to find objects: a list (*.source.jsonl), a directory (its
+                         library.source.jsonl, else its objects at any depth) or a library address
+                         (https://, ssh://); may be given more than once; adds to the default list,
+                         workspace.source.jsonl in the current directory
+  --no-workspace         do not look for the default list
+  --offline              connect to no host
+  --allow-host HOST      may connect to HOST this time; more than once
+  -y, --yes              may connect to every host this time
+  --tool-timeout SECONDS stop a call of a type tool or of rnl after SECONDS (1 or more); that step
+                         is then not done (incomplete); no limit when not given
+  --json                 standard output only JSON Lines; the last line says status, ok, errors,
+                         warnings and what was not checked
+  --git=auto|system|builtin   the git that fetches; the second hash at sealing needs the installed git
+  -h, --help             this text
+  -V, --version          the version, the TOA it implements, git, and every type tool found
+
+Short options may be written together (-drc); a letter means the same in every command:
+  -r --recursive the tree below, along dependencies.toa   -d --deps with the dependencies
+  -c --check only check   -o --out where to write   -n --dry-run show, change nothing
+  -f --force let checks of content pass   -k --keep keep the drafts (freeze)
+  -p --print one file of an object to standard output   -u --updates newer generations
+
+  toa new TYPE [TARGET...] [-o DIR] [--name NAME]
+      an empty draft of TYPE, <prefix>_draft-new (or NAME), every field it must have written as
+      TOA-FILL-IN, which sealing refuses until it is filled in. The objects given go into
+      dependencies.toa, and into each single field of the type file that names one prefix of
+      them (toa new ckt ifc_X fills ckt.yaml's ifc; toa new lib A B C is a frozen library of A, B, C)
+  toa new removal TARGET... [--reason TEXT] [--commit COMMIT] [--to ADDRESS]
+      the removal record of each object of a library (4.2), beside it: read from the object,
+      verified first; label and git sources from the lists, those of ADDRESS left out
+  toa draft TARGET... [-r] [--replace] [-o DIR] [--name NAME] [-n]
+      copy drafts out of objects, which stay as they are (7.1). By default the next generation:
+      base is the object; with --replace, the object's own base. -r: the whole tree as drafts in one
+      directory, naming each other; after toa seal, those not changed go back to their objects.
+      The tag: the short form of the title and 8 hex digits of the hash, or NAME
+  toa seal TARGET... [-k] [-f] [-n]
+      seal drafts into objects (7.1): the drafts given, or those placed directly in a directory
+      given (toa seal ./), with the drafts they name. Names put in at the places that name objects
+      (the manifest's base, dependencies and references, and the places the field definition of
+      the type marks); the type file checked by its field definition, then by toa-PREFIX check;
+      the hash computed twice (by the files, then by git with the settings of the repository, in
+      a temporary index and object directory); renamed with its sidecar files; its source list
+      written. A draft not changed goes back to its base. -k freezes: an object copied out of
+      each draft, the draft kept. -n: names, order and problems, nothing changed
+  toa verify TARGET... [--types] [--sha256]
+      check what is on this machine, changing nothing: an object (7.4); a draft and the name it
+      would get now; a directory: every object and draft in it, those nothing there names, and
+      what killed runs left (.toa-tmp-*); a source list and the objects it lists. --types: by the
+      field definition and the type tool too (its checks of content only as hints)
+
+  toa source TARGET... [-d] [-r] [-c] [-u] [-o FILE]
+      where each object is: here, at a source it would be fetched from, or missing. -d with its
+      dependencies, the objects and the files, each file matched to one of this machine by the file
+      lines of the workspace in three tiers (7.6); -r the whole tree; -dr both. Objects not here are
+      followed by their source lists and manifests, read without keeping them. -c only checks:
+      exit code 1 unless all is here. -u newer generations a library marks latest (7.5). -o FILE
+      adds to a list of this machine the lines it lacks (empty paths for files to fill in)
+  toa source LIBDIR --publish --to ADDRESS [--new-address] [--base DIR] [--latest]
+                    [--mark NAME]... [--unmark NAME]... [-n]
+      tidy a library before it is committed (5.2, 5.3, 7.2): the source lists beside the objects
+      not tidied yet (local sources out, ADDRESS and the path in, no commit), the library list
+      written again, the latest marks moved (--latest) or set (--mark, --unmark), and what becomes
+      public listed: objects, their file dependencies, values marked toaDisclose, addresses, names
+      only, ancestors others cannot find; with --base, the files new or changed since. It reads no
+      git and commits nothing: toa check comes next, then git
+  toa fetch TARGET... [-r] [-o DIR] [-p FILE] [-n]
+      fetch objects by name (7.3): what is here is used where it is (copied into DIR with -o);
+      else fetched from where the workspace leads, verified before it is written, with the list
+      beside it. -r the tree below; -p one file of one object to standard output; -n only shows.
+      Nothing is kept: git fetches into a temporary repository, removed afterwards
+
+  toa check LIBDIR [--base DIR] [--types] [--rules FILE]...
+      the library check (6.4) on a checkout, by TOA's own rules; it reads no git. Always: the
+      .gitattributes, .gitmodules and library.yaml, no links, executables or submodules, every
+      object directory well-formed and its name its hash, no drafts, the names outside objects,
+      the source lists and the library list, the notes, the removal records, the dependencies not
+      in this library (listed). With --base, a checkout of what was published: notes not changed,
+      removal records true, objects gone listed. --types: the type checks too (hard rules errors,
+      checks of content warnings). --rules: a rules table (6), only stricter. What only git can
+      check (descendant, SHA-1, the stored trees) is said not checked: the CI runs those lines
+
+  toa index [-o DIR] [--full] [--follow-includes]
+      the index of every library the workspace includes (8.2, 8.3), into DIR (here by default):
+      a library on this machine read as a directory, one by its address fetched as fetch does and
+      not kept; no commit is read. Run again: the lists and sidecar files read again, an object's
+      own files only when it is new (--full: all); each object and place keeps the time the index
+      first saw it. A library that cannot be read keeps what was read last time (exit 1).
+      --follow-includes: the libraries the libraries' lists include too
+
+Exit codes: 0 done, 1 problems found or not done (see status), 2 a usage error, 130 interrupted.

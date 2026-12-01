@@ -1,0 +1,9 @@
+toa: 1
+type: ckt
+title: The classic StrongARM latch
+license: CC0-1.0
+dependencies:
+  toa:
+  - ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb
+  file:
+  - {file: devices.cdl, match: ['example devices 1.0']}

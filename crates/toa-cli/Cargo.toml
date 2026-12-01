@@ -16,7 +16,17 @@ path = "src/main.rs"
 default = ["builtin-git"]
 builtin-git = ["toa-repo/builtin-git"]
 
+[lib]
+path = "src/lib.rs"
+
 [dependencies]
 toa-core.workspace = true
 toa-repo.workspace = true
+toa-types.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }

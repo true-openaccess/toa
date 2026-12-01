@@ -9,9 +9,9 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "MIT"
 repository = "https://github.com/true-openaccess/toa"
 publish = false
@@ -19,8 +19,9 @@ publish = false
 [workspace.dependencies]
 sha1-checked = { version = "0.10", default-features = false }
 sha2 = { version = "0.10", default-features = false }
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "arbitrary_precision", "raw_value"] }
 toa-core = { path = "crates/toa-core" }
 toa-types = { path = "crates/toa-types" }
 toa-repo = { path = "crates/toa-repo", default-features = false }

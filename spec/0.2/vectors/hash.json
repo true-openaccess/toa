@@ -1,0 +1,78 @@
+{
+  "about": "Hashes of sets of files (2.2, 2.3). See README.md.",
+  "vectors": [
+    {
+      "id": "object",
+      "dir": "hash/object",
+      "files": {
+        "README.md": "hello\n",
+        "toa.yaml": "toa: 1\ntype: doc\ntitle: Hello\n"
+      },
+      "hash": "423d2049b4789ceddf09078513c8b3edbedfc267",
+      "sha256": "74914dd02bc28b34dab5c3357a4a705d01cd04ba83eedbcc1121db8c52487d76",
+      "valid_object": true,
+      "section": "2.2, 2.3",
+      "note": "A whole object: a manifest and one more file."
+    },
+    {
+      "id": "order",
+      "dir": "hash/order",
+      "files": {
+        "a-b": "3\n",
+        "a.txt": "1\n",
+        "a/z": "2\n",
+        "a0": "4\n"
+      },
+      "hash": "497bcf8f72cdfb77f6ab7d4e0ac6cfeaafa81c8c",
+      "sha256": "6405c1e3597fbe6fd1f4f30a3f99bed0edb1858cb9d72e829ee1116ce4012b7d",
+      "valid_object": false,
+      "section": "2.2, 2.3",
+      "note": "Order of entries: a-b, a.txt, the directory a, a0. A directory sorts as if its name ended in '/'."
+    },
+    {
+      "id": "bytes",
+      "dir": "hash/bytes",
+      "files": {
+        "crlf.txt": "x\r\n",
+        "empty": ""
+      },
+      "hash": "372f060b024c23ddf17d022472fff124c6d37efb",
+      "sha256": "cd440b4b25949dc63433404279def2ffcb0ff07a3a3ad3c3b0177b1078df2d4c",
+      "valid_object": false,
+      "section": "2.2, 2.3",
+      "note": "Bytes as they are: an empty file, and a CR LF line end that is not converted."
+    }
+  ],
+  "noncanonical_trees": [
+    {
+      "id": "canonical",
+      "files_of": "object",
+      "tree_body_hex": "31303036343420524541444d452e6d6400ce013625030ba8dba906f756967f9e9ca394464a31303036343420746f612e79616d6c00a634195d87f30052e835dc957ffd900cc40bbfcb",
+      "git_tree_id": "423d2049b4789ceddf09078513c8b3edbedfc267",
+      "hash": "423d2049b4789ceddf09078513c8b3edbedfc267",
+      "valid": true,
+      "section": "2.2, 7.4",
+      "note": "The canonical tree: its id is the hash of the files."
+    },
+    {
+      "id": "mode-leading-zero",
+      "files_of": "object",
+      "tree_body_hex": "31303036343420524541444d452e6d6400ce013625030ba8dba906f756967f9e9ca394464a3031303036343420746f612e79616d6c00a634195d87f30052e835dc957ffd900cc40bbfcb",
+      "git_tree_id": "32973ac4f1a02ebeca0022a3ccbb0ef3c2c35c29",
+      "hash": "423d2049b4789ceddf09078513c8b3edbedfc267",
+      "valid": false,
+      "section": "2.2, 7.4",
+      "note": "The mode of toa.yaml written 0100644. Git gives the tree another id; a directory named after that id is not a valid object."
+    },
+    {
+      "id": "order-swapped",
+      "files_of": "object",
+      "tree_body_hex": "31303036343420746f612e79616d6c00a634195d87f30052e835dc957ffd900cc40bbfcb31303036343420524541444d452e6d6400ce013625030ba8dba906f756967f9e9ca394464a",
+      "git_tree_id": "d9adbf60c9e48210c431d2009d215ee363944fcc",
+      "hash": "423d2049b4789ceddf09078513c8b3edbedfc267",
+      "valid": false,
+      "section": "2.2, 7.4",
+      "note": "The two entries in the wrong order. Git gives the tree another id; a directory named after that id is not a valid object."
+    }
+  ]
+}

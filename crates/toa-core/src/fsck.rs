@@ -122,6 +122,12 @@ fn is_dotgitmodules(name: &[u8]) -> bool {
     let lower: Vec<u8> = name.iter().map(u8::to_ascii_lowercase).collect();
     let trimmed: Vec<u8> = {
         let mut v = lower.clone();
+        // the stream of the file on NTFS, `::$data`, names the file itself (Gemini R7-82)
+        for stream in [&b"::$data"[..], b":$data"] {
+            if v.ends_with(stream) {
+                v.truncate(v.len() - stream.len());
+            }
+        }
         while matches!(v.last(), Some(b'.' | b' ')) {
             v.pop();
         }
@@ -428,5 +434,19 @@ mod tests {
         assert_eq!(iso_date("T <t@e> 1795435200 +0000").as_deref(), Some("2026-11-23T12:00:00Z"));
         assert_eq!(iso_date("T <t@e> 1793494800 +0800").as_deref(), Some("2026-11-01T09:00:00+08:00"));
         assert_eq!(iso_date("T <t@e> 0 -0130").as_deref(), Some("1969-12-31T22:30:00-01:30"));
+    }
+}
+
+#[cfg(test)]
+mod review8_s20 {
+    use super::*;
+
+    /// The stream of the file on NTFS names `.gitmodules` too (Gemini R7-82).
+    #[test]
+    fn gitmodules_by_its_stream() {
+        assert!(is_dotgitmodules(b".gitmodules::$DATA"));
+        assert!(is_dotgitmodules(b".GITMODULES:$data"));
+        assert!(is_dotgitmodules(b".gitmodules"));
+        assert!(!is_dotgitmodules(b".gitmodulesx"));
     }
 }

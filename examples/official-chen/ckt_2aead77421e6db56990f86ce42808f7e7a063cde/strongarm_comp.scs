@@ -1,0 +1,20 @@
+// StrongARM latched comparator with less kickback: the input pair is isolated from the
+// latch while it regenerates; made-up devices nfet and pfet
+subckt strongarm_comp inp inn clk outp outn vdd vss
+  m0 (tail clk vss vss) nfet w=4u l=0.15u
+  m1 (x1 inp tail vss) nfet w=2u l=0.15u
+  m2 (x2 inn tail vss) nfet w=2u l=0.15u
+  s1 (x1 y1 clkb vss) nfet w=1u l=0.15u
+  s2 (x2 y2 clkb vss) nfet w=1u l=0.15u
+  m3 (outn outp y1 vss) nfet w=1u l=0.15u
+  m4 (outp outn y2 vss) nfet w=1u l=0.15u
+  m5 (outn outp vdd vdd) pfet w=1u l=0.15u
+  m6 (outp outn vdd vdd) pfet w=1u l=0.15u
+  m7 (outn clk vdd vdd) pfet w=0.5u l=0.15u
+  m8 (outp clk vdd vdd) pfet w=0.5u l=0.15u
+  i0 (clk clkb vdd vss) inv_core
+ends strongarm_comp
+subckt inv_core a y vdd vss
+  mp (y a vdd vdd) pfet w=1u l=0.15u
+  mn (y a vss vss) nfet w=0.5u l=0.15u
+ends inv_core

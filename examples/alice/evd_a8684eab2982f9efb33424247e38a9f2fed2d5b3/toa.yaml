@@ -1,0 +1,14 @@
+toa: 1
+type: evd
+title: StrongARM comparator offset over corners, offset/tt/cold
+license: CC0-1.0
+author: Alice Zhang
+dependencies:
+  toa:
+  - ckt_2ae5b68c15ab6ad54291fff4283c5516c96c242c
+  - tbn_35e15e044ae7968ccd79b466e782f2b2d3b97322
+  file:
+  - {file: models.lib, match: ['example models 1.0']}
+references:
+  toa:
+  - tpl_312329eab288c57963c86e7cf8804f581730f2e5
