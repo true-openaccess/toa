@@ -7,7 +7,7 @@ are in `LICENSES/`.
 
 | Files | License | Why |
 | --- | --- | --- |
-| `SKILL.md`, `LICENSE.md`, `references/commands.md`, `references/workflows.md` | [MIT](LICENSES/MIT.txt) | Repository default for code, configuration, CLI help, diagnostic codes, and tool guides |
+| `SKILL.md`, `LICENSE.md`, `references/commands.md`, `references/workflows.md`, `references/toa-virtuoso.md` | [MIT](LICENSES/MIT.txt) | Repository default for code, configuration, CLI help, diagnostic codes, and tool guides |
 | `references/formats.md` | [CC-BY-4.0](LICENSES/CC-BY-4.0.txt) | Excerpts from the TOA 0.2 library format standard and its JSON Schema field definitions. Reuse with attribution: "TOA library format standard 0.2, the TOA project, <https://github.com/true-openaccess/toa>", and note any changes |
 | `examples/**`, `LICENSES/**` | [CC0-1.0](LICENSES/CC0-1.0.txt) | Sample objects copied from the repository's CC0-1.0 `examples/official/`, runnable walkthroughs, and bundled license text copies |
 | `bin/toa` and `bin/toa-*` (prebuilt release archives only) | [MIT](LICENSES/MIT.txt) | Compiled executables of the `toa` reference tool and its eight standard type tools; third-party Rust crate notices are included in `THIRD-PARTY-LICENSES.txt` at the root of each prebuilt skill archive |

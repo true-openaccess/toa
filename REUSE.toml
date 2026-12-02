@@ -33,7 +33,8 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 # The TOA skill package (skills/toa/): references/formats.md is generated from the standard's text
 # and JSON Schema field definitions (CC-BY-4.0); examples and bundled licence text copies are data
-# (CC0-1.0); SKILL.md, LICENSE.md, references/commands.md, and references/workflows.md keep MIT above.
+# (CC0-1.0); SKILL.md, LICENSE.md, references/commands.md, references/workflows.md, and
+# references/toa-virtuoso.md keep MIT above.
 [[annotations]]
 path = "skills/toa/references/formats.md"
 SPDX-FileCopyrightText = "2026 many-question"

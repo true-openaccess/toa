@@ -80,6 +80,7 @@ Always pass `--json` when invoking `toa` programmatically. Stdout emits JSON Lin
 | [references/commands.md](references/commands.md) | Generated | Complete `--help` text for `toa` and all eight `toa-<prefix>` tools, plus all diagnostic codes (`crates/toa-core/codes.jsonl`) |
 | [references/formats.md](references/formats.md) | Generated | Normative excerpts of TOA 0.2 object trees (3.1), `toa.yaml` fields and strict YAML subset (3.2), source lists (5.1–5.2), and schema summaries for all eight types |
 | [references/workflows.md](references/workflows.md) | Hand-written | Step-by-step workflows: fetching and verifying, drafting and sealing, publishing a library, assembling circuits and `toa-run.json` simulation handoffs, evidence records and Monte Carlo stats, JSON Lines record shapes |
+| [references/toa-virtuoso.md](references/toa-virtuoso.md) | Hand-written | The companion tool `toa-virtuoso` (not bundled): exporting Cadence Virtuoso schematics and Maestro views into TOA drafts, its commands, a typical round, and rules for agents |
 | [examples/](examples/) | Mixed | Self-contained TOA 0.2 sample library (synced from `examples/official/`) plus runnable walkthroughs linked from [references/workflows.md](references/workflows.md#examples) |
 | [LICENSE.md](LICENSE.md) | Hand-written | File-by-file licenses (MIT, CC-BY-4.0, CC0-1.0) and notice for bundled binaries (`LICENSES/` and `THIRD-PARTY-LICENSES.txt`) |
 
@@ -88,4 +89,4 @@ Always pass `--json` when invoking `toa` programmatically. Stdout emits JSON Lin
 - **Standard (English is normative):** [TOA 0.2 HTML & PDF](https://true-openaccess.github.io/toa/en/spec/0.2/) · [Single English Markdown](https://true-openaccess.github.io/toa/en/spec/0.2/toa-0.2.md)
 - **Project site and repository:** <https://true-openaccess.github.io/toa/> · <https://github.com/true-openaccess/toa>
 - **Gazettoa (public library browser):** <https://true-openaccess.github.io/gazettoa/>
-- **Companion tools:** [`rnl`](https://github.com/rich-netlist/rnl) (optional schematic annotation checker/renderer) and [`toa-virtuoso`](https://github.com/true-openaccess/toa-virtuoso) (exporting Cadence Virtuoso schematics and Maestro views to TOA drafts).
+- **Companion tools:** [`rnl`](https://github.com/rich-netlist/rnl) (optional schematic annotation checker/renderer) and [`toa-virtuoso`](https://github.com/true-openaccess/toa-virtuoso) (exporting Cadence Virtuoso schematics and Maestro views to TOA drafts; see [references/toa-virtuoso.md](references/toa-virtuoso.md)).

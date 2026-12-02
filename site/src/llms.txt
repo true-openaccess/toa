@@ -41,6 +41,7 @@ Plain-text skill files on this site (without binaries, for read-only web agents)
 - [references/commands.md](skill/toa/references/commands.md): generated `--help` for `toa` and all eight type tools plus diagnostic codes
 - [references/formats.md](skill/toa/references/formats.md): TOA 0.2 object trees, `toa.yaml` subset, source lists, and type schemas
 - [references/workflows.md](skill/toa/references/workflows.md): fetching, drafting/sealing, publishing, `toa-run.json` simulation handoff, and evidence records
+- [references/toa-virtuoso.md](skill/toa/references/toa-virtuoso.md): the companion tool `toa-virtuoso` (not bundled): commands, a typical round from Cadence Virtuoso to sealed objects, and rules for agents
 - [LICENSE.md](skill/toa/LICENSE.md): file-by-file licenses (MIT, CC-BY-4.0, CC0-1.0)
 - [skill/manifest.json](skill/manifest.json): file inventory, hashes, and platform package links
 
@@ -58,14 +59,22 @@ Type tools `toa-ifc`, `toa-ckt`, `toa-tbn`, `toa-tpl`, `toa-evd`, `toa-adp`, `to
 
 With `--json`, every command prints JSON Lines on standard output, one object per line with a `kind`, ending with a `result` line (`status`: `done`, `problems`, `incomplete`, or `usage`, plus `ok`, `errors`, `warnings`, `unchecked`, and `why`). Exit codes: `0` done, `1` problems found or incomplete, `2` usage error (or unreadable rules table / `-w FILE`), `130` interrupted, `141` output pipe closed.
 
+## The companion tool toa-virtuoso 0.1.0
+
+`toa-virtuoso` turns designs made in Cadence Virtuoso into TOA 0.2 drafts; `toa` then seals and publishes them. It reads offline exports copied from a Virtuoso host (schematics exported by `rnl-virtuoso` as Spectre netlists with RNL 0.4 drawings, Maestro views, and the nominal ADE netlist of each test) and writes drafts into a library, a local git repository. It does not launch Virtuoso, run simulations, seal, commit, or push, and it keeps foundry and PDK files out of objects: devices are declared in an element-definition file referenced through `dependencies.file`. It is released separately (same five platforms as `toa`, with `SHA256SUMS`) on GitHub Releases (`v0.1.0`) and is not bundled in the skill package.
+
+Commands: `convert` (an `ifc` and a `ckt` draft for every cell with ports), `maestro` (a `tbn` draft per enabled test and one `tpl` draft, with ADE calculator expressions translated into Python analysis scripts), `next` (after exporting again into a library of sealed objects: drop unchanged drafts and make changed ones next generations), `lib` (a frozen library draft), and `check` (check drafts and objects as sealing would). A typical round: export on the Virtuoso host, `convert`, `maestro` (first with `--defaults --report FILE --dry-run`, then with the designer's `--config`), `next` when the library already has sealed objects, `lib`, `check`, then `toa seal ./` and `toa source . --publish --to ADDRESS --latest -n`; a person reviews, commits, and pushes. Exit codes: `0` done, `1` problems found, `2` usage error.
+
 ## Links
 
 - [The standard, TOA 0.2, as one Markdown file](en/spec/0.2/toa-0.2.md)
 - [The standard's web page (TOA 0.2)](en/spec/0.2/)
 - [Earlier draft standard (TOA 0.1)](en/spec/0.1/)
 - [The tool (downloads and CLI reference)](en/tools.html)
+- [toa-virtuoso, exporting Cadence Virtuoso designs into TOA drafts](en/tools.html#virtuoso)
 - [For agents](en/agents.html)
 - [GitHub Releases (v0.2.1)](https://github.com/true-openaccess/toa/releases/tag/v0.2.1)
+- [toa-virtuoso releases (v0.1.0)](https://github.com/true-openaccess/toa-virtuoso/releases/tag/v0.1.0) and [its guide](https://github.com/true-openaccess/toa-virtuoso#readme)
 - [Gazettoa, a web browser of TOA libraries](https://true-openaccess.github.io/gazettoa/)
 - [Source repository](https://github.com/true-openaccess/toa)
 

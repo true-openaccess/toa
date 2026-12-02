@@ -53,6 +53,7 @@
           <li><a href="#commands"><span class="n">6</span><en>Core commands</en></a></li>
           <li><a href="#type-tools"><span class="n">7</span><en>Type tools</en></a></li>
           <li><a href="#options"><span class="n">8</span><en>Options and exit codes</en></a></li>
+          <li><a href="#virtuoso"><span class="n">9</span><en>Companion tool: <code>toa-virtuoso</code></en></a></li>
         </ol>
       </div>
     </nav>
@@ -227,6 +228,25 @@ ots verify -f name "$s/20261201-btc.ots"</code></pre>
             <tr><td><code>141</code></td><td><en>Output pipe closed early (e.g., <code>| head -1</code>); command finishes cleanly without error.</en></td></tr>
           </tbody>
         </table>
+
+        <h2 id="virtuoso"><span class="sec">9</span><en>Companion tool: <code>toa-virtuoso</code></en></h2>
+        <p><en><code>toa-virtuoso</code> turns designs made in Cadence Virtuoso into TOA 0.2 drafts. It reads offline exports copied from a Virtuoso host: schematics exported by <a href="https://github.com/rich-netlist/rnl-virtuoso"><code>rnl-virtuoso</code></a> (Spectre netlists with RNL 0.4 drawings), Maestro views, and their nominal ADE netlists. It writes drafts into a library, a local git repository; <code>toa seal</code> then makes them objects. It does not launch Virtuoso, run simulations, seal, commit, or push, and it never copies foundry or PDK files into objects: devices are declared through element-definition files referenced by <code>dependencies.file</code>. MIT-licensed; released separately from <code>toa</code>.</en></p>
+        <div class="rev">
+          <span class="pill ok">v0.1.0</span>
+          <span class="mono">toa-virtuoso 0.1.0</span>
+          <a class="btn small primary" href="https://github.com/true-openaccess/toa-virtuoso/releases/tag/v0.1.0"><en>Download v0.1.0</en></a>
+          <a class="btn small" href="https://github.com/true-openaccess/toa-virtuoso"><en>Repository and guide</en></a>
+        </div>
+        <table class="cmds">
+          <tbody>
+            <tr><td><code>toa-virtuoso convert EXPORT_DIR <span class="nw">--into LIBRARY</span> <span class="nw">--license EXPR</span></code></td><td><en>Turn an <code>rnl-virtuoso</code> export (0.11.0+ recommended, 0.10.0+ supported), or a directory of RNL 0.4 Spectre netlists with <code>--netlists --source NAME</code>, into an interface (<code>ifc</code>) and a circuit (<code>ckt</code>) draft for every cell with ports.</en></td></tr>
+            <tr><td><code>toa-virtuoso maestro VIEW_DIR <span class="nw">--netlists DIR</span> <span class="nw">--into LIBRARY</span> <span class="nw">--license EXPR</span></code></td><td><en>Turn a Maestro view (<code>maestro.sdb</code>, <code>active.state</code>) and the nominal netlist of each test into a testbench (<code>tbn</code>) draft per enabled test and one test plan (<code>tpl</code>) draft, translating ADE calculator expressions into Python analysis scripts.</en></td></tr>
+            <tr><td><code>toa-virtuoso next LIBRARY <span class="nw">[--dry-run]</span></code></td><td><en>After exporting again into a library of sealed objects: drop unchanged drafts, point references at the existing objects, and make changed drafts their next generations.</en></td></tr>
+            <tr><td><code>toa-virtuoso lib LIBRARY <span class="nw">--name NAME</span> <span class="nw">--title TEXT</span> <span class="nw">--license EXPR</span></code></td><td><en>Write a frozen library (<code>lib</code>) draft of the library's drafts and latest objects, with their readable names.</en></td></tr>
+            <tr><td><code>toa-virtuoso check LIBRARY</code></td><td><en>Check the drafts and objects of a library against TOA 0.2, as sealing would.</en></td></tr>
+          </tbody>
+        </table>
+        <p><en>A typical round: export on the Virtuoso host, then <code>convert</code>, <code>maestro</code>, <code>next</code>, <code>lib</code>, and <code>check</code>; seal with <code>toa seal</code> and publish with <code>toa source --publish</code>. Archives for the same five platforms as <code>toa</code> are on <a href="https://github.com/true-openaccess/toa-virtuoso/releases/tag/v0.1.0">GitHub Releases (<code>v0.1.0</code>)</a>, with <code>SHA256SUMS</code>. It needs <code>toa</code> 0.2 and git 2.24+ for sealing; <code>rnl</code> is optional, as for <code>toa</code>. Exit codes are <code>0</code> done, <code>1</code> problems found, <code>2</code> usage error.</en></p>
       </article>
     </div>
   </div>
