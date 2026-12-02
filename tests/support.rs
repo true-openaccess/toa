@@ -11,7 +11,8 @@ use toa_repo::git::{Git, SystemGit};
 
 #[path = "scratch.rs"]
 mod scratch;
-pub use scratch::Scratch;
+#[allow(unused_imports)]
+pub use scratch::{copy_exe, Scratch};
 
 /// A fresh, empty directory under the system's temporary directory.
 pub fn temp(label: &str) -> Scratch {
@@ -131,20 +132,39 @@ pub fn ckt_draft(dir: &Path, ifc: &str, base: Option<&str>) {
     write(&dir.join("n.scs"), b"subckt x a\nends x\n");
 }
 
-/// The type tools as built for these tests: the nearest directory above the test program that
-/// holds them, whatever the layout of the target directory (`cargo test --workspace` builds them);
-/// each must answer `-V --json`, or the tests stop saying so.
+/// The directory holding the workspace executables (`toa`, `toa-ifc`…): Cargo puts final binaries
+/// beside `CARGO_BIN_EXE_toa-fake-tool` even when `build.build-dir` separates intermediate test
+/// executables from the target directory. Falls back to searching above `current_exe()`.
+#[allow(dead_code)]
+pub fn bin_dir() -> std::path::PathBuf {
+    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
+    if let Some(dir) = option_env!("CARGO_BIN_EXE_toa-fake-tool")
+        .map(Path::new)
+        .and_then(Path::parent)
+        .filter(|d| d.join(&ifc).is_file())
+    {
+        return dir.to_path_buf();
+    }
+    let exe = std::env::current_exe().unwrap();
+    if let Some(dir) = exe.ancestors().skip(1).find(|d| d.join(&ifc).is_file()) {
+        return dir.to_path_buf();
+    }
+    panic!(
+        "the type tools are not built in {} or above {}: run cargo test --workspace, or cargo build -p toa-cli, first",
+        option_env!("CARGO_BIN_EXE_toa-fake-tool")
+            .and_then(|p| Path::new(p).parent())
+            .map(|d| d.display().to_string())
+            .unwrap_or_else(|| "<unknown>".into()),
+        exe.display()
+    );
+}
+
+/// The type tools as built for these tests (`cargo test --workspace` builds them); each must answer
+/// `-V --json`, or the tests stop saying so.
 #[allow(dead_code)]
 pub fn tools() -> std::rc::Rc<toa_repo::tools::Tools> {
-    let exe = std::env::current_exe().unwrap();
-    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
-    let dir = exe.ancestors().skip(1).find(|d| d.join(&ifc).is_file()).unwrap_or_else(|| {
-        panic!(
-            "the type tools are not built above {}: run cargo test --workspace, or cargo build -p toa-cli, first",
-            exe.display()
-        )
-    });
-    let tools = toa_repo::tools::Tools::in_dirs(vec![dir.to_path_buf()]);
+    let dir = bin_dir();
+    let tools = toa_repo::tools::Tools::in_dirs(vec![dir.clone()]);
     for p in ["ifc", "ckt", "tbn", "tpl", "evd", "adp", "doc", "lib"] {
         if let Err(why) = tools.find(p) {
             panic!("toa-{p} in {}: {why}", dir.display());

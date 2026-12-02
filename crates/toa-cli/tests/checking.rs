@@ -464,12 +464,7 @@ fn the_ci_of_a_library() {
 
     // a git too old: said so before anything else (Virtuoso line 19.8 item 6)
     let old = root.join("old-git");
-    write(&old.join("git"), "#!/bin/sh\necho 'git version 2.17.1'\n");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(old.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    scratch::write_exe(&old.join("git"), b"#!/bin/sh\necho 'git version 2.17.1'\n");
     // put first on PATH inside bash: the bash.exe of Git for Windows puts its own first
     let first = "p=$1; if command -v cygpath >/dev/null; then p=$(cygpath -u \"$p\"); fi; \
                  export PATH=\"$p:$PATH\"; exec bash \"$2\"";
@@ -565,7 +560,7 @@ fn the_ci_of_a_library() {
     let alone = root.join("toa-alone");
     std::fs::create_dir_all(&alone).unwrap();
     let lone = alone.join(format!("toa{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(env!("CARGO_BIN_EXE_toa"), &lone).unwrap();
+    scratch::copy_exe(Path::new(env!("CARGO_BIN_EXE_toa")), &lone);
     // cargo puts its target directory on PATH, where the type tools are: not for this run
     let target = Path::new(env!("CARGO_BIN_EXE_toa")).parent().unwrap().to_path_buf();
     let no_tools = std::env::join_paths(
@@ -702,18 +697,17 @@ fn an_index_of_the_workspace() {
 #[cfg(unix)]
 #[test]
 fn a_git_that_seals_and_does_not_download() {
-    use std::os::unix::fs::PermissionsExt;
     let root = temp("git-2-25");
     let real = String::from_utf8(Command::new("sh").args(["-c", "command -v git"]).output().unwrap().stdout).unwrap();
     let bin = root.join("bin");
-    write(
+    scratch::write_exe(
         &bin.join("git"),
-        &format!(
+        format!(
             "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'git version 2.25.1'; exit 0; fi\nexec {} \"$@\"\n",
             real.trim()
-        ),
+        )
+        .as_bytes(),
     );
-    std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
     let repo = root.join("repo");
     std::fs::create_dir_all(&repo).unwrap();

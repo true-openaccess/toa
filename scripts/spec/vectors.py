@@ -1424,7 +1424,7 @@ def pattern_problems(node, where: str) -> list[str]:
             field_pattern(p)
         except (ValueError, re.error, OverflowError, RecursionError) as e:
             problems.append(f"{where}: {p!r}: {e}")
-    for keyword in ("$defs", "properties", "patternProperties"):
+    for keyword in ("$defs", "properties", "patternProperties", "dependentSchemas"):
         children = node.get(keyword)
         if isinstance(children, dict):
             for child in children.values():
@@ -1434,7 +1434,19 @@ def pattern_problems(node, where: str) -> list[str]:
         if isinstance(children, list):
             for child in children:
                 problems += pattern_problems(child, where)
-    for keyword in ("additionalProperties", "propertyNames", "items", "contains", "not", "if", "then", "else"):
+    for keyword in (
+        "additionalProperties",
+        "propertyNames",
+        "items",
+        "contains",
+        "not",
+        "if",
+        "then",
+        "else",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+        "contentSchema",
+    ):
         problems += pattern_problems(node.get(keyword), where)
     return problems
 

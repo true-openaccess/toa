@@ -1,0 +1,33 @@
+# Keep text files in the public repository checked out with LF even when Git's
+# core.autocrlf=true on Windows, so skill packages, specs, and scripts stay
+# byte-identical across platforms. Deeper directories holding byte-hashed data
+# (spec/vectors/, spec/0.2/vectors/, tests/, examples/, skills/toa/examples/)
+# each carry their own `.gitattributes` with `* -text`, which overrides this file.
+* text=auto eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.py text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.lock text eol=lf
+*.hbs text eol=lf
+*.sh text eol=lf
+*.lua text eol=lf
+*.typ text eol=lf
+*.scs text eol=lf
+*.sp text eol=lf
+*.cir text eol=lf
+*.rnl text eol=lf
+*.va text eol=lf
+*.vams text eol=lf
+*.v text eol=lf
+*.sv text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.svg text eol=lf
+*.csv text eol=lf

@@ -90,6 +90,11 @@
       "why": "Agents read English; one text is kept up to date."
     },
     {
+      "what": "The skill package for agents",
+      "where": "skills/toa/",
+      "why": "Agents read English; its generated references follow the English standard, field definitions, and CLI help."
+    },
+    {
       "what": "The repository's documentation",
       "where": "README.md, CONTRIBUTING.md, docs/, the READMEs of the crates and scripts",
       "why": "Written for developers, in English only."

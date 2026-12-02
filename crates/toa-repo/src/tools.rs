@@ -41,6 +41,9 @@ pub struct Checked {
     pub incomplete: Option<String>,
 }
 
+/// The minimum RNL core version that supports read-only `rnl dump --request`.
+pub const MIN_RNL_VERSION: (u64, u64, u64) = (0, 6, 5);
+
 /// The type tools of this run.
 #[derive(Debug)]
 pub struct Tools {
@@ -52,6 +55,7 @@ pub struct Tools {
     pub timeout: Option<std::time::Duration>,
     found: RefCell<BTreeMap<String, Result<Tool, String>>>,
     schemas: RefCell<BTreeMap<String, Result<&'static Schema, String>>>,
+    rnl: RefCell<Option<Result<PathBuf, RnlError>>>,
 }
 
 /// Interned strings: problem codes and sections a type tool reports live as long as the run.
@@ -108,7 +112,14 @@ impl Tools {
     }
 
     pub fn in_dirs(dirs: Vec<PathBuf>) -> Tools {
-        Tools { dirs, forward: Vec::new(), timeout: None, found: RefCell::default(), schemas: RefCell::default() }
+        Tools {
+            dirs,
+            forward: Vec::new(),
+            timeout: None,
+            found: RefCell::default(),
+            schemas: RefCell::default(),
+            rnl: RefCell::default(),
+        }
     }
 
     /// Where the tool for `prefix` would be, before its version is asked.
@@ -358,6 +369,49 @@ pub struct RnlDiag {
     pub line: Option<u64>,
 }
 
+/// Why `rnl` could not read a netlist or symbol package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RnlError {
+    /// `rnl` is not installed or is older than 0.6.5: record as `unchecked`, not `incomplete`.
+    Unavailable(String),
+    /// `rnl` failed to run, timed out, exited non-zero, or wrote invalid output: record as `incomplete`.
+    Failed(String),
+}
+
+/// Parse `rnl --version` stdout (e.g. `rnl 0.6.5 (e048a69)`).
+/// Returns `(major, minor, patch, is_prerelease, display_version)` when stdout starts with `rnl `.
+fn parse_rnl_version(stdout: &str) -> Option<(u64, u64, u64, bool, String)> {
+    let line = stdout.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let rest = line.strip_prefix("rnl ")?;
+    let token = rest.split_whitespace().next()?;
+    let trimmed = token.strip_prefix('v').unwrap_or(token);
+    let no_build = trimmed.split('+').next()?;
+    let (core, is_prerelease) = match no_build.split_once('-') {
+        Some((c, _)) => (c, true),
+        None => (no_build, false),
+    };
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch, is_prerelease, trimmed.to_string()))
+}
+
+fn rnl_version_supported(major: u64, minor: u64, patch: u64, is_prerelease: bool) -> bool {
+    (major, minor, patch) > MIN_RNL_VERSION || ((major, minor, patch) == MIN_RNL_VERSION && !is_prerelease)
+}
+
+fn rnl_rejects_request(stderr: &str) -> bool {
+    stderr.contains("--request")
+        && (stderr.contains("RNL8011")
+            || stderr.contains("RNL8033")
+            || stderr.contains("unknown option")
+            || stderr.contains("not an option"))
+}
+
 impl Tools {
     /// `rnl`, the one program a type tool calls (5.2): in the same places as the type tools, only
     /// `rnl.exe` on Windows.
@@ -366,15 +420,47 @@ impl Tools {
         self.dirs.iter().map(|d| d.join(f)).find(|p| runnable(p))
     }
 
-    /// Read through RNL's in-memory provider. Its resolver receives bytes from the checked
-    /// objects only, so even an absolute package path cannot make it open a host file.
+    /// Check whether `rnl` is installed and new enough for read-only `rnl dump --request` (0.6.5+).
+    /// Cached for this `Tools` instance.
+    pub fn rnl_available(&self) -> Result<PathBuf, RnlError> {
+        if let Some(cached) = self.rnl.borrow().as_ref() {
+            return cached.clone();
+        }
+        let result = self.probe_rnl();
+        *self.rnl.borrow_mut() = Some(result.clone());
+        result
+    }
+
+    fn probe_rnl(&self) -> Result<PathBuf, RnlError> {
+        let Some(rnl) = self.locate_rnl() else {
+            return Err(RnlError::Unavailable("rnl is not installed".to_string()));
+        };
+        let mut c = Command::new(&rnl);
+        c.arg("--version").stdin(std::process::Stdio::null());
+        let out = self.output(c, &rnl).map_err(RnlError::Failed)?;
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if let Some((maj, min, pat, pre, raw)) = parse_rnl_version(&text) {
+                if !rnl_version_supported(maj, min, pat, pre) {
+                    return Err(RnlError::Unavailable(format!(
+                        "rnl {raw} is older than 0.6.5; rnl 0.6.5 or later is required"
+                    )));
+                }
+            }
+        }
+        Ok(rnl)
+    }
+
+    /// Read through RNL's read-only in-memory provider (`rnl dump --request`, 0.6.5+).
+    /// Its resolver receives bytes from the checked objects only, so even an absolute package path
+    /// cannot make it open a host file, and the layout solver is never run.
     pub fn rnl_read(
         &self,
         entry: &str,
         files: &[(String, Vec<u8>)],
         packages: &[crate::fs::DirContents],
-    ) -> Result<Vec<RnlDiag>, String> {
-        let rnl = self.locate_rnl().ok_or_else(|| "rnl is not installed".to_string())?;
+    ) -> Result<Vec<RnlDiag>, RnlError> {
+        let rnl = self.rnl_available()?;
         let mut texts = BTreeMap::new();
         let mut add = |root: &str, files: &[(String, Vec<u8>)]| {
             for (file, bytes) in files {
@@ -394,43 +480,35 @@ impl Tools {
         }
         let entry = format!("entry/{entry}");
         if !texts.contains_key(&entry) {
-            return Err(format!("{entry}: RNL needs a readable UTF-8 file"));
+            return Err(RnlError::Failed(format!("{entry}: RNL needs a readable UTF-8 file")));
         }
         let request = serde_json::json!({"entry": entry, "files": texts, "formats": formats});
-        let temporary = crate::tmp::TempDir::new_in(&std::env::temp_dir()).map_err(|e| e.to_string())?;
+        let temporary =
+            crate::tmp::TempDir::new_in(&std::env::temp_dir()).map_err(|e| RnlError::Failed(e.to_string()))?;
         let file = temporary.path().join("request.json");
-        std::fs::write(&file, request.to_string()).map_err(|e| e.to_string())?;
+        std::fs::write(&file, request.to_string()).map_err(|e| RnlError::Failed(e.to_string()))?;
         let mut c = Command::new(&rnl);
-        c.arg("preview").arg(&file).arg("--request");
+        c.arg("dump").arg(&file).arg("--request");
         c.stdin(std::process::Stdio::null());
-        let out = self.output(c, &rnl)?;
-        let first_err = || String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or("").to_string();
+        let out = self.output(c, &rnl).map_err(RnlError::Failed)?;
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let first_err = || stderr.lines().next().unwrap_or("").to_string();
         // Check the exit and the output: a failure that writes `{}` is
         // a failure, not a file without problems
         if !out.status.success() {
-            return Err(format!("{} ended with {}: {}", rnl.display(), out.status, first_err()));
+            if rnl_rejects_request(&stderr) {
+                let err = RnlError::Unavailable(
+                    "rnl does not support `rnl dump --request`; rnl 0.6.5 or later is required".to_string(),
+                );
+                *self.rnl.borrow_mut() = Some(Err(err.clone()));
+                return Err(err);
+            }
+            return Err(RnlError::Failed(format!("{} ended with {}: {}", rnl.display(), out.status, first_err())));
         }
         let j: J = serde_json::from_slice(&out.stdout)
-            .map_err(|_| format!("{} did not write an RNL preview: {}", rnl.display(), first_err()))?;
-        let Some(ds) = j["document"]["diagnostics"].as_array() else {
-            return Err(format!("{} wrote no list of diagnostics", rnl.display()));
-        };
-        let from_original = |d: &J| {
-            let line = d["line"].as_u64()?;
-            let file = j["document"]["files"].get(d["file_index"].as_u64()? as usize)?;
-            let shown = file["text"].as_str()?;
-            let relative = file["path"].as_str()?;
-            let prefix = entry.rsplit_once('/')?.0;
-            let original = texts.get(&format!("{prefix}/{relative}"))?;
-            if shown == original {
-                return Some(line);
-            }
-            // Preview can insert a header or generated records. Only point at an
-            // authored line when we can identify it in the input.
-            let needle = shown.lines().nth(usize::try_from(line.checked_sub(1)?).ok()?)?;
-            let mut hits = original.lines().enumerate().filter(|(_, text)| *text == needle);
-            let first = hits.next()?.0;
-            hits.next().is_none().then_some(first as u64 + 1)
+            .map_err(|_| RnlError::Failed(format!("{} did not write an RNL dump: {}", rnl.display(), first_err())))?;
+        let Some(ds) = j["diagnostics"].as_array() else {
+            return Err(RnlError::Failed(format!("{} wrote no list of diagnostics", rnl.display())));
         };
         Ok(ds
             .iter()
@@ -441,7 +519,7 @@ impl Tools {
                 code: d["code"].as_str().unwrap_or("").to_string(),
                 message: d["message"].as_str().unwrap_or("").to_string(),
                 file: d["file"].as_str().unwrap_or("").to_string(),
-                line: from_original(d),
+                line: d["line"].as_u64().filter(|&n| n > 0),
             })
             .collect())
     }
@@ -562,5 +640,30 @@ mod check_output {
         assert!(incomplete(&format!("{done}\n"), None).is_some());
         assert!(incomplete(r#"{"kind":"diag","level":"error","message":"m"}"#, Some(1)).is_some());
         assert_eq!(incomplete(&format!("{done}\n"), Some(0)), None);
+    }
+
+    #[test]
+    fn rnl_version_and_request_rejection() {
+        assert_eq!(parse_rnl_version("rnl 0.6.5 (e048a69)\n"), Some((0, 6, 5, false, "0.6.5".into())));
+        assert_eq!(parse_rnl_version("rnl 0.6.4 (5f68174)\n"), Some((0, 6, 4, false, "0.6.4".into())));
+        assert_eq!(parse_rnl_version("rnl 0.6.5-rc.1 (abc)\n"), Some((0, 6, 5, true, "0.6.5-rc.1".into())));
+        assert_eq!(parse_rnl_version("rnl 0.6.5+local\n"), Some((0, 6, 5, false, "0.6.5+local".into())));
+        assert_eq!(parse_rnl_version("toa-doc 0.2.1 (TOA 0.2)\n"), None);
+        assert_eq!(parse_rnl_version(""), None);
+
+        assert!(!rnl_version_supported(0, 6, 4, false));
+        assert!(!rnl_version_supported(0, 5, 9, false));
+        assert!(!rnl_version_supported(0, 6, 5, true));
+        assert!(rnl_version_supported(0, 6, 5, false));
+        assert!(rnl_version_supported(0, 6, 6, true));
+        assert!(rnl_version_supported(0, 7, 0, false));
+        assert!(rnl_version_supported(1, 0, 0, false));
+
+        assert!(rnl_rejects_request(
+            "error: RNL8011 cli-option-wrong-command: --request is not an option of dump; accepted by preview\n"
+        ));
+        assert!(rnl_rejects_request("error: RNL8033 cli-unknown-option: unknown option --request\n"));
+        assert!(!rnl_rejects_request("toa-doc: unknown command: dump\n"));
+        assert!(!rnl_rejects_request("error: RNL8000 cli-cannot-read: cannot read request.json\n"));
     }
 }

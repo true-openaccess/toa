@@ -1,13 +1,15 @@
-# Builds the release packages of the tool `toa` when a tag `v<version>` is pushed, and puts them in
-# a DRAFT release: a maintainer reads it and publishes it by hand. Started by hand, it only builds
-# and reports the sizes, with no release.
+# Builds the release packages of the tool `toa` and the per-platform Agent Skill packages
+# (`toa-skill-<target>.zip`, bundling `skills/toa/`, `bin/toa` + the eight type tools, and
+# `THIRD-PARTY-LICENSES.txt`) when a tag `v<version>` is pushed, and puts them in a DRAFT release:
+# a maintainer reads it and publishes it by hand. Started by hand, it builds, verifies the skill
+# packages, and reports the sizes, with no release.
 #
-# Each package: the executables (`toa` and the eight type tools `toa-ifc` .. `toa-lib`, with the
-# built-in git, docs/lines/tools.md 3.1), LICENSE, README.md, CHANGELOG.md and
+# Each tool archive: the executables (`toa` and the eight type tools `toa-ifc` .. `toa-lib`, with
+# the built-in git, docs/lines/tools.md 3.1), LICENSE, README.md, CHANGELOG.md and
 # THIRD-PARTY-LICENSES.txt, written by cargo-about (crates/toa-cli/about.toml); and a SHA256SUMS
-# file over all packages. Release notes are taken from the matching section of CHANGELOG.md.
-# Windows uses MSVC with the C runtime linked in, Linux musl, so that neither needs anything
-# installed besides it.
+# file over all tool and skill packages. Release notes are taken from the matching section of
+# CHANGELOG.md. Windows uses MSVC with the C runtime linked in, Linux musl, so that neither needs
+# anything installed besides it.
 name: Tools release
 
 on:
@@ -30,9 +32,10 @@ jobs:
       contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The tag and the version agree
+      - name: The tag, Cargo.toml, and skill version agree
         id: tag
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
@@ -41,6 +44,7 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME, but Cargo.toml says $version"; exit 1; }
             echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           fi
+          python3 scripts/skill/build.py --check-static
       - name: Extract release notes from CHANGELOG.md
         env:
           NOTES_TAG: ${{ steps.tag.outputs.tag != '' && steps.tag.outputs.tag || format('v{0}', steps.tag.outputs.version) }}
@@ -101,6 +105,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Install Rust
         run: |
           rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
@@ -110,17 +116,30 @@ jobs:
           # MSVC: the C runtime linked in, so that no Visual C++ redistributable is needed
           RUSTFLAGS: ${{ contains(matrix.target, 'windows-msvc') && '-C target-feature=+crt-static' || '' }}
         run: cargo build --release --locked -p toa-cli --target "$TARGET"
-      - name: It runs
+      - name: It runs and matches the skill
         if: matrix.run
         run: |
           shopt -s nullglob
+          py=python3
+          [[ "$RUNNER_OS" == "Windows" ]] && py=python
           exe=target/$TARGET/release/toa; [ -f "$exe.exe" ] && exe=$exe.exe
           "$exe" --version
           objs=(examples/official/ifc_*[0-9a-f]/)
           test "${#objs[@]}" -gt 0 || { echo "::error::no example object matched examples/official/ifc_*[0-9a-f]/"; exit 1; }
           "$exe" verify --types "${objs[@]}"
-      - name: Size
+          "$py" scripts/skill/build.py --check --toa "$exe"
+      - name: Package tool and skill archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAN_RUN: ${{ matrix.run }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          py=python3
+          [[ "$RUNNER_OS" == "Windows" ]] && py=python
+          tag_or_ver="${TAG:-v$VERSION}"
+          name="toa-$tag_or_ver-$TARGET"
+          skill_pkg="toa-skill-$TARGET.zip"
+          mkdir -p "dist/$name"
           ext=; [[ "$TARGET" == *windows* ]] && ext=.exe
           bins=(toa toa-adp toa-ckt toa-doc toa-evd toa-ifc toa-lib toa-tbn toa-tpl)
           total=0
@@ -128,33 +147,37 @@ jobs:
             f="target/$TARGET/release/$b$ext"
             test -f "$f" || { echo "::error::missing built executable $f"; exit 1; }
             total=$((total + $(wc -c < "$f" | tr -d ' ')))
-          done
-          toa_bytes=$(wc -c < "target/$TARGET/release/toa$ext" | tr -d ' ')
-          echo "| $TARGET | toa: $toa_bytes bytes ($(awk "BEGIN {printf \"%.1f\", $toa_bytes / 1000000}") MB); all 9 binaries: $total bytes ($(awk "BEGIN {printf \"%.1f\", $total / 1000000}") MB) |" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Package and upload to the draft release
-        if: env.TAG != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          name="toa-$TAG-$TARGET"
-          mkdir -p "dist/$name"
-          ext=; [[ "$TARGET" == *windows* ]] && ext=.exe
-          bins=(toa toa-adp toa-ckt toa-doc toa-evd toa-ifc toa-lib toa-tbn toa-tpl)
-          for b in "${bins[@]}"; do
-            f="target/$TARGET/release/$b$ext"
-            test -f "$f" || { echo "::error::missing built executable $f"; exit 1; }
             cp "$f" "dist/$name/"
           done
           cp LICENSE README.md CHANGELOG.md "dist/$name/"
-          gh release download "$TAG" -p THIRD-PARTY-LICENSES.txt -D "dist/$name"
-          cd dist
-          case "$TARGET" in
-            *windows*) 7z a -tzip "$name.zip" "$name" >/dev/null; pkg="$name.zip" ;;
-            *) tar -czf "$name.tar.gz" "$name"; pkg="$name.tar.gz" ;;
-          esac
-          gh release upload "$TAG" "$pkg" --clobber
+          tp_args=(--allow-missing-third-party-licenses)
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" -p THIRD-PARTY-LICENSES.txt -D "dist/$name"
+            tp_args=(--third-party-licenses "dist/$name/THIRD-PARTY-LICENSES.txt")
+          fi
+          "$py" scripts/skill/build.py --package "dist/$skill_pkg" \
+            --bin-dir "dist/$name" --target "$TARGET" "${tp_args[@]}"
+          verify_args=(--verify-package "dist/$skill_pkg" --bin-dir "dist/$name" --target "$TARGET")
+          if [ -z "$TAG" ]; then
+            verify_args+=(--allow-missing-third-party-licenses)
+          fi
+          if [ "$CAN_RUN" = "true" ]; then
+            verify_args+=(--run-examples)
+          fi
+          "$py" scripts/skill/build.py "${verify_args[@]}"
+          toa_bytes=$(wc -c < "target/$TARGET/release/toa$ext" | tr -d ' ')
+          skill_bytes=$(wc -c < "dist/$skill_pkg" | tr -d ' ')
+          echo "| $TARGET | toa: $toa_bytes bytes ($(awk "BEGIN {printf \"%.1f\", $toa_bytes / 1000000}") MB); all 9 binaries: $total bytes ($(awk "BEGIN {printf \"%.1f\", $total / 1000000}") MB); $skill_pkg: $skill_bytes bytes ($(awk "BEGIN {printf \"%.1f\", $skill_bytes / 1000000}") MB) |" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$TAG" ]; then
+            cd dist
+            case "$TARGET" in
+              *windows*) 7z a -tzip "$name.zip" "$name" >/dev/null; pkg="$name.zip" ;;
+              *) tar -czf "$name.tar.gz" "$name"; pkg="$name.tar.gz" ;;
+            esac
+            gh release upload "$TAG" "$pkg" "$skill_pkg" --clobber
+          fi
 
-  # SHA256SUMS over every package, once all are in the draft
+  # SHA256SUMS over every tool and skill package, once all are in the draft
   checksums:
     needs: [prepare, build]
     if: needs.prepare.outputs.tag != ''
@@ -169,6 +192,9 @@ jobs:
         run: |
           mkdir dist && cd dist
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'toa-*'
-          sha256sum toa-* > SHA256SUMS
+          for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-apple-darwin; do
+            test -f "toa-skill-$t.zip" || { echo "::error::missing skill package toa-skill-$t.zip"; exit 1; }
+          done
+          LC_ALL=C sha256sum toa-* > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
           gh release upload "$TAG" SHA256SUMS -R "$GITHUB_REPOSITORY" --clobber

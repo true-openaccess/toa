@@ -495,10 +495,8 @@ fn a_type_tool_that_breaks_its_protocol() {
     two_drafts(&lib);
     let fake = temp("seal-fake-tools");
     let exe = fake.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), &exe).unwrap();
-    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
-    let here = std::env::current_exe().unwrap();
-    let real = here.ancestors().skip(1).find(|d| d.join(&ifc).is_file()).unwrap().to_path_buf();
+    support::copy_exe(Path::new(env!("CARGO_BIN_EXE_toa-fake-tool")), &exe);
+    let real = support::bin_dir();
     let listing = |d: &Path| {
         let mut v: Vec<String> =
             std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
@@ -533,14 +531,14 @@ fn an_edit_while_sealing_is_kept() {
     let g = support::system_git(&home);
     two_drafts(&lib);
     let fake = temp("seal-edit-tools");
-    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), fake.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX)))
-        .unwrap();
+    support::copy_exe(
+        Path::new(env!("CARGO_BIN_EXE_toa-fake-tool")),
+        &fake.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX)),
+    );
     write(&fake.join("mode"), b"edit");
     let target = lib.join("ckt_draft-b/toa.yaml");
     write(&fake.join("edit"), target.to_string_lossy().as_bytes());
-    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
-    let here = std::env::current_exe().unwrap();
-    let real = here.ancestors().skip(1).find(|d| d.join(&ifc).is_file()).unwrap().to_path_buf();
+    let real = support::bin_dir();
     let tools = Tools::in_dirs(vec![fake.to_path_buf(), real]);
     let o = SealOptions { tools: Some(std::rc::Rc::new(tools)), ..SealOptions::default() };
     match seal::seal(&g, &lib, &o) {
@@ -565,13 +563,13 @@ fn an_edit_to_another_draft_rolls_back_the_seal() {
     write(&target, b"toa: 1\ntype: doc\ntitle: Circuit notes\nlicense: MIT\nreferences:\n  toa: [ckt_draft-b]\n");
     write(&lib.join("doc_draft-dependent/README.md"), b"notes\n");
     let fake = temp("seal-edit-other-tools");
-    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), fake.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX)))
-        .unwrap();
+    support::copy_exe(
+        Path::new(env!("CARGO_BIN_EXE_toa-fake-tool")),
+        &fake.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX)),
+    );
     write(&fake.join("mode"), b"edit");
     write(&fake.join("edit"), target.to_string_lossy().as_bytes());
-    let ifc = format!("toa-ifc{}", std::env::consts::EXE_SUFFIX);
-    let here = std::env::current_exe().unwrap();
-    let real = here.ancestors().skip(1).find(|d| d.join(&ifc).is_file()).unwrap().to_path_buf();
+    let real = support::bin_dir();
     let tools = Tools::in_dirs(vec![fake.to_path_buf(), real]);
     let options = SealOptions {
         tools: Some(std::rc::Rc::new(tools)),
@@ -627,8 +625,10 @@ fn a_type_without_a_field_definition() {
     library(&home, &lib);
     let g = support::system_git(&home);
     let fake = temp("seal-null-tools");
-    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), fake.join(format!("toa-xyz{}", std::env::consts::EXE_SUFFIX)))
-        .unwrap();
+    support::copy_exe(
+        Path::new(env!("CARGO_BIN_EXE_toa-fake-tool")),
+        &fake.join(format!("toa-xyz{}", std::env::consts::EXE_SUFFIX)),
+    );
     let tools = std::rc::Rc::new(Tools::in_dirs(vec![fake.to_path_buf()]));
     match tools.schema("xyz") {
         Err(why) => assert!(why.contains("gives no field definition"), "{why}"),
@@ -684,15 +684,8 @@ fn reading_a_custom_field_definition() {
 
     let root = temp("custom-schema");
     let fake = root.join(format!("toa-xcf{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(env!("CARGO_BIN_EXE_toa-fake-tool"), &fake).unwrap();
-    let current = std::env::current_exe().unwrap();
-    let toa = format!("toa{}", std::env::consts::EXE_SUFFIX);
-    let cli = current
-        .ancestors()
-        .skip(1)
-        .map(|p| p.join(&toa))
-        .find(|p| p.is_file())
-        .expect("cargo test --workspace builds the core tool");
+    support::copy_exe(Path::new(env!("CARGO_BIN_EXE_toa-fake-tool")), &fake);
+    let cli = support::bin_dir().join(format!("toa{}", std::env::consts::EXE_SUFFIX));
     let path = std::env::join_paths(
         std::iter::once(root.to_path_buf()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())),
     )
@@ -786,4 +779,158 @@ fn test_scratch_is_cleaned_only_on_success() {
     assert_eq!(std::fs::read(saved.join("fixture")).unwrap(), b"data");
     // The failure was intentional. Put its fixture in this successful test's scratch directory.
     std::fs::rename(saved, parent.join("intentional-failure")).unwrap();
+}
+
+/// RNL versions older than 0.6.5 must never fall back to `rnl preview`: record the skipped RNL
+/// check in `unchecked` with the minimum version, exit 0, and do not hang.
+#[test]
+fn older_rnl_is_unchecked_and_never_calls_preview() {
+    let bin_dir = support::bin_dir();
+    let toa = bin_dir.join(format!("toa{}", std::env::consts::EXE_SUFFIX));
+    let ckt = bin_dir.join(format!("toa-ckt{}", std::env::consts::EXE_SUFFIX));
+    let ifc = bin_dir.join(format!("toa-ifc{}", std::env::consts::EXE_SUFFIX));
+
+    for mode in ["rnl-0.6.4", "rnl-no-dump-request"] {
+        let root = temp(&format!("old-rnl-{mode}"));
+        let fake_bin = root.join("fake-bin");
+        let fake_rnl = fake_bin.join(format!("rnl{}", std::env::consts::EXE_SUFFIX));
+        support::copy_exe(Path::new(env!("CARGO_BIN_EXE_toa-fake-tool")), &fake_rnl);
+        write(&fake_bin.join("mode"), mode.as_bytes());
+
+        let lib = root.join("lib");
+        write(&lib.join(".gitattributes"), b"* -text\n");
+        write(&lib.join("library.source.jsonl"), b"{\"toa\": \"source/2\"}\n");
+        write(&lib.join("ifc_draft-a/toa.yaml"), IFC.as_bytes());
+        write(&lib.join("ifc_draft-a/ifc.yaml"), IFC_YAML.as_bytes());
+        write(
+            &lib.join("ifc_draft-a/symbol.rnl"),
+            b"// @RNL(type=\"header\") { @VERSION(\"0.4\"); @PACKAGE(name=\"x-sym\", version=\"1.0\"); }\n// @RNL { $X = @DEFINE-SYMBOL { %a = (-4, 0) @PIN(terminal=\"a\", direction=\"left\"); }; }\n",
+        );
+        write(&lib.join("ckt_draft-b/toa.yaml"), CKT.as_bytes());
+        write(&lib.join("ckt_draft-b/ckt.yaml"), CKT_YAML.as_bytes());
+        write(
+            &lib.join("ckt_draft-b/n.scs"),
+            b"simulator lang=spectre\n// @RNL(type=\"header\") { @VERSION(\"0.4\"); }\nsubckt x a\nends x\n",
+        );
+
+        let parse_last = |out: &std::process::Output| -> serde_json::Value {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+                .next_back()
+                .unwrap_or(serde_json::Value::Null)
+        };
+
+        for (tool_exe, target) in [(&ifc, "lib/ifc_draft-a"), (&ckt, "lib/ckt_draft-b")] {
+            let out = std::process::Command::new(tool_exe)
+                .args(["check", target, "--json"])
+                .current_dir(&root)
+                .env("PATH", &fake_bin)
+                .output()
+                .unwrap();
+            let last = parse_last(&out);
+            assert!(out.status.success(), "{mode} {target}: {last}\n{}", String::from_utf8_lossy(&out.stderr));
+            assert_eq!(last["status"], "done", "{mode} {target}: {last}");
+            assert!(last["unchecked"].to_string().contains("0.6.5"), "{mode} {target}: {last}");
+            assert!(!fake_bin.join("called").exists(), "{mode} {target}: preview/dump should not have been called");
+        }
+
+        // Also test `toa check --types` on a sealed object with the older rnl.
+        if mode == "rnl-0.6.4" {
+            let home = temp("old-rnl-home");
+            let repo = root.join("repo");
+            std::fs::create_dir_all(&repo).unwrap();
+            support::library(&home, &repo);
+            write(&repo.join("ifc_draft-a/toa.yaml"), IFC.as_bytes());
+            write(&repo.join("ifc_draft-a/ifc.yaml"), IFC_YAML.as_bytes());
+            write(
+                &repo.join("ifc_draft-a/symbol.rnl"),
+                b"// @RNL(type=\"header\") { @VERSION(\"0.4\"); @PACKAGE(name=\"x-sym\", version=\"1.0\"); }\n// @RNL { $X = @DEFINE-SYMBOL { %a = (-4, 0) @PIN(terminal=\"a\", direction=\"left\"); }; }\n",
+            );
+            let g = support::system_git(&home);
+            seal::seal(
+                &g,
+                &repo,
+                &SealOptions {
+                    tools: Some(std::rc::Rc::new(Tools::in_dirs(vec![fake_bin.clone(), bin_dir.clone()]))),
+                    ..SealOptions::default()
+                },
+            )
+            .unwrap();
+            let path = std::env::join_paths([fake_bin.clone(), bin_dir.clone()]).unwrap();
+            let out = std::process::Command::new(&toa)
+                .args(["--json", "check", ".", "--types"])
+                .current_dir(&repo)
+                .env("PATH", &path)
+                .output()
+                .unwrap();
+            let last = parse_last(&out);
+            assert!(out.status.success(), "{mode} check: {last}");
+            assert_eq!(last["status"], "done", "{mode} check: {last}");
+            assert!(last["unchecked"].to_string().contains("0.6.5"), "{mode} check: {last}");
+            assert!(last["missing_tools"].to_string().contains("\"rnl\""), "{mode} check: {last}");
+            assert!(!fake_bin.join("called").exists(), "{mode} check: preview/dump should not have been called");
+        }
+    }
+}
+
+/// R13-1 & R13-2 through `toa verify --types` with a custom field definition:
+/// - non-portable regex inside nested `properties.x.$defs.bad.pattern` rejects the definition;
+/// - portable regex inside nested `properties.x.$defs.ok.pattern` is accepted;
+/// - large bounded repetition `^(a{500000}|b)$` validates directly without falling into `unchecked`.
+#[test]
+fn custom_field_definition_nested_defs_and_large_count() {
+    use serde_json::{json, Value};
+
+    let root = temp("r13-custom-schema");
+    let fake = root.join(format!("toa-xr13{}", std::env::consts::EXE_SUFFIX));
+    support::copy_exe(Path::new(env!("CARGO_BIN_EXE_toa-fake-tool")), &fake);
+    let cli = support::bin_dir().join(format!("toa{}", std::env::consts::EXE_SUFFIX));
+    let path = std::env::join_paths(
+        std::iter::once(root.to_path_buf()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())),
+    )
+    .unwrap();
+    let manifest = b"toa: 1\ntype: xr13\ntitle: Extension\nlicense: MIT\n";
+    let verify = |schema: Value, fields: &str| -> (Option<i32>, Value, String) {
+        write(&root.join("schema.json"), &serde_json::to_vec(&schema).unwrap());
+        let files = &[("toa.yaml", manifest.as_slice()), ("xr13.yaml", fields.as_bytes())];
+        let hash = toa_core::hash::hash_files(toa_core::hash::Algorithm::Sha1, files).unwrap();
+        let name = format!("xr13_{hash}");
+        for (file, bytes) in files {
+            write(&root.join(&name).join(file), bytes);
+        }
+        let out = std::process::Command::new(&cli)
+            .current_dir(&root)
+            .env("PATH", &path)
+            .args(["--json", "verify", "--types", &name])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let last =
+            text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).next_back().unwrap_or(Value::Null);
+        (out.status.code(), last, text)
+    };
+
+    // R13-1 negative: non-portable pattern in nested $defs refuses the field definition.
+    let (_, last, text) = verify(json!({"properties": {"x": {"$defs": {"bad": {"pattern": "^.$"}}}}}), "x: ok\n");
+    assert!(
+        last["unchecked"].to_string().contains("cannot be used"),
+        "nested $defs non-portable pattern must be rejected: {text}"
+    );
+
+    // R13-1 positive: portable pattern in nested $defs is accepted with empty unchecked.
+    let (code, last, text) =
+        verify(json!({"properties": {"x": {"$defs": {"ok": {"pattern": "^[a-z]+$"}}}}}), "x: ok\n");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(last["unchecked"].as_array().is_some_and(Vec::is_empty), "{text}");
+
+    // R13-2: ^(a{500000}|b)$ compiles and validates without going into unchecked.
+    let large = json!({"properties": {"x": {"pattern": "^(a{500000}|b)$"}}});
+    let (code, last, text) = verify(large.clone(), "x: b\n");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(last["unchecked"].as_array().is_some_and(Vec::is_empty), "{text}");
+    let (code, last, text) = verify(large, "x: c\n");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(last["unchecked"].as_array().is_some_and(Vec::is_empty), "{text}");
+    assert!(text.contains("does not have the form ^(a{500000}|b)$"), "{text}");
 }

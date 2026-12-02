@@ -58,6 +58,50 @@ fn remove_scratch(path: &Path) -> std::io::Result<()> {
     fs::remove_dir_all(path)
 }
 
+/// Copy an executable to `dst` without opening a writable file descriptor in this multi-threaded
+/// test process. On Linux, another test thread calling `fork()` while `std::fs::copy` holds an
+/// `O_WRONLY` descriptor to `dst` causes the child to inherit it briefly, triggering `ETXTBSY`
+/// (`Text file busy`) when this thread executes `dst` right afterward.
+#[allow(dead_code)]
+pub fn copy_exe(src: &Path, dst: &Path) {
+    fs::create_dir_all(dst.parent().unwrap()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::process::{Command, Stdio};
+        let status = Command::new("cp").arg("--").arg(src).arg(dst).stdin(Stdio::null()).status().expect("cp runs");
+        assert!(status.success(), "cp {} {}: {status}", src.display(), dst.display());
+    }
+    #[cfg(not(unix))]
+    {
+        fs::copy(src, dst).unwrap();
+    }
+}
+
+/// Write an executable script to `dst` without opening a writable file descriptor in this
+/// multi-threaded test process (prevents Linux `ETXTBSY` races across concurrent test threads).
+#[allow(dead_code)]
+pub fn write_exe(dst: &Path, bytes: &[u8]) {
+    fs::create_dir_all(dst.parent().unwrap()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("sh")
+            .args(["-c", r#"cat > "$1" && chmod 755 "$1""#, "_"])
+            .arg(dst)
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("sh runs");
+        child.stdin.take().unwrap().write_all(bytes).unwrap();
+        let status = child.wait().unwrap();
+        assert!(status.success(), "write_exe {}: {status}", dst.display());
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(dst, bytes).unwrap();
+    }
+}
+
 #[cfg(windows)]
 #[allow(clippy::permissions_set_readonly_false, reason = "Windows clears only the read-only attribute")]
 fn clear_readonly(path: &Path) -> std::io::Result<()> {

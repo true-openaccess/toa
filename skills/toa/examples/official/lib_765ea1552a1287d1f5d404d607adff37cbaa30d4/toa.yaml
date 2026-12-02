@@ -1,0 +1,10 @@
+toa: 1
+type: lib
+title: The official sample library, November 2026
+license: CC0-1.0
+dependencies:
+  toa:
+  - ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb
+  - ckt_2aed8d24c82b6fba5ae70c1569b84b42f3bc342e
+  - tbn_35e15e044ae7968ccd79b466e782f2b2d3b97322
+  - tpl_312329eab288c57963c86e7cf8804f581730f2e5

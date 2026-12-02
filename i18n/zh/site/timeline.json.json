@@ -18,5 +18,8 @@
   "Learn more": "了解更多",
   "TOA 0.2 and <code>toa</code> 0.2.0": "TOA 0.2 和 <code>toa</code> 0.2.0",
   "TOA 0.2 is released with a frozen manifest core, type files, test plans and adapters, alongside the first release of the reference tool <code>toa</code> 0.2.0 and its eight type tools.": "发布 TOA 0.2 标准（冻结入口文件核心、类型文件、测试计划和适配器）及参考工具 <code>toa</code> 0.2.0 和八个类型工具的第一个发布版。",
-  "Release v0.2.0": "v0.2.0 发布页"
+  "Release v0.2.0": "v0.2.0 发布页",
+  "<code>toa</code> 0.2.1 and the agent skill": "<code>toa</code> 0.2.1 和 agent skill 包",
+  "The reference tool <code>toa</code> 0.2.1 checks RNL netlists with a read-only request to <code>rnl</code> 0.6.5 or later, so large circuits no longer stall. Each release now also ships an agent skill package for every platform, with <code>toa</code> and its type tools inside.": "参考工具 <code>toa</code> 0.2.1 改用只读请求调 <code>rnl</code> 0.6.5 及以上检查 RNL 网表，大电路不再卡住。从这一版起，每次发布还为每个平台出一个 agent skill 包，里面带着 <code>toa</code> 和它的类型工具。",
+  "Release v0.2.1": "v0.2.1 发布页"
 }

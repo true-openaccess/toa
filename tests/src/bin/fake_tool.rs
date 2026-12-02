@@ -9,6 +9,8 @@
 //! - `badlast`: a last line without its counts;
 //! - `edit`: appends a line to the file the file `edit` beside it names, as a user saving in an
 //!   editor while the check runs, then answers as a tool that found nothing.
+//! - `rnl-0.6.4` / `rnl-no-dump-request`: when copied as `rnl`, simulates an older `rnl` (< 0.6.5)
+//!   and records a `called` marker if `preview` (or `dump` for `rnl-0.6.4`) is unexpectedly run.
 //!
 //! Asked for its `schema`, it reads `schema.json` beside the executable, defaulting to null.
 
@@ -20,6 +22,31 @@ fn main() {
     let name = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("toa-fake").to_string();
     let mut out = std::io::stdout();
     let mode = exe.parent().and_then(|d| std::fs::read_to_string(d.join("mode")).ok()).unwrap_or_default();
+    if matches!(mode.trim(), "rnl-0.6.4" | "rnl-no-dump-request") {
+        let dir = exe.parent().unwrap();
+        let first = args.first().map(String::as_str).unwrap_or("");
+        if mode.trim() == "rnl-0.6.4" {
+            if first == "--version" {
+                let _ = writeln!(out, "rnl 0.6.4 (5f68174)");
+                return;
+            }
+            let _ = std::fs::write(dir.join("called"), format!("{args:?}\n"));
+            std::process::exit(99);
+        }
+        // rnl-no-dump-request: --version gives no version; dump --request returns RNL8011.
+        if first == "--version" {
+            std::process::exit(1);
+        }
+        if first == "dump" && args.iter().any(|a| a == "--request") {
+            let _ = writeln!(
+                std::io::stderr(),
+                "error: RNL8011 cli-option-wrong-command: --request is not an option of dump; accepted by preview"
+            );
+            std::process::exit(2);
+        }
+        let _ = std::fs::write(dir.join("called"), format!("{args:?}\n"));
+        std::process::exit(99);
+    }
     if args.first().map(String::as_str) == Some("-V") {
         match mode.trim() {
             "noversion" => return,

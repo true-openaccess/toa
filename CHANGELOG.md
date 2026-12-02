@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.1
+
+Patch release of `toa` and its eight standard type tools (implementing [TOA 0.2](https://true-openaccess.github.io/toa/en/spec/0.2/); the standard and test vectors are unchanged).
+
+### Fixes
+
+- **Read-only RNL checks:** Switched `toa-ifc check` and `toa-ckt check` from `rnl preview --request` to `rnl dump --request` (introduced in RNL core `0.6.5`). RNL checks remain confined to in-memory bytes of the checked objects (no host files can be read) and no longer invoke the layout solver, preventing hangs on large schematics. When `rnl` is older than `0.6.5` (or does not support `dump --request`), `toa` never falls back to `preview` and records the skipped check in `unchecked` stating that `rnl` 0.6.5 or later is required.
+- **Nested sub-schema regex checks (`R13-1`):** `toa-core` now validates portable Chapter 9 patterns inside nested `$defs` sub-schemas (such as `properties.x.$defs.*.pattern`), and `scripts/spec/vectors.py` traverses all JSON Schema 2020-12 sub-schema keywords including `dependentSchemas`, `unevaluatedItems`, `unevaluatedProperties`, and `contentSchema`.
+- **Large bounded regex repetition counts (`R13-2`):** Valid Chapter 9 patterns whose bounded repetition counts exceed Rust `regex`'s default compiled NFA size limit (for example `^(a{500000}|b)$`) are now evaluated directly with an exact length-clamped AST matcher instead of failing compilation and falling back to `unchecked`.
+- **Test suite reliability:** Integration tests now locate built workspace binaries independently of Cargo's `build.build-dir` layout, and Unix tests copy/create temporary executables via child processes to avoid intermittent multi-threaded `Text file busy` (`ETXTBSY`) errors on Linux.
+
 ## v0.2.0
 
 First public release of the reference tool `toa` and its eight standard type tools, implementing [TOA 0.2](https://true-openaccess.github.io/toa/en/spec/0.2/).

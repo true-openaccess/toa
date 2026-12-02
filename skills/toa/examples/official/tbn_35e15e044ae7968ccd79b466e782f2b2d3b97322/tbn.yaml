@@ -1,0 +1,13 @@
+ifc: ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb
+socket: strongarm_comp
+files:
+  netlist: [tb.scs]
+analyze: {entry: analyze.py, python: '>=3.10', results: psfascii}
+metrics:
+- {id: offset, unit: V, better: lower, tolerance: {abs: 2.0e-4}}
+parameters:
+  vdd: {unit: V, description: Supply voltage, default: 1.8}
+options:
+  temp: {description: Temperature in degrees Celsius, default: 27}
+simulators:
+- {name: spectre, flags: ['+aps']}

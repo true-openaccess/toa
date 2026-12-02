@@ -229,8 +229,12 @@ fn types(g: &Global, root: &Path, report: &library::Report) -> TypeChecks {
                     }
                     checked.problems.push(x);
                 }
-                // Older protocol replies identify the RNL dependency by this fixed reason.
-                if tools.locate_rnl().is_none() && c.unchecked.iter().any(|(_, why)| why == "rnl is not installed") {
+                // Identify the RNL dependency when rnl is missing or older than 0.6.5.
+                if c.unchecked
+                    .iter()
+                    .any(|(_, why)| why == "rnl is not installed" || why.contains("rnl 0.6.5 or later"))
+                    && matches!(tools.rnl_available(), Err(toa_repo::tools::RnlError::Unavailable(_)))
+                {
                     checked.missing_tools.insert("rnl".to_string());
                 }
                 checked.unchecked.extend(c.unchecked);

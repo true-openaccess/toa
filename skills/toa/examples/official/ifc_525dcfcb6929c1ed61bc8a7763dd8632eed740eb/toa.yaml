@@ -1,0 +1,5 @@
+toa: 1
+type: ifc
+title: StrongARM latched comparator
+license: CC0-1.0
+description: Clocked comparator with a regenerative latch; the outputs are valid while clk is high.

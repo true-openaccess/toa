@@ -402,7 +402,7 @@ fn leftovers_of_a_killed_run() {
 fn not_every_toa_program_is_a_type_tool() {
     let d = temp("not-a-tool");
     let exe = format!("toa-zzz{}", std::env::consts::EXE_SUFFIX);
-    std::fs::copy(std::env::current_exe().unwrap(), d.join(&exe)).unwrap();
+    scratch::copy_exe(&std::env::current_exe().unwrap(), &d.join(&exe));
     let o = Command::new(env!("CARGO_BIN_EXE_toa")).args(["-V", "--json"]).env("PATH", d.as_os_str()).output().unwrap();
     assert!(o.status.success(), "{}", text(&o));
     let v = first_record(&o);

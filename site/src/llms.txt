@@ -22,9 +22,31 @@
 5. Publishing is a person's decision. `toa source LIBDIR --publish --to ADDRESS --base DIR -n` previews everything that would become public (including file dependencies and `toaDisclose` values); `toa` never commits or pushes. Let the person review, commit, and push with `git`.
 6. Write full object names in files; shorten them only when showing them to people.
 
-## The tool toa 0.2.0
+## Agent skill (with bundled runtime)
 
-Prebuilt release archives (`toa` plus all eight type tools `toa-ifc` to `toa-lib`, for Linux x86_64/aarch64 musl, Windows x86_64 MSVC, macOS arm64/x86_64) are on GitHub Releases (`v0.2.0`), or build from source with Rust 1.89 or later:
+An Agent Skills folder (`toa/SKILL.md` plus references, runnable examples, `LICENSE.md`, and bundled `bin/toa` and all eight type tools `toa-ifc` .. `toa-lib`) is published for each platform on every release at stable `releases/latest/download/` URLs:
+
+- Linux x86_64 (static musl): https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-x86_64-unknown-linux-musl.zip
+- Linux aarch64 (static musl): https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-aarch64-unknown-linux-musl.zip
+- Windows x86_64 (static MSVC): https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-x86_64-pc-windows-msvc.zip
+- macOS Apple Silicon: https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-aarch64-apple-darwin.zip
+- macOS Intel: https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-x86_64-apple-darwin.zip
+- SHA-256 checksums: https://github.com/true-openaccess/toa/releases/latest/download/SHA256SUMS
+
+Verify against `SHA256SUMS`, unpack into your agent's skills directory (for example `~/.claude/skills/` or `.claude/skills/`, leaving `toa/SKILL.md` and `toa/bin/toa`), and check the runtime with `toa/bin/toa --version --json`. `rnl` 0.6.5+ is optional (for RNL symbol and netlist checks) and is not bundled; obtain it from https://github.com/rich-netlist/rnl.
+
+Plain-text skill files on this site (without binaries, for read-only web agents):
+
+- [SKILL.md](skill/toa/SKILL.md): entry point, bundled runtime usage, agent rules, and command summary
+- [references/commands.md](skill/toa/references/commands.md): generated `--help` for `toa` and all eight type tools plus diagnostic codes
+- [references/formats.md](skill/toa/references/formats.md): TOA 0.2 object trees, `toa.yaml` subset, source lists, and type schemas
+- [references/workflows.md](skill/toa/references/workflows.md): fetching, drafting/sealing, publishing, `toa-run.json` simulation handoff, and evidence records
+- [LICENSE.md](skill/toa/LICENSE.md): file-by-file licenses (MIT, CC-BY-4.0, CC0-1.0)
+- [skill/manifest.json](skill/manifest.json): file inventory, hashes, and platform package links
+
+## The tool toa 0.2.1
+
+Prebuilt release archives (`toa` plus all eight type tools `toa-ifc` to `toa-lib`, for Linux x86_64/aarch64 musl, Windows x86_64 MSVC, macOS arm64/x86_64) are on GitHub Releases (`v0.2.1`), or build from source with Rust 1.89 or later:
 
     git clone https://github.com/true-openaccess/toa.git
     cd toa
@@ -43,7 +65,7 @@ With `--json`, every command prints JSON Lines on standard output, one object pe
 - [Earlier draft standard (TOA 0.1)](en/spec/0.1/)
 - [The tool (downloads and CLI reference)](en/tools.html)
 - [For agents](en/agents.html)
-- [GitHub Releases (v0.2.0)](https://github.com/true-openaccess/toa/releases/tag/v0.2.0)
+- [GitHub Releases (v0.2.1)](https://github.com/true-openaccess/toa/releases/tag/v0.2.1)
 - [Gazettoa, a web browser of TOA libraries](https://true-openaccess.github.io/gazettoa/)
 - [Source repository](https://github.com/true-openaccess/toa)
 

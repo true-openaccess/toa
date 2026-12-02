@@ -1,0 +1,11 @@
+configs:
+  offset:
+    tbn: tbn_35e15e044ae7968ccd79b466e782f2b2d3b97322
+    dut: ckt_2aed8d24c82b6fba5ae70c1569b84b42f3bc342e
+    requirements: {offset: {max: 2.0e-3}}
+  tt: {models: [{file: models.lib, section: tt}]}
+  ss: {models: [{file: models.lib, section: ss}]}
+  cold: {options: {temp: -40}}
+  hot: {options: {temp: 125}}
+tests:
+- [offset, [tt, ss], [cold, hot]]

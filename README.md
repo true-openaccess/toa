@@ -13,15 +13,15 @@ TOA is a plain-text format standard for circuit design libraries where every des
 
 ### Prebuilt binaries
 
-Download the archive for your platform from [GitHub Releases (`v0.2.0`)](https://github.com/true-openaccess/toa/releases/tag/v0.2.0) and verify it against `SHA256SUMS`:
+Download the archive for your platform from [GitHub Releases (`v0.2.1`)](https://github.com/true-openaccess/toa/releases/tag/v0.2.1) and verify it against `SHA256SUMS`:
 
 | Platform | Archive |
 | --- | --- |
-| Linux (x86_64, static musl) | `toa-v0.2.0-x86_64-unknown-linux-musl.tar.gz` |
-| Linux (aarch64, static musl) | `toa-v0.2.0-aarch64-unknown-linux-musl.tar.gz` |
-| Windows (x86_64, static MSVC) | `toa-v0.2.0-x86_64-pc-windows-msvc.zip` |
-| macOS (Apple Silicon) | `toa-v0.2.0-aarch64-apple-darwin.tar.gz` |
-| macOS (Intel) | `toa-v0.2.0-x86_64-apple-darwin.tar.gz` |
+| Linux (x86_64, static musl) | `toa-v0.2.1-x86_64-unknown-linux-musl.tar.gz` |
+| Linux (aarch64, static musl) | `toa-v0.2.1-aarch64-unknown-linux-musl.tar.gz` |
+| Windows (x86_64, static MSVC) | `toa-v0.2.1-x86_64-pc-windows-msvc.zip` |
+| macOS (Apple Silicon) | `toa-v0.2.1-aarch64-apple-darwin.tar.gz` |
+| macOS (Intel) | `toa-v0.2.1-x86_64-apple-darwin.tar.gz` |
 
 ### Build from source
 
@@ -111,9 +111,10 @@ Short options may be combined (`-drc`), and each letter keeps the same meaning a
 | `crates/` | Reference tool workspace: `toa-core`, `toa-types`, `toa-repo`, `toa-cli` (`toa` and `toa-ifc` … `toa-lib`) |
 | `tests/` | Conformance tests, network/git tests, and library CI script (`tests/ci/library-ci.sh`) |
 | `examples/` | Small TOA 0.2 sample libraries |
+| `skills/toa/` | Agent Skill package source for TOA 0.2 (`SKILL.md`, references, and runnable examples) |
 | `site/` | Project website source and build script |
 | `i18n/` | Translations and glossaries; English is the only core language |
-| `scripts/` | Build and verification scripts for the standard and i18n |
+| `scripts/` | Build and verification scripts for the standard, i18n, and Agent Skill |
 
 ## Licenses
 

@@ -1,0 +1,4 @@
+{"toa": "source/2"}
+{"include": "library.source.jsonl", "group": "official", "branch": "main", "sources": [{"local": "official"}]}
+{"file": "devices.cdl", "path": "local/devices.cdl"}
+{"file": "models.lib", "path": "local/models.lib"}

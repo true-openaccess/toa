@@ -480,6 +480,7 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
         crate::global::writing();
         fix_statistics(out, &dirs, &lookup);
     }
+    let tools = g.tools();
     for d in dirs {
         lookup.0.borrow_mut().look_first(toa_repo::find::parent_of(&d));
         let shown = slashed(&d.to_string_lossy());
@@ -514,7 +515,6 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
         // run on its own, the tool checks by the field definition too, as the core does at
         // sealing (5.1): the hard rules written there; draft names stand where drafts may
         if let Some(t) = tf.as_ref() {
-            let tools = g.tools();
             let ignored = if sealed { "E_FIELD_UNKNOWN" } else { "E_SEAL_UNKNOWN_DRAFT" };
             let defined: Vec<Problem> = toa_repo::seal::definition_problems(prefix, &tools, &m, t, &shown, sealed)
                 .into_iter()
@@ -564,17 +564,17 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
             }
         }
         if prefix == "ckt" {
-            read_with_rnl(out, &g.tools(), &d, &n, tf.as_ref(), &c.files, &lookup);
+            read_with_rnl(out, &tools, &d, &n, tf.as_ref(), &c.files, &lookup);
         }
         if prefix == "ifc" && c.files.iter().any(|(f, _)| f == "symbol.rnl") {
-            read_symbol(out, &g.tools(), &d, &n, &c.files);
+            read_symbol(out, &tools, &d, &n, &c.files);
         }
     }
     None
 }
 
-/// The symbol of a module definition read by `rnl` (4.2): its errors are content checks. No `rnl`
-/// here: written into `unchecked`.
+/// The symbol of a module definition read by `rnl` (4.2): its errors are content checks. No `rnl`,
+/// or an `rnl` older than 0.6.5: written into `unchecked`.
 fn read_symbol(
     out: &mut Out,
     tools: &toa_repo::tools::Tools,
@@ -583,13 +583,10 @@ fn read_symbol(
     files: &[(String, Vec<u8>)],
 ) {
     let what = format!("{n}: symbol.rnl read by RNL (12.4)");
-    if tools.locate_rnl().is_none() {
-        out.unchecked(what, "rnl is not installed");
-        return;
-    }
     match tools.rnl_read("symbol.rnl", files, &[]) {
+        Err(toa_repo::tools::RnlError::Unavailable(why)) => out.unchecked(what, why),
         // rnl is here and did not read it: the check was not made, and nothing lets that pass
-        Err(why) => out.incomplete(format!("{what}: {why}")),
+        Err(toa_repo::tools::RnlError::Failed(why)) => out.incomplete(format!("{what}: {why}")),
         Ok(ds) => {
             let shown = slashed(&dir.to_string_lossy());
             for d in ds.into_iter().filter(|d| d.severity == "error") {
@@ -611,7 +608,7 @@ fn read_symbol(
 
 /// 13.4 item 8: the netlists that hold RNL records, read by `rnl` (5.2), with the symbols of the
 /// module definitions as the packages of their names (12.3): its errors are content checks. No
-/// `rnl` here: written into `unchecked`.
+/// `rnl`, or an `rnl` older than 0.6.5: written into `unchecked`.
 fn read_with_rnl(
     out: &mut Out,
     tools: &toa_repo::tools::Tools,
@@ -625,8 +622,12 @@ fn read_with_rnl(
     if !files.iter().any(|(_, b)| b.windows(4).any(|w| w == b"@RNL")) {
         return;
     }
-    if tools.locate_rnl().is_none() {
-        out.unchecked(format!("{n}: the netlists read by RNL (13.4 item 8)"), "rnl is not installed");
+    if let Err(err) = tools.rnl_available() {
+        let what = format!("{n}: the netlists read by RNL (13.4 item 8)");
+        match err {
+            toa_repo::tools::RnlError::Unavailable(why) => out.unchecked(what, why),
+            toa_repo::tools::RnlError::Failed(why) => out.incomplete(format!("{what}: {why}")),
+        }
         return;
     }
     // the symbols: of this circuit's module definition, and of those of the circuits it uses
@@ -660,7 +661,12 @@ fn read_with_rnl(
             continue;
         }
         match tools.rnl_read(root, files, &packages) {
-            Err(why) => out.incomplete(format!("{n}: {root} read by RNL (13.4 item 8): {why}")),
+            Err(toa_repo::tools::RnlError::Unavailable(why)) => {
+                out.unchecked(format!("{n}: {root} read by RNL (13.4 item 8)"), why);
+            }
+            Err(toa_repo::tools::RnlError::Failed(why)) => {
+                out.incomplete(format!("{n}: {root} read by RNL (13.4 item 8): {why}"));
+            }
             Ok(ds) => {
                 for d in ds.into_iter().filter(|d| d.severity == "error") {
                     let leaf =

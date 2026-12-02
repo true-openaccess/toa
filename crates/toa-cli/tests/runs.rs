@@ -464,7 +464,7 @@ fn old_run_paths_cannot_follow_directory_links() {
 
 #[test]
 fn rnl_cannot_read_host_files_from_an_object_request() {
-    if Command::new("rnl").arg("--version").output().is_err() {
+    if toa_repo::tools::Tools::from_env().rnl_available().is_err() {
         return;
     }
     let lib = library("rnl-memory");
@@ -472,8 +472,10 @@ fn rnl_cannot_read_host_files_from_an_object_request() {
     let marker = "outside_content_marker";
     write(&lib.lib.join("outside.rnl"), &format!("@RNL(type=\"header\") {{ @VERSION(\"0.4\"); @PACKAGE(name=\"outside\", version=\"0.4\"); @{marker}(); }}\n"));
     let header = r#"@VERSION("0.4"); @PACKAGE(name="buf-sym", version="0.4");"#;
+    let outside_abs = lib.lib.join("outside.rnl").to_string_lossy().replace('\\', "/");
     for import in [
         r#"@USE-PACKAGE(name="outside", version="0.4", path="../outside.rnl");"#.to_owned(),
+        format!(r#"@USE-PACKAGE(name="outside", version="0.4", path="{outside_abs}");"#),
         r#"@USE-PACKAGE(name="outside", /* package comment */ path="../outside.rnl");"#.to_owned(),
         "@USE-PACKAGE(name=\"outside\",\npath=\"../outside.rnl\");".to_owned(),
         r#"@USE-PACKAGE(name="bad\"name", path="../outside.rnl");"#.to_owned(),
@@ -1115,12 +1117,8 @@ fn netlists_read_by_rnl() {
         .unwrap();
     let last = records(&o).pop().unwrap();
     assert!(last["unchecked"].to_string().contains("rnl is not installed"), "{last}");
-    let has_rnl = std::env::var_os("PATH").is_some_and(|p| {
-        std::env::split_paths(&p)
-            .any(|d| d.is_absolute() && d.join(if cfg!(windows) { "rnl.exe" } else { "rnl" }).is_file())
-    });
-    if !has_rnl {
-        eprintln!("no rnl on this machine: the reading itself is not tested");
+    if toa_repo::tools::Tools::from_env().rnl_available().is_err() {
+        eprintln!("no rnl >= 0.6.5 on this machine: the reading itself is not tested");
         return;
     }
     let o = tool(&lib, ckt, &["check", "lib/ckt_draft-core", "--json"]);
@@ -1129,6 +1127,33 @@ fn netlists_read_by_rnl() {
     assert_eq!(d.len(), 1, "{lines:?}");
     assert_eq!(d[0]["forceable"], true);
     assert_eq!(d[0]["line"], 2);
+}
+
+/// Read-only `rnl dump --request` never runs the layout solver, so a large cell with thousands of
+/// unplaced instances finishes promptly without hanging.
+#[test]
+fn large_rnl_netlist_does_not_hang() {
+    let tools = toa_repo::tools::Tools::from_env();
+    if tools.rnl_available().is_err() {
+        eprintln!("no rnl >= 0.6.5 on this machine: large RNL netlist check is skipped");
+        return;
+    }
+    let lib = library("rnl-large");
+    let mut net = String::from(
+        "simulator lang=spectre\n// @RNL(type=\"header\") { @VERSION(\"0.4\"); }\nsubckt inv (a z vdd vss)\n",
+    );
+    for i in 0..3000 {
+        net.push_str(&format!("  e{i} (z vss a vss) vcvs gain=1\n"));
+    }
+    net.push_str("ends inv\n");
+    write(&lib.lib.join("ckt_draft-core/core.scs"), &net);
+    let started = std::time::Instant::now();
+    let o = tool(&lib, env!("CARGO_BIN_EXE_toa-ckt"), &["check", "lib/ckt_draft-core", "--json"]);
+    let last = records(&o).pop().unwrap();
+    assert!(o.status.success(), "{last}");
+    assert_eq!(last["status"], "done", "{last}");
+    assert!(last["unchecked"].as_array().is_some_and(Vec::is_empty), "{last}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(15), "took {:?}", started.elapsed());
 }
 
 /// A netlist not in UTF-8 is not read: the checks that need it are said in `unchecked`, not
@@ -1417,7 +1442,7 @@ fn an_rnl_that_fails() {
     let bin = lib.root.join("fake-bin");
     std::fs::create_dir_all(&bin).unwrap();
     let rnl = bin.join(if cfg!(windows) { "rnl.exe" } else { "rnl" });
-    std::fs::copy(env!("CARGO_BIN_EXE_toa-doc"), &rnl).unwrap();
+    scratch::copy_exe(Path::new(env!("CARGO_BIN_EXE_toa-doc")), &rnl);
     let ckt = env!("CARGO_BIN_EXE_toa-ckt");
     let run = |lib: &Lib| {
         Command::new(ckt)

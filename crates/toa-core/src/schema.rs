@@ -18,11 +18,12 @@
 //! fault.
 
 mod number;
+mod pattern;
 
 use number::Number;
+pub use pattern::{field_pattern, FieldPattern};
 use std::collections::{BTreeMap, BTreeSet};
 
-use regex::Regex;
 use serde_json::Value as J;
 
 use crate::manifest::{same_json, Key, Node, Span, Style, Value};
@@ -164,7 +165,7 @@ struct Obj {
     enumeration: Option<Vec<J>>,
     constant: Option<J>,
     properties: Vec<(String, S)>,
-    pattern_properties: Vec<(Regex, S)>,
+    pattern_properties: Vec<(FieldPattern, S)>,
     additional: Option<S>,
     required: Vec<String>,
     property_names: Option<S>,
@@ -179,7 +180,7 @@ struct Obj {
     unique_items: bool,
     min_length: Option<usize>,
     max_length: Option<usize>,
-    pattern: Option<(String, Regex)>,
+    pattern: Option<(String, FieldPattern)>,
     minimum: Option<Number>,
     maximum: Option<Number>,
     exclusive_minimum: Option<Number>,
@@ -235,108 +236,9 @@ fn num(v: &J, k: &str) -> Result<Number, String> {
     Number::from_json(v).ok_or_else(|| format!("{k} is not a number"))
 }
 
-fn regex(v: &J, k: &str) -> Result<(String, Regex), String> {
+fn regex(v: &J, k: &str) -> Result<(String, FieldPattern), String> {
     let s = v.as_str().ok_or_else(|| format!("{k} is not a string"))?;
     field_pattern(s).map(|r| (s.to_owned(), r)).map_err(|e| format!("{k} {s:?} cannot be read: {e}"))
-}
-
-const PATTERN_SPECIAL: &str = r"\^$.|?*+()[]{}";
-
-type PatternChars<'a> = std::iter::Peekable<std::str::Chars<'a>>;
-
-fn pattern_escape(chars: &mut PatternChars<'_>, in_class: bool) -> Result<char, String> {
-    let escaped = chars.next().ok_or("incomplete escape")?;
-    if escaped == 'u' {
-        let mut value = 0;
-        for _ in 0..4 {
-            let digit = chars.next().and_then(|c| c.to_digit(16)).ok_or("use four hexadecimal digits after \\u")?;
-            value = 16 * value + digit;
-        }
-        return char::from_u32(value).ok_or_else(|| "a Unicode escape must name a scalar value".into());
-    }
-    if PATTERN_SPECIAL.contains(escaped) || escaped == '/' || (in_class && escaped == '-') {
-        return Ok(escaped);
-    }
-    Err(format!("escape \\{escaped} is outside the portable subset"))
-}
-
-fn pattern_class_char(chars: &mut PatternChars<'_>) -> Result<char, String> {
-    match chars.next() {
-        Some('\\') => pattern_escape(chars, true),
-        Some(c) if !matches!(c, '[' | ']' | '^' | '$' | '-') => {
-            if matches!(c, '&' | '~' | '|') && chars.peek() == Some(&c) {
-                return Err(format!("escape one of the two {c} characters in the class"));
-            }
-            Ok(c)
-        }
-        _ => Err("a character class item must be a literal, an escape or a range".into()),
-    }
-}
-
-fn pattern_class(chars: &mut PatternChars<'_>) -> Result<(), String> {
-    chars.next_if_eq(&'^');
-    loop {
-        let first = pattern_class_char(chars)?;
-        if chars.next_if_eq(&'-').is_some() && first > pattern_class_char(chars)? {
-            return Err("a character class range must be in scalar order".into());
-        }
-        if chars.next_if_eq(&']').is_some() {
-            return Ok(());
-        }
-    }
-}
-
-fn pattern_count(chars: &mut PatternChars<'_>) -> Result<(), String> {
-    if chars.next_if(char::is_ascii_digit).is_none() {
-        return Err("a counted quantifier must begin with decimal digits".into());
-    }
-    while chars.next_if(char::is_ascii_digit).is_some() {}
-    if chars.next_if_eq(&',').is_some() {
-        while chars.next_if(char::is_ascii_digit).is_some() {}
-    }
-    chars.next_if_eq(&'}').map(|_| ()).ok_or_else(|| "invalid counted quantifier".into())
-}
-
-/// A whole-string pattern in the portable subset of chapter 9.
-pub fn field_pattern(s: &str) -> Result<Regex, String> {
-    let body = s.strip_prefix('^').and_then(|body| body.strip_suffix('$')).ok_or("write a pattern from ^ to $")?;
-    let mut chars = body.chars().peekable();
-    let mut groups = 0usize;
-    let mut can_repeat = false;
-    while let Some(c) = chars.next() {
-        match c {
-            '(' => {
-                groups += 1;
-                can_repeat = false;
-            }
-            ')' if groups > 0 => {
-                groups -= 1;
-                can_repeat = true;
-            }
-            '|' if groups > 0 => can_repeat = false,
-            '[' => {
-                pattern_class(&mut chars)?;
-                can_repeat = true;
-            }
-            '\\' => {
-                pattern_escape(&mut chars, false)?;
-                can_repeat = true;
-            }
-            '*' | '+' | '?' | '{' if can_repeat => {
-                if c == '{' {
-                    pattern_count(&mut chars)?;
-                }
-                can_repeat = false;
-            }
-            c if !PATTERN_SPECIAL.contains(c) => can_repeat = true,
-            _ => return Err(format!("{c:?} is outside the portable subset in this position")),
-        }
-    }
-    if groups != 0 {
-        return Err("unclosed group".into());
-    }
-    // The engine checks numeric bounds. Its anchors already match only the actual ends.
-    Regex::new(s).map_err(|e| e.to_string())
 }
 
 fn list(v: &J, k: &str, depth: usize, at: &str) -> Result<Vec<S>, String> {
@@ -365,7 +267,13 @@ fn compile(v: &J, depth: usize, at: &str) -> Result<S, String> {
         let e = |m: String| format!("{at}: {m}");
         match k.as_str() {
             k if IGNORED.contains(&k) => {}
-            "$defs" => {} // read at the root only
+            "$defs" if depth == 0 => {} // compiled at the root in Schema::parse
+            "$defs" => {
+                let defs = val.as_object().ok_or_else(|| e("$defs is not a mapping".into()))?;
+                for (n, s) in defs {
+                    compile(s, depth + 1, &format!("{at}/$defs/{}", token(n)))?;
+                }
+            }
             "type" => {
                 let names: Vec<&J> = match val {
                     J::Array(a) => a.iter().collect(),
@@ -1010,5 +918,63 @@ mod tests {
             let n = crate::manifest::parse(text.as_bytes()).unwrap();
             assert_eq!(!s.validate(&n).is_empty(), bad, "{text}");
         }
+    }
+
+    #[test]
+    fn nested_subschema_patterns_and_large_counts() {
+        // R13-1: every sub-schema keyword, including nested $defs, checks portable patterns.
+        let bad = serde_json::json!({"pattern": "^.$"});
+        let good = serde_json::json!({"pattern": "^[a-z]+$"});
+        for (label, schema_bad, schema_good) in [
+            (
+                "nested $defs",
+                serde_json::json!({"properties": {"x": {"$defs": {"bad": bad}}}}),
+                serde_json::json!({"properties": {"x": {"$defs": {"ok": good}}}}),
+            ),
+            (
+                "$defs inside root $defs",
+                serde_json::json!({"$defs": {"outer": {"$defs": {"bad": bad}}}}),
+                serde_json::json!({"$defs": {"outer": {"$defs": {"ok": good}}}}),
+            ),
+            (
+                "nested $defs patternProperties",
+                serde_json::json!({"properties": {"x": {"$defs": {"bad": {"patternProperties": {"^.$": {}}}}}}}),
+                serde_json::json!({"properties": {"x": {"$defs": {"ok": {"patternProperties": {"^[a-z]+$": {}}}}}}}),
+            ),
+            (
+                "additionalProperties",
+                serde_json::json!({"additionalProperties": bad}),
+                serde_json::json!({"additionalProperties": good}),
+            ),
+            ("propertyNames", serde_json::json!({"propertyNames": bad}), serde_json::json!({"propertyNames": good})),
+            ("prefixItems", serde_json::json!({"prefixItems": [bad]}), serde_json::json!({"prefixItems": [good]})),
+            ("items", serde_json::json!({"items": bad}), serde_json::json!({"items": good})),
+            ("contains", serde_json::json!({"contains": bad}), serde_json::json!({"contains": good})),
+            ("allOf", serde_json::json!({"allOf": [bad]}), serde_json::json!({"allOf": [good]})),
+            ("anyOf", serde_json::json!({"anyOf": [bad]}), serde_json::json!({"anyOf": [good]})),
+            ("oneOf", serde_json::json!({"oneOf": [bad]}), serde_json::json!({"oneOf": [good]})),
+            ("not", serde_json::json!({"not": bad}), serde_json::json!({"not": good})),
+            ("if", serde_json::json!({"if": bad}), serde_json::json!({"if": good})),
+            ("then", serde_json::json!({"then": bad}), serde_json::json!({"then": good})),
+            ("else", serde_json::json!({"else": bad}), serde_json::json!({"else": good})),
+        ] {
+            assert!(Schema::parse(&schema_bad).is_err(), "{label}: non-portable pattern must be rejected");
+            assert!(Schema::parse(&schema_good).is_ok(), "{label}: portable pattern must be accepted");
+        }
+        // Unsupported JSON Schema sub-schema keywords are also refused as a whole.
+        for kw in ["dependentSchemas", "unevaluatedItems", "unevaluatedProperties", "contentSchema"] {
+            let v = if kw == "dependentSchemas" {
+                serde_json::json!({kw: {"x": bad}})
+            } else {
+                serde_json::json!({kw: bad})
+            };
+            assert!(Schema::parse(&v).is_err(), "{kw} must be refused");
+        }
+        assert!(Schema::parse(&serde_json::json!({"properties": {"x": {"$defs": 1}}})).is_err());
+
+        // R13-2: legal portable pattern with a large bounded count works instead of failing to compile.
+        let s = schema(serde_json::json!({"properties": {"x": {"pattern": "^(a{500000}|b)$"}}}));
+        assert!(s.validate(&crate::manifest::parse(b"x: b\n").unwrap()).is_empty());
+        assert!(!s.validate(&crate::manifest::parse(b"x: c\n").unwrap()).is_empty());
     }
 }

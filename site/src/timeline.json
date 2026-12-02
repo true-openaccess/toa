@@ -54,6 +54,14 @@
       "text": "<en>TOA 0.2 is released with a frozen manifest core, type files, test plans and adapters, alongside the first release of the reference tool <code>toa</code> 0.2.0 and its eight type tools.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.0",
       "link": "<en>Release v0.2.0</en>"
+    },
+    {
+      "id": "toa-0.2.1",
+      "date": "2026-12-03",
+      "title": "<en><code>toa</code> 0.2.1 and the agent skill</en>",
+      "text": "<en>The reference tool <code>toa</code> 0.2.1 checks RNL netlists with a read-only request to <code>rnl</code> 0.6.5 or later, so large circuits no longer stall. Each release now also ships an agent skill package for every platform, with <code>toa</code> and its type tools inside.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.1",
+      "link": "<en>Release v0.2.1</en>"
     }
   ]
 }

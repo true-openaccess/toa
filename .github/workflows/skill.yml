@@ -1,0 +1,92 @@
+# Checks the TOA Agent Skill package (skills/toa/) via scripts/skill/build.py:
+# frontmatter, version match against Cargo.toml and `toa -V`, internal links,
+# sync of generated files (commands.md, formats.md, LICENSES/, examples/official/),
+# site references (agents.html, llms.txt), runnable examples with the built `toa`,
+# and end-to-end zip packaging and extraction (including Unix executable bits).
+name: Skill
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "skills/**"
+      - "scripts/skill/**"
+      - "crates/**"
+      - "examples/official/**"
+      - "spec/0.2/en/ch03.md"
+      - "spec/0.2/en/ch05.md"
+      - "spec/0.2/types/**"
+      - "site/src/agents.html"
+      - "site/src/llms.txt"
+      - "i18n/**"
+      - "LICENSES/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/skill.yml"
+  pull_request:
+    paths:
+      - "skills/**"
+      - "scripts/skill/**"
+      - "crates/**"
+      - "examples/official/**"
+      - "spec/0.2/en/ch03.md"
+      - "spec/0.2/en/ch05.md"
+      - "spec/0.2/types/**"
+      - "site/src/agents.html"
+      - "site/src/llms.txt"
+      - "i18n/**"
+      - "LICENSES/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/skill.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build toa and type tools
+        run: cargo build --locked -p toa-cli
+      - name: Check skill package and run examples
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          py=python3
+          [[ "$RUNNER_OS" == "Windows" ]] && py=python
+          toa_exe="target/debug/toa"
+          [ -f "$toa_exe.exe" ] && toa_exe="$toa_exe.exe"
+          "$py" -m unittest discover -s scripts/skill
+          "$py" scripts/skill/build.py --check --toa "$toa_exe"
+          pkg="$RUNNER_TEMP/toa-skill-$TARGET.zip"
+          "$py" scripts/skill/build.py --package "$pkg" --bin-dir target/debug --target "$TARGET" --allow-missing-third-party-licenses
+          "$py" scripts/skill/build.py --verify-package "$pkg" --bin-dir target/debug --target "$TARGET" --run-examples --allow-missing-third-party-licenses
+      - name: Check site, translations, and plain-text skill export
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          python3 site/build.py --check --incubating
+          python3 scripts/i18n/status.py check
+          python3 -m unittest discover -s scripts/i18n
+          mkdir -p "$RUNNER_TEMP/site"
+          python3 scripts/skill/build.py --site "$RUNNER_TEMP/site"
+          test -f "$RUNNER_TEMP/site/skill/toa/SKILL.md"
+          test -f "$RUNNER_TEMP/site/skill/manifest.json"

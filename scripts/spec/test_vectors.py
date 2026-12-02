@@ -31,25 +31,39 @@ class FieldPatternTest(unittest.TestCase):
             shutil.rmtree(root)
 
     def test_schema_children_and_literal_data(self):
-        broken = {"pattern": "^[]a&&b]$"}
-        for keyword, children in (
-            ("$defs", {"name": broken}),
-            ("properties", {"name": broken}),
-            ("patternProperties", {"^a$": broken}),
-            ("additionalProperties", broken),
-            ("propertyNames", broken),
-            ("prefixItems", [broken]),
-            ("items", broken),
-            ("contains", broken),
-            ("allOf", [broken]),
-            ("anyOf", [broken]),
-            ("oneOf", [broken]),
-            ("not", broken),
-            ("if", broken),
-            ("then", broken),
-            ("else", broken),
+        broken = {"pattern": "^.$"}
+        valid = {"pattern": "^[a-z]+$"}
+        for keyword, bad_children, good_children in (
+            ("$defs", {"name": broken}, {"name": valid}),
+            ("properties", {"name": broken}, {"name": valid}),
+            ("patternProperties", {"^a$": broken}, {"^a$": valid}),
+            ("dependentSchemas", {"x": broken}, {"x": valid}),
+            ("additionalProperties", broken, valid),
+            ("propertyNames", broken, valid),
+            ("prefixItems", [broken], [valid]),
+            ("items", broken, valid),
+            ("contains", broken, valid),
+            ("allOf", [broken], [valid]),
+            ("anyOf", [broken], [valid]),
+            ("oneOf", [broken], [valid]),
+            ("not", broken, valid),
+            ("if", broken, valid),
+            ("then", broken, valid),
+            ("else", broken, valid),
+            ("unevaluatedItems", broken, valid),
+            ("unevaluatedProperties", broken, valid),
+            ("contentSchema", broken, valid),
         ):
             with self.subTest(keyword=keyword):
-                self.assertEqual(len(pattern_problems({keyword: children}, "test")), 1)
-        literal = {"patternProperties": 1, "properties": {"x": broken}}
+                self.assertEqual(len(pattern_problems({keyword: bad_children}, "test")), 1)
+                self.assertEqual(pattern_problems({keyword: good_children}, "test"), [])
+        self.assertEqual(
+            len(pattern_problems({"properties": {"x": {"$defs": {"bad": broken}}}}, "test")),
+            1,
+        )
+        self.assertEqual(
+            pattern_problems({"properties": {"x": {"$defs": {"ok": valid}}}}, "test"),
+            [],
+        )
+        literal = {"patternProperties": 1, "properties": {"x": broken}, "dependentSchemas": {"x": broken}}
         self.assertEqual(pattern_problems({"const": literal, "enum": [literal]}, "test"), [])

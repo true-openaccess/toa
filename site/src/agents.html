@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- The page for agents and for the people who set them up: what an agent reads, the rules it keeps
-     with TOA objects, and the tool's output for programs. The output shown is real, from toa 0.2.0.
+     with TOA objects, and the tool's output for programs. The output shown is real, from toa 0.2.1.
      The plain-text entry for agents themselves is site/src/llms.txt, at the root of the site.
      The same conventions as index.html. -->
 <html lang="{{html_lang}}">
@@ -100,8 +100,43 @@ $ toa --json fetch ckt_0000000000000000000000000000000000000000 --offline
 {"kind":"result","status":"incomplete","ok":false,"errors":0,"warnings":0,"unchecked":[],"why":["ckt_0000000000000000000000000000000000000000: not found"]}</code></pre>
         <p><en>Both commands report exit codes cleanly: the verify above exits with <code>0</code>, and the offline fetch exits with <code>1</code> with <code>status: "incomplete"</code>. All exit codes are listed on <a href="tools.html#options">the tools page</a>.</en></p>
 
-        <h2 id="skill"><span class="sec">4</span><en>Agent skill</en> <span class="pill plain"><en>planned</en></span></h2>
-        <p><en>A dedicated skill covering these rules, simulation handoff via <code>toa-run.json</code>, and common workflows is planned. Meanwhile, provide <a href="../llms.txt">llms.txt</a> and the <a href="tools.html">CLI reference</a>.</en></p>
+        <h2 id="skill"><span class="sec">4</span><en>Agent skill</en></h2>
+        <p><en>The TOA Agent Skill package follows the <a href="https://agentskills.io/specification">Agent Skills</a> format (<code>toa/SKILL.md</code>, generated command and format references, workflow guides, runnable examples, and <code>LICENSE.md</code>) and bundles the matching <code>toa</code> core binary and all eight type tools (<code>toa-ifc</code> … <code>toa-lib</code>) under <code>bin/</code>. A package is built for each platform on every release; the links below always point to the latest release.</en></p>
+        <table>
+          <thead><tr><th><en>Platform</en></th><th><en>Skill package (with bundled runtime)</en></th></tr></thead>
+          <tbody>
+            <tr><td><en>Linux (x86_64, static musl)</en></td><td><a href="https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-x86_64-unknown-linux-musl.zip"><code>toa-skill-x86_64-unknown-linux-musl.zip</code></a></td></tr>
+            <tr><td><en>Linux (aarch64, static musl)</en></td><td><a href="https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-aarch64-unknown-linux-musl.zip"><code>toa-skill-aarch64-unknown-linux-musl.zip</code></a></td></tr>
+            <tr><td><en>Windows (x86_64, static MSVC)</en></td><td><a href="https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-x86_64-pc-windows-msvc.zip"><code>toa-skill-x86_64-pc-windows-msvc.zip</code></a></td></tr>
+            <tr><td><en>macOS (Apple Silicon)</en></td><td><a href="https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-aarch64-apple-darwin.zip"><code>toa-skill-aarch64-apple-darwin.zip</code></a></td></tr>
+            <tr><td><en>macOS (Intel)</en></td><td><a href="https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-x86_64-apple-darwin.zip"><code>toa-skill-x86_64-apple-darwin.zip</code></a></td></tr>
+            <tr><td><en>SHA-256 checksums</en></td><td><a href="https://github.com/true-openaccess/toa/releases/latest/download/SHA256SUMS"><code>SHA256SUMS</code></a></td></tr>
+          </tbody>
+        </table>
+
+        <h3><en>Install and verify checksums</en></h3>
+        <p><en>Each zip unpacks a single folder <code>toa/</code> (containing <code>SKILL.md</code> and <code>bin/toa</code>). Unpack it into your agent's skills directory—for example <code>~/.claude/skills/</code> (all projects) or <code>.claude/skills/</code> (one project). Always check the download against <code>SHA256SUMS</code> first.</en></p>
+        <p><en>Linux and macOS (replace <code>TARGET</code> with your platform triple above; on macOS use <code>shasum -a 256 --ignore-missing -c SHA256SUMS</code>):</en></p>
+<pre><code>TARGET=x86_64-unknown-linux-musl
+curl -fLO "https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-$TARGET.zip"
+curl -fLO "https://github.com/true-openaccess/toa/releases/latest/download/SHA256SUMS"
+sha256sum --ignore-missing -c SHA256SUMS
+mkdir -p ~/.claude/skills
+unzip -o "toa-skill-$TARGET.zip" -d ~/.claude/skills
+~/.claude/skills/toa/bin/toa --version</code></pre>
+        <p><en>Windows PowerShell:</en></p>
+<pre><code>$zip = "toa-skill-x86_64-pc-windows-msvc.zip"
+$base = "https://github.com/true-openaccess/toa/releases/latest/download"
+Invoke-WebRequest "$base/$zip" -OutFile $zip
+Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS
+$expected = (Select-String -Path SHA256SUMS -Pattern "  $([regex]::Escape($zip))$").Line.Split()[0]
+$actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $expected) { throw "SHA-256 mismatch: $actual != $expected" }
+New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
+Expand-Archive -Force $zip "$HOME\.claude\skills"
+&amp; "$HOME\.claude\skills\toa\bin\toa.exe" --version</code></pre>
+        <p><en><code>rnl</code> is not bundled in the skill package; it is optional (0.6.5+) for checking RNL symbols and netlists and can be installed separately from <a href="https://github.com/rich-netlist/rnl">rich-netlist/rnl</a>. Git requirements follow <a href="tools.html#git">the tools page</a>: local hashing needs no git, sealing inside a git repository uses installed git 2.24+, and remote fetching uses system git 2.29+ or the built-in git fallback.</en></p>
+        <p><en>Agents that only read plain text can open the skill files directly on this site: <a href="../skill/toa/SKILL.md"><code>SKILL.md</code></a>, <a href="../skill/toa/references/commands.md"><code>references/commands.md</code></a>, <a href="../skill/toa/references/formats.md"><code>references/formats.md</code></a>, <a href="../skill/toa/references/workflows.md"><code>references/workflows.md</code></a>, <a href="../skill/toa/LICENSE.md"><code>LICENSE.md</code></a>, and <a href="../skill/manifest.json"><code>manifest.json</code></a> (from <a href="https://github.com/true-openaccess/toa/tree/main/skills/toa"><code>skills/toa/</code></a>).</en></p>
       </article>
     </div>
   </div>
