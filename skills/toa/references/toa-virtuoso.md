@@ -8,7 +8,7 @@ Cadence Virtuoso into TOA 0.2 drafts. `toa` then seals and publishes them. It is
   <https://github.com/true-openaccess/toa-virtuoso/releases>
 - Full guide (options, configuration files, Maestro preparation):
   <https://github.com/true-openaccess/toa-virtuoso#readme>
-- Check the install with `toa-virtuoso --version` (this note describes 0.1.0).
+- Check the install with `toa-virtuoso --version` (this note describes 0.1.1).
 
 It needs `toa` 0.2 (for `toa seal`, `toa source --publish`, `toa check --types`) and git 2.24+;
 `rnl` 0.6+ is optional, as for `toa`.
@@ -42,7 +42,10 @@ Options worth knowing:
   table), `--device-file FILE` with `--write-device-file` (write the element-definition file outside
   the library) or without it (read and hash an existing one), `--skip-lib LIB` (libraries not
   exported: their cells become devices), `--names FILE`, `--allow-partial`.
-- `maestro`: `--config FILE` (units, tolerances, descriptions of metrics), `--defaults` (guess
+- `maestro`: `--drawing CELL=DIR` (the testbench cell `CELL` exported by `rnl-virtuoso` into `DIR`, so
+  the testbench carries its schematic; without it the testbench has no drawing and `maestro`, its
+  `--report` and `check` say which ones and how to add it), `--config FILE` (units, tolerances,
+  descriptions of metrics), `--defaults` (guess
   what the configuration leaves out and say so in each metric's description), `--report FILE`
   (a Markdown report for the designer, also with `--dry-run`), `--model-sums FILE`,
   `--skip-lib LIB` with `--device-dir DIR`, `--other-views DIR`, `--veriloga DIR`.
@@ -51,9 +54,10 @@ Options worth knowing:
 
 1. **On the Virtuoso host** (a person's machine and account): export the schematics with
    `rnl-virtuoso`, skipping PDK and vendor libraries; copy the Maestro view and the nominal netlist
-   of each test. Copy everything without line-ending conversion (files with CR are rejected).
+   of each test, and export each testbench cell too (for `--drawing`). Copy everything without
+   line-ending conversion (files with CR are rejected).
 2. **Schematics:** `toa-virtuoso convert EXPORT_DIR --into LIB --init --license EXPR ...`
-3. **Verification views:** run `toa-virtuoso maestro ... --defaults --report report.md --dry-run`
+3. **Verification views:** run `toa-virtuoso maestro ... --drawing CELL=DIR --defaults --report report.md --dry-run`
    first, have the designer fill in the configuration the report proposes, then export with
    `--config`.
 4. **Only when `LIB` already holds sealed objects:** `toa-virtuoso next LIB --dry-run`, then
