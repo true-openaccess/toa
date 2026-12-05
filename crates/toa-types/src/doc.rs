@@ -17,22 +17,26 @@ pub(crate) fn check(o: &Object, out: &mut Vec<Problem>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::{check as type_check, Nothing, Object, DOC};
+    use crate::{check_type as type_check, Nothing, Object, DOC};
     use toa_core::manifest::parse;
 
-    fn problems(files: &[&str]) -> Vec<(&'static str, bool)> {
+    fn problems(files: &[&str]) -> Vec<(String, bool)> {
         let m = parse(b"toa: 1\ntype: doc\ntitle: x\n").unwrap();
         let fs: Vec<(String, Vec<u8>)> = files.iter().map(|f| (f.to_string(), Vec::new())).collect();
         let o = Object { manifest: &m, type_file: None, files: &fs };
-        type_check(DOC, &o, &Nothing).into_iter().filter(|p| p.is_error()).map(|p| (p.code, p.forceable)).collect()
+        type_check(DOC, &o, &Nothing)
+            .into_iter()
+            .filter(|p| p.is_error())
+            .map(|p| (p.code.to_string(), p.forceable))
+            .collect()
     }
 
     #[test]
     fn a_document() {
         assert!(problems(&["toa.yaml", "README.md", "LICENSE"]).is_empty());
         // both checks of 18.4 are of content: -f lets them pass
-        assert_eq!(problems(&["toa.yaml"]), [("E_DOC_README", true)]);
-        assert_eq!(problems(&["toa.yaml", "README.md", "figure.png"]), [("E_FILES_EXTRA", true)]);
-        assert_eq!(problems(&["toa.yaml", "README.md", "doc.yaml"]), [("E_FILES_EXTRA", true)]);
+        assert_eq!(problems(&["toa.yaml"]), [("E_DOC_README".into(), true)]);
+        assert_eq!(problems(&["toa.yaml", "README.md", "figure.png"]), [("E_FILES_EXTRA".into(), true)]);
+        assert_eq!(problems(&["toa.yaml", "README.md", "doc.yaml"]), [("E_FILES_EXTRA".into(), true)]);
     }
 }

@@ -54,14 +54,17 @@ It is derived data: when lost, it can be built again (8.2), with new times of fi
 - `<out>` may hold other files: only the five entries above are written, and replaced as a whole:
   written into a temporary directory first, the old entries set aside, the new ones renamed into
   place; when a rename fails, the old ones are put back, so the index is the old one or the new
-  one, never part of each.
+  one, never part of each. A run killed on the way leaves its temporary directory; the next run
+  first finishes it: once the new index was whole there (it holds `.ready`), the new entries left
+  there are put in place, else the old entries set aside are put back. When that cannot be done,
+  the run stops and says where the entries are.
 
 ## 3 `index.json`
 
 ```json
 {
   "toa-index": 4,
-  "tool": "toa 0.2.1",
+  "tool": "toa 0.2.2",
   "standard": "0.2",
   "built": "2026-11-29T12:00:00Z",
   "libraries": [

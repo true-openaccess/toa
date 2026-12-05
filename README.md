@@ -13,15 +13,15 @@ TOA is a plain-text format standard for circuit design libraries where every des
 
 ### Prebuilt binaries
 
-Download the archive for your platform from [GitHub Releases (`v0.2.1`)](https://github.com/true-openaccess/toa/releases/tag/v0.2.1) and verify it against `SHA256SUMS`:
+Download the archive for your platform from [GitHub Releases (`v0.2.2`)](https://github.com/true-openaccess/toa/releases/tag/v0.2.2) and verify it against `SHA256SUMS`:
 
 | Platform | Archive |
 | --- | --- |
-| Linux (x86_64, static musl) | `toa-v0.2.1-x86_64-unknown-linux-musl.tar.gz` |
-| Linux (aarch64, static musl) | `toa-v0.2.1-aarch64-unknown-linux-musl.tar.gz` |
-| Windows (x86_64, static MSVC) | `toa-v0.2.1-x86_64-pc-windows-msvc.zip` |
-| macOS (Apple Silicon) | `toa-v0.2.1-aarch64-apple-darwin.tar.gz` |
-| macOS (Intel) | `toa-v0.2.1-x86_64-apple-darwin.tar.gz` |
+| Linux (x86_64, static musl) | `toa-v0.2.2-x86_64-unknown-linux-musl.tar.gz` |
+| Linux (aarch64, static musl) | `toa-v0.2.2-aarch64-unknown-linux-musl.tar.gz` |
+| Windows (x86_64, static MSVC) | `toa-v0.2.2-x86_64-pc-windows-msvc.zip` |
+| macOS (Apple Silicon) | `toa-v0.2.2-aarch64-apple-darwin.tar.gz` |
+| macOS (Intel) | `toa-v0.2.2-x86_64-apple-darwin.tar.gz` |
 
 ### Build from source
 

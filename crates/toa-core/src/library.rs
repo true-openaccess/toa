@@ -134,10 +134,32 @@ pub fn objects(listing: &[Listed]) -> Vec<Found> {
 }
 
 /// Whether a listing path is inside one of the object directories.
-pub fn inside_object(path: &str, objects: &[Found]) -> bool {
+#[cfg(test)]
+pub(crate) fn inside_object(path: &str, objects: &[Found]) -> bool {
     objects
         .iter()
         .any(|o| path.len() > o.path.len() && path.starts_with(&o.path) && path.as_bytes()[o.path.len()] == b'/')
+}
+
+/// The paths of the object directories of a listing, to say what `inside_object` says of a path
+/// by the levels above it, not by a look at every object (codex-12, gemini-14).
+#[derive(Debug, Clone, Default)]
+pub struct ObjectPaths(std::collections::HashSet<String>);
+
+impl ObjectPaths {
+    pub fn of(objects: &[Found]) -> ObjectPaths {
+        ObjectPaths(objects.iter().map(|o| o.path.clone()).collect())
+    }
+
+    /// Whether `path` is the path of an object directory.
+    pub fn contains(&self, path: &str) -> bool {
+        self.0.contains(path)
+    }
+
+    /// Whether `path` is inside an object directory: as `inside_object` (kept for the tests).
+    pub fn inside(&self, path: &str) -> bool {
+        path.bytes().enumerate().any(|(k, b)| b == b'/' && self.0.contains(&path[..k]))
+    }
 }
 
 /// Verify one object from the listing (7.4; 6.4 item 2): the stored tree is the hash in the
@@ -297,5 +319,38 @@ mod tests {
         assert_eq!(found[0].members, vec![2, 3]);
         assert!(inside_object(&format!("doc/{o}/x"), &found));
         assert!(!inside_object(&format!("doc/{o}x"), &found));
+    }
+
+    /// The object paths say of each path what a look at every object says (codex-12).
+    #[test]
+    fn object_paths_say_what_a_search_says() {
+        let h = "ea44863a8d2f242bc651caf709d45a27e7531d9d";
+        let g = "0b1e2a5b0ec9e2e0c0a9f2b8f1f7a4d6c3e2b1a0";
+        let (o, p) = (format!("doc_{h}"), format!("ckt_{g}"));
+        let l = vec![
+            listed("040000", "tree", "0", "doc"),
+            listed("040000", "tree", h, &format!("doc/{o}")),
+            listed("100644", "blob", "1", &format!("doc/{o}/toa.yaml")),
+            listed("040000", "tree", g, &p),
+            listed("100644", "blob", "2", &format!("{p}/toa.yaml")),
+        ];
+        let found = objects(&l);
+        let paths = ObjectPaths::of(&found);
+        for path in [
+            "doc".to_string(),
+            format!("doc/{o}"),
+            format!("doc/{o}/toa.yaml"),
+            format!("doc/{o}/a/b/c"),
+            format!("doc/{o}x/y"),
+            format!("doc/{o}.notes/n.md"),
+            format!("{p}/toa.yaml"),
+            format!("x/{p}/toa.yaml"),
+            p.clone(),
+            String::new(),
+            "/".to_string(),
+        ] {
+            assert_eq!(paths.inside(&path), inside_object(&path, &found), "{path}");
+            assert_eq!(paths.contains(&path), found.iter().any(|f| f.path == path), "{path}");
+        }
     }
 }

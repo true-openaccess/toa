@@ -29,11 +29,14 @@ use crate::library;
 /// The version of the format written (4: no commits, `first_seen`; docs/toa-commands.md 3.8).
 pub const FORMAT: u64 = 4;
 /// Bumped whenever `state.json` keeps more of a library, or keeps it otherwise.
-const KEPT: u64 = 12;
+const KEPT: u64 = 13;
 /// Notes at most this large are written into the index as they are.
-pub const MAX_INLINE_NOTE: u64 = 64 * 1024;
+pub(crate) const MAX_INLINE_NOTE: u64 = 64 * 1024;
 /// The files of the index in its directory; other files there are not touched.
 const ENTRIES: &[&str] = &["index.json", "libraries", "objects", "problems.jsonl", "state.json"];
+/// Written into a run's temporary directory once its new index is whole there, before any old
+/// entry is set aside: from then on that index is the one put in place (code review E2).
+const READY: &str = ".ready";
 
 /// Asked before connecting to a host the user did not write (2.5); `false` is not allowed.
 pub type Ask<'a> = Box<dyn FnMut(&str) -> bool + 'a>;
@@ -86,8 +89,8 @@ pub struct Outcome {
     pub objects: usize,
     pub valid: usize,
     pub problems: Vec<Value>,
-    /// Why the dates of the last run were not read (`state.json` there and not readable): the
-    /// times first seen start again from this run.
+    /// Why the dates of the last run were not all read (`state.json` there and not readable, or
+    /// holding names that are no object names), said as it is.
     pub dates_lost: Option<String>,
 }
 
@@ -133,6 +136,10 @@ struct Loc {
     /// Whether the library list (or a volume) marks the object `latest` (5.2).
     latest: bool,
     problems: Vec<Value>,
+    /// The cross-check hash of this copy (2.2), when its files were read: each copy its own, so
+    /// that two copies of one name in one library are compared too (8.3; code review E3).
+    #[serde(default)]
+    sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -444,26 +451,35 @@ impl Indexer<'_, '_> {
         // the analyses of the copies that verified last time only: a broken copy's analysis is
         // not taken again once the copy is mended, so a run and a run with --full give the same
         let reuse: BTreeMap<String, Analysis> = match prev {
-            Some(p) if !self.opts.full && p.local == d.local => p
-                .analysis
-                .iter()
-                .filter(|(n, _)| p.locations.iter().any(|l| &l.name == *n && !l.problems.iter().any(is_error)))
-                .map(|(n, a)| (n.clone(), a.clone()))
-                .collect(),
+            Some(p) if !self.opts.full && p.local == d.local => {
+                let verified: std::collections::HashSet<&str> =
+                    p.locations.iter().filter(|l| !l.problems.iter().any(is_error)).map(|l| l.name.as_str()).collect();
+                p.analysis
+                    .iter()
+                    .filter(|(n, _)| verified.contains(n.as_str()))
+                    .map(|(n, a)| (n.clone(), a.clone()))
+                    .collect()
+            }
             _ => BTreeMap::new(),
         };
+        // for a library on this machine, the SHA-256 blob id of every file, from the reading that
+        // checks its SHA-1 (code review E3)
+        let mut sha256_ids = library::Sha256Ids::new();
         let (listing, check) = match &src {
-            Src::Dir(root) => match library::check_dir_listed(root, None, &limits, &library::Known::new()) {
-                Ok((r, l)) => (Ok(l), r.problems),
+            Src::Dir(root) => match library::check_dir_hashed(root, &limits) {
+                Ok((r, l, ids)) => {
+                    sha256_ids = ids;
+                    (Ok(l), r.problems)
+                }
                 Err(e) => (Err(e), Vec::new()),
             },
-            Src::Git { repo, commit } => {
-                let l = self.git.list_tree(repo, commit, limits.max_entries).map_err(|e| e.to_string());
-                let c = library::check(self.git, repo, commit, None, &limits)
-                    .map(|r| r.problems)
-                    .unwrap_or_else(|e| vec![Problem::error("E_INDEX_LIBRARY", "8.3", "", e.to_string())]);
-                (l, c)
-            }
+            // the listing the check read: the commit is listed once (codex-12). A check that read
+            // none is a library not read this time, as a listing that fails; never a listing read
+            // again, whose objects the check never saw (codex-s1)
+            Src::Git { repo, commit } => match library::check_listed_git(self.git, repo, commit, None, &limits) {
+                Ok((r, l)) => (l, r.problems),
+                Err(e) => (Err(e.to_string()), Vec::new()),
+            },
         };
         let listing = match listing {
             Ok(l) => l,
@@ -487,24 +503,53 @@ impl Indexer<'_, '_> {
         let found = lib::objects(&listing);
         let by_path: BTreeMap<&str, &Listed> = listing.iter().map(|e| (e.path.as_str(), e)).collect();
         let (labels, marked) = self.list_lines(&src, &by_path);
-        let inside =
-            |path: &str, o: &str| path == o || (path.starts_with(o) && path.as_bytes().get(o.len()) == Some(&b'/'));
-        let seen_before = |name: &str, path: &str| -> Option<String> {
-            prev?.locations.iter().find(|l| l.name == name && l.path == path).map(|l| l.first_seen.clone())
-        };
+        // what belongs to which copy, found by the levels above each path rather than by a look at
+        // every copy for each (codex-12): the copies a path is, or is inside
+        let paths = lib::ObjectPaths::of(&found);
+        fn owners<'p>(paths: &lib::ObjectPaths, path: &'p str) -> Vec<&'p str> {
+            let mut v: Vec<&str> =
+                path.bytes().enumerate().filter(|(_, b)| *b == b'/').map(|(k, _)| &path[..k]).collect();
+            v.push(path);
+            v.retain(|o| paths.contains(o));
+            v
+        }
+        // the blobs below each directory `<copy>.notes/` and `<copy>.stamps/`, in the order listed
+        let mut below: std::collections::HashMap<&str, Vec<usize>> = std::collections::HashMap::new();
+        for (i, e) in listing.iter().enumerate().filter(|(_, e)| e.is_blob()) {
+            for (k, _) in e.path.bytes().enumerate().filter(|(_, b)| *b == b'/') {
+                let dir = &e.path[..k];
+                let copy = dir.strip_suffix(lib::NOTES_SUFFIX).or_else(|| dir.strip_suffix(lib::STAMPS_SUFFIX));
+                if copy.is_some_and(|c| paths.contains(c)) {
+                    below.entry(&e.path[..=k]).or_default().push(i);
+                }
+            }
+        }
+        let below = |dir: &str| below.get(dir).into_iter().flatten().map(|&i| &listing[i]);
+        let mut before: std::collections::HashMap<(&str, &str), &Loc> = std::collections::HashMap::new();
+        for l in prev.iter().flat_map(|p| &p.locations) {
+            before.entry((l.name.as_str(), l.path.as_str())).or_insert(l);
+        }
+        let seen_before =
+            |name: &str, path: &str| -> Option<String> { before.get(&(name, path)).map(|l| l.first_seen.clone()) };
 
         let mut analysed_good: BTreeSet<String> = BTreeSet::new();
         // problems: per object copy, or of the library
-        for p in &check {
-            if !found.iter().any(|f| inside(&p.path, &f.path)) {
+        let mut problems_of: std::collections::HashMap<&str, Vec<usize>> = std::collections::HashMap::new();
+        for (i, p) in check.iter().enumerate() {
+            let of = owners(&paths, &p.path);
+            if of.is_empty() {
                 d.problems.push(pv(p));
+            }
+            for o in of {
+                problems_of.entry(o).or_default().push(i);
             }
         }
         for f in &found {
-            let problems: Vec<Value> = check.iter().filter(|p| inside(&p.path, &f.path)).map(pv).collect();
+            let problems: Vec<Value> =
+                problems_of.get(f.path.as_str()).into_iter().flatten().map(|&i| pv(&check[i])).collect();
             let notes_dir = format!("{}{}/", f.path, lib::NOTES_SUFFIX);
             let mut notes = Vec::new();
-            for e in listing.iter().filter(|e| e.is_blob() && e.path.starts_with(&notes_dir)) {
+            for e in below(&notes_dir) {
                 let size = e.size.unwrap_or(0);
                 let text = (size <= MAX_INLINE_NOTE)
                     .then(|| self.read_blob(&src, e, MAX_INLINE_NOTE))
@@ -513,9 +558,7 @@ impl Indexer<'_, '_> {
                 notes.push(Note { file: e.path[notes_dir.len()..].to_string(), size, text });
             }
             let stamps_dir = format!("{}{}/", f.path, lib::STAMPS_SUFFIX);
-            let mut stamps: Vec<Stamp> = listing
-                .iter()
-                .filter(|e| e.is_blob() && e.path.starts_with(&stamps_dir))
+            let mut stamps: Vec<Stamp> = below(&stamps_dir)
                 .map(|e| {
                     let file = e.path[stamps_dir.len()..].to_string();
                     let leaf = file.rsplit('/').next().unwrap_or("");
@@ -546,6 +589,7 @@ impl Indexer<'_, '_> {
                 stamps,
                 source_list: by_path.get(list.as_str()).filter(|e| e.is_blob()).map(|_| list),
                 problems,
+                sha256: None,
             });
             // the analysis of a copy that verifies, when one does: another copy of the name may be
             // broken (8.3)
@@ -560,21 +604,31 @@ impl Indexer<'_, '_> {
                     analysed_good.insert(f.name.clone());
                 }
             }
+            // the cross-check hash of this copy, from the files as read this time: never kept from
+            // the last run, which a file changed in place with its SHA-1 kept would pass (8.3; code
+            // review E3, codex-3)
+            if let Src::Dir(_) = &src {
+                if let Some(l) = d.locations.last_mut() {
+                    l.sha256 = cross_hash(f, &listing, &sha256_ids);
+                }
+            }
         }
         // removal records
+        let errors_at: std::collections::HashSet<&str> =
+            check.iter().filter(|p| p.is_error()).map(|p| p.path.as_str()).collect();
         for e in &listing {
             let leaf = e.leaf();
             let Some((base, Some(Sidecar::Removal))) = lib::sidecar_of(leaf) else { continue };
             if !name::is_object_name(base)
                 || !e.is_regular_file()
                 || lib::inside_sidecar_dir(&e.path)
-                || found.iter().any(|f| inside(&e.path, &f.path))
+                || !owners(&paths, &e.path).is_empty()
             {
                 continue;
             }
             let bytes = self.read_blob(&src, e, lib::MAX_REMOVAL).unwrap_or_default();
             let record = source::read_json(&bytes).unwrap_or(Value::Null);
-            let valid = !check.iter().any(|p| p.path == e.path && p.is_error());
+            let valid = !errors_at.contains(e.path.as_str());
             let r = library::read_removal(&bytes, base).ok();
             let first_seen = prev
                 .and_then(|p| p.removals.iter().find(|x| x.path == e.path).map(|x| x.first_seen.clone()))
@@ -685,6 +739,7 @@ impl Indexer<'_, '_> {
     }
 
     /// Read one object's files once: hashes, manifest, type file, references, history.
+    /// `sha256` is the cross-check hash of this copy, when it was read whole.
     fn analyse(&self, src: &Src, f: &lib::Found, listing: &[Listed]) -> Analysis {
         let mut a = Analysis::default();
         let strip = f.path.len() + 1;
@@ -833,7 +888,7 @@ fn specs(opts: &Options, own_hosts: &mut BTreeSet<String>) -> Result<Vec<Spec>, 
     for l in &opts.lists {
         let ws = crate::fetch::read_workspace(l).map_err(|e| format!("{}: {e}", l.display()))?;
         own_hosts.extend(ws.own_hosts.iter().cloned());
-        let base = l.parent().map(Path::to_path_buf).unwrap_or_default();
+        let base = crate::fetch::list_base(l);
         out.extend(specs_of(&ws.lines, &base, None));
     }
     for d in &opts.dirs {
@@ -865,9 +920,9 @@ fn specs(opts: &Options, own_hosts: &mut BTreeSet<String>) -> Result<Vec<Spec>, 
 
 /// Build the index into `opts.out`.
 pub fn build(git: &dyn Git, opts: &Options, ask: Option<Ask<'_>>) -> Result<Outcome, String> {
-    // what a run killed while it put its output in place set aside is put back first: the last
-    // index, its times first seen too, is kept (Fable R8-18)
-    put_back_aside(&opts.out);
+    // what a run killed while it put its output in place left is made one index first: the last
+    // index, its times first seen too, is kept (Fable R8-18), and never half of two (E2)
+    put_back_aside(&opts.out)?;
     // a link counts as there, though what it points to is not (Gemini R8-35)
     let there = |p: &Path| std::fs::symlink_metadata(p).is_ok();
     let out_ok = |p: &Path| p.join("index.json").is_file() || !ENTRIES.iter().any(|e| there(&p.join(e)));
@@ -883,7 +938,8 @@ pub fn build(git: &dyn Git, opts: &Options, ask: Option<Ask<'_>>) -> Result<Outc
     let prev_state: State = match std::fs::read(opts.out.join("state.json")) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
         Err(e) => {
-            dates_lost = Some(format!("state.json cannot be read: {e}"));
+            dates_lost =
+                Some(format!("state.json cannot be read: {e}: the times first seen start again from this run"));
             State::default()
         }
         Ok(b) => match serde_json::from_slice::<State>(&b) {
@@ -893,17 +949,29 @@ pub fn build(git: &dyn Git, opts: &Options, ask: Option<Ask<'_>>) -> Result<Outc
                         library.analysis.clear();
                     }
                 }
+                let bad = without_bad_names(&mut s);
+                if !bad.is_empty() {
+                    dates_lost = Some(format!(
+                        "state.json holds names that are no object names, left out with what it kept of them: {}",
+                        bad.join(", ")
+                    ));
+                }
                 s
             }
             Ok(s) => State { seen: s.seen, ..State::default() },
             Err(e) => {
-                dates_lost = Some(format!("state.json is not as an index writes it ({e})"));
+                dates_lost = Some(format!(
+                    "state.json is not as an index writes it ({e}): the times first seen start again from this run"
+                ));
                 State::default()
             }
         },
     };
     let start = opts.now.unwrap_or_else(|| {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+            .unwrap_or(0)
     });
     let mut own_hosts = BTreeSet::new();
     let mut queue = specs(opts, &mut own_hosts)?;
@@ -962,7 +1030,7 @@ pub fn build(git: &dyn Git, opts: &Options, ask: Option<Ask<'_>>) -> Result<Outc
         for loc in &l.locations {
             let e = seen.entry(loc.name.clone()).or_insert_with(|| loc.first_seen.clone());
             if epoch(&loc.first_seen) < epoch(e) {
-                *e = loc.first_seen.clone();
+                e.clone_from(&loc.first_seen);
             }
         }
     }
@@ -1009,35 +1077,200 @@ fn confirm_removals(libs: &mut [LibData], prev: &State) {
     }
 }
 
-/// The entries of an index a killed run set aside (`.toa-tmp-*/.old/`) where `out` has none of
-/// that name: put back, before anything else reads `out`. A run that is still going is left
-/// alone: its temporary directory is not a leftover.
-fn put_back_aside(out: &Path) {
-    for t in crate::tmp::leftovers(out) {
+/// The file system steps of putting an index in place and of putting a killed run's back, one by
+/// one: what the tests stand in for, to stop a run after any step or to fail one (code review
+/// E2, codex-r2). `meta` gives `None` only for what is not there; any other error is an error.
+trait Steps {
+    /// The leftovers of killed runs in a directory ([`crate::tmp::leftovers_checked`]).
+    fn leftovers(&self, dir: &Path) -> std::io::Result<Vec<PathBuf>>;
+    fn meta(&self, p: &Path) -> std::io::Result<Option<std::fs::Metadata>>;
+    fn create_dir(&self, p: &Path) -> std::io::Result<()>;
+    fn create_dir_all(&self, p: &Path) -> std::io::Result<()>;
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()>;
+    fn remove_file(&self, p: &Path) -> std::io::Result<()>;
+    fn remove_dir(&self, p: &Path) -> std::io::Result<()>;
+    fn remove_dir_all(&self, p: &Path) -> std::io::Result<()>;
+}
+
+/// The steps as they are: on the disk.
+struct Disk;
+
+impl Steps for Disk {
+    fn leftovers(&self, dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+        crate::tmp::leftovers_checked(dir)
+    }
+    fn meta(&self, p: &Path) -> std::io::Result<Option<std::fs::Metadata>> {
+        match std::fs::symlink_metadata(p) {
+            Ok(m) => Ok(Some(m)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+    fn create_dir(&self, p: &Path) -> std::io::Result<()> {
+        std::fs::create_dir(p)
+    }
+    fn create_dir_all(&self, p: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(p)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::rename(from, to)
+    }
+    fn remove_file(&self, p: &Path) -> std::io::Result<()> {
+        std::fs::remove_file(p)
+    }
+    fn remove_dir(&self, p: &Path) -> std::io::Result<()> {
+        std::fs::remove_dir(p)
+    }
+    fn remove_dir_all(&self, p: &Path) -> std::io::Result<()> {
+        std::fs::remove_dir_all(p)
+    }
+}
+
+/// What a killed run left in `out`, made one index again before anything else reads `out`: one
+/// generation, never entries of two (code review E2). A run that is still going is left alone:
+/// its temporary directory is not a leftover.
+/// - Its new index whole in its temporary directory (`.ready`): the switch is finished. Each new
+///   entry still there is put in place, the old entry of that name set aside first; the entries
+///   already in place are the new ones.
+/// - Else no new entry was put in place: the old entries it set aside (`.old/`) are put back
+///   where `out` has none of that name.
+///
+/// What cannot be moved stays where it is, and the run stops: removing that temporary directory
+/// as a leftover would lose an index. So does what cannot be looked at: only what is not there
+/// is taken for not there (codex-r2), `out` itself too: a directory not read is not one without
+/// leftovers (codex-s9).
+fn put_back_aside(out: &Path) -> Result<(), String> {
+    put_back_aside_by(&Disk, out)
+}
+
+fn put_back_aside_by(fs: &dyn Steps, out: &Path) -> Result<(), String> {
+    let half = |t: &Path| {
+        format!(
+            "{}: a run killed while it put its index in place left it in {}, and it cannot be put back whole: move the entries there into place by hand",
+            out.display(),
+            t.display()
+        )
+    };
+    let left = fs.leftovers(out).map_err(|e| {
+        format!(
+            "{}: what a run killed while it put its index in place may have left cannot be looked for: {e}",
+            out.display()
+        )
+    })?;
+    for t in left {
+        // a lock file left is no index
+        match fs.meta(&t) {
+            Ok(Some(m)) if m.is_dir() => {}
+            Ok(_) => continue,
+            Err(_) => return Err(half(&t)),
+        }
         let aside = t.join(".old");
-        if !aside.is_dir() {
+        let ready = fs.meta(&t.join(READY)).map_err(|_| half(&t))?.is_some();
+        if ready {
+            let mut whole = true;
+            for e in ENTRIES {
+                let (new, to) = (t.join(e), out.join(e));
+                match fs.meta(&new) {
+                    Ok(None) => continue,
+                    Ok(Some(_)) => {}
+                    Err(_) => {
+                        whole = false;
+                        continue;
+                    }
+                }
+                let cleared = match fs.meta(&to) {
+                    Ok(None) => true,
+                    Ok(Some(m)) if m.file_type().is_symlink() => {
+                        fs.remove_file(&to).or_else(|_| fs.remove_dir(&to)).is_ok()
+                    }
+                    Ok(Some(_)) => {
+                        let _ = fs.create_dir_all(&aside);
+                        matches!(fs.meta(&aside.join(e)), Ok(None)) && fs.rename(&to, &aside.join(e)).is_ok()
+                    }
+                    Err(_) => false,
+                };
+                whole &= cleared && fs.rename(&new, &to).is_ok();
+            }
+            if !whole {
+                return Err(half(&t));
+            }
+            let _ = fs.remove_dir_all(&t);
             continue;
+        }
+        match fs.meta(&aside) {
+            Ok(Some(m)) if m.is_dir() => {}
+            Ok(_) => continue,
+            Err(_) => return Err(half(&t)),
         }
         for e in ENTRIES {
             let (from, to) = (aside.join(e), out.join(e));
-            if std::fs::symlink_metadata(&from).is_ok() && std::fs::symlink_metadata(&to).is_err() {
-                let _ = std::fs::rename(&from, &to);
+            if fs.meta(&from).map_err(|_| half(&t))?.is_none() {
+                continue;
+            }
+            if fs.meta(&to).map_err(|_| half(&t))?.is_none() && fs.rename(&from, &to).is_err() {
+                return Err(half(&t));
             }
         }
     }
+    Ok(())
+}
+
+/// The names of a state read that are no object names, taken out of it with what it keeps of them
+/// (code review E9): a library not read this time is kept from the state, and only names of 3.1
+/// go into the index. The names taken out, each once.
+fn without_bad_names(s: &mut State) -> Vec<String> {
+    let mut bad = BTreeSet::new();
+    let mut keep = |n: &str| {
+        let ok = name::is_object_name(n);
+        if !ok {
+            bad.insert(n.to_string());
+        }
+        ok
+    };
+    for l in s.libraries.values_mut() {
+        l.locations.retain(|x| keep(&x.name));
+        l.removals.retain(|x| keep(&x.name));
+        l.analysis.retain(|n, _| keep(n));
+        l.gone.retain(|(n, _)| keep(n));
+    }
+    s.seen.retain(|n, _| keep(n));
+    bad.into_iter().map(|n| format!("'{n}'")).collect()
+}
+
+/// The cross-check hash of one copy of an object in a library on this machine (2.2), from the
+/// SHA-256 blob ids its files were read with for the listing; `None` when the listing does not
+/// give the object its name or a file of it has none (a link, not read).
+fn cross_hash(f: &lib::Found, listing: &[Listed], ids: &library::Sha256Ids) -> Option<String> {
+    if !lib::verify_listing(f, listing).is_empty() {
+        return None;
+    }
+    let strip = f.path.len() + 1;
+    let mut d = hash::Dir::new();
+    for e in f.members.iter().map(|&i| &listing[i]).filter(|e| e.is_blob()) {
+        let rel = e.path.get(strip..).unwrap_or("");
+        d.insert_file(rel, ids.get(&e.path)?.clone()).ok()?;
+    }
+    d.id(Algorithm::Sha256).ok().map(|h| hash::hex(&h))
 }
 
 /// Write the index into `out`: into a temporary directory inside it first, then each of its
 /// entries moved into place, `state.json` last. Other files of `out` are left as they are. When
 /// the old entries cannot all be put back after a failure, they are kept where they were set
-/// aside, and that is said, never removed.
+/// aside, and that is said, never removed; the next run then finishes putting one index in place
+/// ([`put_back_aside`]).
 fn write_out(out: &Path, files: &[(String, Value)], state: &State) -> Result<(), String> {
+    write_out_by(&Disk, out, files, state)
+}
+
+fn write_out_by(fs: &dyn Steps, out: &Path, files: &[(String, Value)], state: &State) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let tmp = crate::tmp::name_in(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let write = || -> std::io::Result<()> {
+    let aside = tmp.join(".old");
+    let write = || -> Result<(), String> {
+        let io = |e: std::io::Error| format!("writing the index: {e}");
         for (rel, v) in files {
             let p = tmp.join(rel);
-            std::fs::create_dir_all(p.parent().unwrap_or(&tmp))?;
+            std::fs::create_dir_all(p.parent().unwrap_or(&tmp)).map_err(io)?;
             let mut text = match v {
                 Value::String(s) => s.clone(),
                 other => serde_json::to_string_pretty(other).unwrap_or_default(),
@@ -1045,54 +1278,79 @@ fn write_out(out: &Path, files: &[(String, Value)], state: &State) -> Result<(),
             if !text.ends_with('\n') {
                 text.push('\n');
             }
-            std::fs::write(&p, text.as_bytes())?;
+            std::fs::write(&p, text.as_bytes()).map_err(io)?;
         }
-        std::fs::write(tmp.join("state.json"), serde_json::to_string(state).unwrap_or_default() + "\n")?;
+        std::fs::write(tmp.join("state.json"), serde_json::to_string(state).unwrap_or_default() + "\n").map_err(io)?;
         for e in ["libraries", "objects"] {
-            std::fs::create_dir_all(tmp.join(e))?;
+            std::fs::create_dir_all(tmp.join(e)).map_err(io)?;
         }
+        // where the old entries are set aside, made before the new index is said to be whole: a
+        // run that cannot make it leaves nothing a next run would take for a whole index, however
+        // far clearing it up goes before the run is killed (codex-s2, gemini-s1)
+        fs.create_dir(&aside).map_err(|x| format!("{}: {x}", aside.display()))?;
+        // the new index is whole here: a run killed from now on is finished by the next one
+        std::fs::write(tmp.join(READY), b"").map_err(io)?;
         Ok(())
     };
-    let r = write().map_err(|e| format!("writing the index: {e}")).and_then(|_| {
+    let r = write().and_then(|_| {
         // the old entries set aside first (a link is removed itself, never followed), the new
         // ones renamed into place; a failure puts the old ones back: the index is the old one
         // or the new one, never half of each (docs/toa-commands.md 2.8)
-        let aside = tmp.join(".old");
-        std::fs::create_dir(&aside).map_err(|x| format!("{}: {x}", aside.display()))?;
         let mut set_aside: Vec<&str> = Vec::new();
         let mut placed: Vec<&str> = Vec::new();
-        // whether every old entry is back in place
-        let back = |set_aside: &[&str], placed: &[&str]| -> bool {
-            let mut all = true;
+        // the old index put back: `None` once it is back whole; else what the next run does
+        let back = |set_aside: &[&str], placed: &[&str]| -> Option<&'static str> {
+            // the new entries out of the way first; one that cannot be leaves the old ones where
+            // they are, and the new index, whole again with what is in place, is the one the
+            // next run puts in place (gemini-r3)
             for e in placed {
-                all &= std::fs::rename(out.join(e), tmp.join(e)).is_ok();
+                if fs.rename(&out.join(e), &tmp.join(e)).is_err() {
+                    return Some("puts the new one in place");
+                }
             }
+            // the new index given up before anything of the old one is put back: from here no
+            // run takes what is left of it for an index to finish (codex-r2)
+            if fs.remove_file(&tmp.join(READY)).is_err() {
+                return Some("puts the new one in place");
+            }
+            let mut all = true;
             for e in set_aside {
-                all &= std::fs::rename(aside.join(e), out.join(e)).is_ok();
+                all &= fs.rename(&aside.join(e), &out.join(e)).is_ok();
             }
-            all
+            if all {
+                None
+            } else {
+                Some("puts the rest of the old one back")
+            }
         };
-        let kept =
-            |x: String| format!("{x}; the old index could not all be put back: it is kept in {}", aside.display());
+        let kept = |x: String, next: &str| {
+            format!(
+                "{x}; the old index could not all be put back: it is kept in {}, and the next run {next}",
+                aside.display()
+            )
+        };
         for e in ENTRIES {
             let to = out.join(e);
-            let r = match std::fs::symlink_metadata(&to) {
-                Ok(m) if m.file_type().is_symlink() => std::fs::remove_file(&to).or_else(|_| std::fs::remove_dir(&to)),
-                Ok(_) => std::fs::rename(&to, aside.join(e)).map(|_| set_aside.push(e)),
-                Err(_) => Ok(()),
+            let r = match fs.meta(&to) {
+                Ok(Some(m)) if m.file_type().is_symlink() => fs.remove_file(&to).or_else(|_| fs.remove_dir(&to)),
+                Ok(Some(_)) => fs.rename(&to, &aside.join(e)).map(|_| set_aside.push(e)),
+                Ok(None) => Ok(()),
+                Err(x) => Err(x),
             };
             if let Err(x) = r {
                 let m = format!("{}: {x}", to.display());
-                return Err(if back(&set_aside, &placed) { m } else { kept(m) });
+                return Err(match back(&set_aside, &placed) {
+                    None => m,
+                    Some(next) => kept(m, next),
+                });
             }
         }
         for e in ENTRIES {
-            if let Err(x) = std::fs::rename(tmp.join(e), out.join(e)) {
+            if let Err(x) = fs.rename(&tmp.join(e), &out.join(e)) {
                 let m = format!("{}: {x}", out.join(e).display());
-                return Err(if back(&set_aside, &placed) {
-                    format!("{m}; the index is left as it was")
-                } else {
-                    kept(m)
+                return Err(match back(&set_aside, &placed) {
+                    None => format!("{m}; the index is left as it was"),
+                    Some(next) => kept(m, next),
                 });
             }
             placed.push(e);
@@ -1104,7 +1362,7 @@ fn write_out(out: &Path, files: &[(String, Value)], state: &State) -> Result<(),
     // (the Gazettoa line: an index left whole in `.old` by every run)
     let stranded = r.as_ref().is_err_and(|m| m.contains("could not all be put back"));
     if !stranded {
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = fs.remove_dir_all(&tmp);
     }
     crate::tmp::done(out);
     r
@@ -1118,39 +1376,20 @@ fn assemble(
     opts: &Options,
     now: &str,
 ) -> Vec<(String, Value)> {
-    // every name the index knows
-    let mut present: BTreeMap<&str, Vec<(&LibData, &Loc)>> = BTreeMap::new();
-    let mut removals: BTreeMap<&str, Vec<(&LibData, &Removal)>> = BTreeMap::new();
-    for l in libs {
-        for loc in &l.locations {
-            present.entry(loc.name.as_str()).or_default().push((l, loc));
-        }
-        for r in &l.removals {
-            removals.entry(r.name.as_str()).or_default().push((l, r));
-        }
-    }
-    // the analysis of a copy that verifies, when one does (8.3)
-    let analysis = |n: &str| {
-        let v = present.get(n)?;
-        v.iter()
-            .find(|(_, loc)| !loc.problems.iter().any(is_error))
-            .or_else(|| v.first())
-            .and_then(|(l, _)| l.analysis.get(n))
-    };
+    let places = Places::of(libs);
+    let present = &places.present;
+    let removals = &places.removals;
     let valid_at = |locs: &[(&LibData, &Loc)]| locs.iter().any(|(_, loc)| !loc.problems.iter().any(is_error));
     let mut valid: BTreeSet<&str> = present.iter().filter(|(_, v)| valid_at(v)).map(|(k, _)| *k).collect();
 
     // the cross-check hash per place (8.3)
     let mut alarms = Vec::new();
     let mut sha: BTreeMap<&str, Option<String>> = BTreeMap::new();
-    for (n, locs) in &present {
-        let values: BTreeSet<String> =
-            locs.iter().filter_map(|(l, _)| l.analysis.get(*n).and_then(|a| a.sha256.clone())).collect();
+    for (n, locs) in present {
+        let values: BTreeSet<String> = locs.iter().filter_map(|(_, loc)| loc.sha256.clone()).collect();
         if values.len() > 1 {
-            let places: Vec<Value> = locs
-                .iter()
-                .map(|(l, loc)| json!({"library": l.key, "path": loc.path, "sha256": l.analysis.get(*n).and_then(|a| a.sha256.clone())}))
-                .collect();
+            let places: Vec<Value> =
+                locs.iter().map(|(l, loc)| json!({"library": l.key, "path": loc.path, "sha256": loc.sha256})).collect();
             alarms.push(json!({"kind": "sha256-conflict", "name": n, "places": places}));
             sha.insert(n, None);
             valid.remove(n);
@@ -1160,6 +1399,134 @@ fn assemble(
     }
 
     // history, link by link (8.3)
+    let h = histories(&places, &valid);
+    for n in &h.history_invalid {
+        valid.remove(n);
+    }
+
+    // reverse lookups, from valid objects only: who depends on it, who refers to it (8.2)
+    let rev = reverse_lookups(&places, &valid, &h.verified_of);
+
+    // the same files without a declared lineage (8.3), over every library of the index, in the
+    // order the index first saw them: seen at the same time, not told apart, no hint
+    let same_found = same_candidates(libs, &places);
+    let same_of = crate::same::compute(&same_found);
+    let same_files = |n: &str| -> Value {
+        let s = same_found.index_of(n).and_then(|i| same_of.get(&i));
+        crate::same::to_json(&same_found, &s.cloned().unwrap_or_default())
+    };
+
+    let mut names: BTreeSet<String> = present.keys().map(|s| s.to_string()).collect();
+    names.extend(removals.keys().map(|s| s.to_string()));
+    names.extend(rev.depended_by.keys().cloned());
+    names.extend(rev.referenced_by.keys().cloned());
+    names.extend(rev.base_by.keys().cloned());
+    names.retain(|n| name::is_object_name(n));
+
+    let mut files: Vec<(String, Value)> = Vec::new();
+    let mut problems_lines = String::new();
+    let mut push_problem = |v: &Value, lib: &str, object: Option<&str>| {
+        let mut p = json!({"kind": "diag"});
+        if let (Value::Object(m), Value::Object(src)) = (&mut p, v) {
+            for (k, x) in src {
+                m.insert(k.clone(), x.clone());
+            }
+            m.insert("library".into(), lib.into());
+            if let Some(o) = object {
+                m.insert("object".into(), o.into());
+            }
+        }
+        problems_lines.push_str(&p.to_string());
+        problems_lines.push('\n');
+        out.problems.push(p);
+    };
+    for l in libs {
+        for p in &l.problems {
+            push_problem(p, &l.key, None);
+        }
+    }
+
+    let known = Known { places: &places, valid: &valid, sha: &sha, histories: &h, reverse: &rev };
+    for n in &names {
+        // only object names are here (`names` keeps no other): the first two digits of the hash
+        if let Some(f) = object_file(n, known, seen, &same_files, &mut push_problem) {
+            files.push(f);
+        }
+    }
+
+    for l in libs {
+        let objects: BTreeSet<&str> = l.locations.iter().map(|x| x.name.as_str()).collect();
+        let removed: BTreeSet<&str> =
+            l.removals.iter().map(|r| r.name.as_str()).filter(|r| !objects.contains(r)).collect();
+        let gone: Vec<Value> = l.gone.iter().map(|(n, r)| json!({"name": n, "removal": r})).collect();
+        let v = json!({
+            "key": l.key, "groups": l.groups, "address": l.address, "branch": l.branch, "readable": l.readable,
+            "library_yaml": l.library_yaml, "includes": l.includes, "objects": objects, "removed": removed,
+            "gone": gone, "problems": l.problems,
+        });
+        files.push((format!("libraries/{}.json", l.key), v));
+    }
+
+    out.objects = present.len();
+    out.valid = valid.len();
+    let root = json!({
+        "toa-index": FORMAT,
+        "tool": opts.tool,
+        "standard": crate::tools::TOA_VERSION,
+        "built": now,
+        "libraries": libs.iter().map(|l| json!({"key": l.key, "address": l.address, "branch": l.branch,
+            "objects": l.locations.iter().map(|x| x.name.as_str()).collect::<BTreeSet<_>>().len(), "readable": l.readable})).collect::<Vec<_>>(),
+        "counts": {"objects": present.len(), "valid": valid.len(), "names": names.len()},
+        "alarms": alarms,
+        "same_files": {"min_size": crate::same::MIN_SIZE, "common_groups": crate::same::COMMON_GROUPS,
+            "common_authors": crate::same::COMMON_AUTHORS, "common_cap": crate::same::COMMON_CAP, "listed": crate::same::LISTED},
+    });
+    files.push(("index.json".into(), root));
+    files.push(("problems.jsonl".into(), Value::String(problems_lines)));
+    files
+}
+
+/// Every name the index knows, for [`assemble`]: where it is, and where it was removed.
+struct Places<'a> {
+    present: BTreeMap<&'a str, Vec<(&'a LibData, &'a Loc)>>,
+    removals: BTreeMap<&'a str, Vec<(&'a LibData, &'a Removal)>>,
+}
+
+impl<'a> Places<'a> {
+    fn of(libs: &'a [LibData]) -> Self {
+        let mut present: BTreeMap<&str, Vec<(&LibData, &Loc)>> = BTreeMap::new();
+        let mut removals: BTreeMap<&str, Vec<(&LibData, &Removal)>> = BTreeMap::new();
+        for l in libs {
+            for loc in &l.locations {
+                present.entry(loc.name.as_str()).or_default().push((l, loc));
+            }
+            for r in &l.removals {
+                removals.entry(r.name.as_str()).or_default().push((l, r));
+            }
+        }
+        Places { present, removals }
+    }
+
+    /// The analysis of a copy that verifies, when one does (8.3).
+    fn analysis(&self, n: &str) -> Option<&'a Analysis> {
+        let v = self.present.get(n)?;
+        v.iter()
+            .find(|(_, loc)| !loc.problems.iter().any(is_error))
+            .or_else(|| v.first())
+            .and_then(|(l, _)| l.analysis.get(n))
+    }
+}
+
+/// The history of each object, link by link (8.3), for [`assemble`].
+struct Histories<'a> {
+    hist: BTreeMap<&'a str, Value>,
+    verified_of: BTreeMap<&'a str, Vec<String>>,
+    history_invalid: BTreeSet<&'a str>,
+}
+
+fn histories<'a>(places: &'a Places<'a>, valid: &BTreeSet<&str>) -> Histories<'a> {
+    let (present, removals) = (&places.present, &places.removals);
+    let analysis = |n: &str| places.analysis(n);
     let link = |n: &str| -> Option<Linked> {
         if valid.contains(n) {
             let a = analysis(n)?;
@@ -1221,11 +1588,21 @@ fn assemble(
                 "generation": a.generation, "generation_state": generation_state}),
         );
     }
-    for n in &history_invalid {
-        valid.remove(n);
-    }
+    Histories { hist, verified_of, history_invalid }
+}
 
-    // reverse lookups, from valid objects only: who depends on it, who refers to it (8.2)
+/// The reverse lookups (8.2), from valid objects only, for [`assemble`]: who depends on an
+/// object, who refers to it, whose base it is, and its newer versions (7.5).
+struct Reverse {
+    depended_by: BTreeMap<String, Vec<Value>>,
+    referenced_by: BTreeMap<String, Vec<Value>>,
+    base_by: BTreeMap<String, Vec<String>>,
+    newer: BTreeMap<String, Vec<Value>>,
+}
+
+fn reverse_lookups(places: &Places, valid: &BTreeSet<&str>, verified_of: &BTreeMap<&str, Vec<String>>) -> Reverse {
+    let present = &places.present;
+    let analysis = |n: &str| places.analysis(n);
     let mut depended_by: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     let mut referenced_by: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     let mut base_by: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -1251,7 +1628,7 @@ fn assemble(
             })
             .unwrap_or_default()
     };
-    for n in &valid {
+    for n in valid {
         let Some(a) = analysis(n) else { continue };
         for r in &a.references {
             let into = if r.kind == "dependency" { &mut depended_by } else { &mut referenced_by };
@@ -1279,14 +1656,19 @@ fn assemble(
                 .push(json!({"name": n, "marked_by": marks, "together": both, "dependencies_changed": changed}));
         }
     }
+    Reverse { depended_by, referenced_by, base_by, newer }
+}
 
-    // the same files without a declared lineage (8.3), over every library of the index, in the
-    // order the index first saw them: seen at the same time, not told apart, no hint
+/// The candidates for the same files without a declared lineage (8.3), over every library of
+/// the index in the order the index first saw them, for [`assemble`].
+fn same_candidates(libs: &[LibData], places: &Places) -> crate::same::Found {
+    let present = &places.present;
+    let analysis = |n: &str| places.analysis(n);
     let mut same_found = crate::same::Found::default();
     for l in libs {
         same_found.library(&l.key);
     }
-    for (n, locs) in &present {
+    for (n, locs) in present {
         let Some(a) = analysis(n) else { continue };
         let mut named: BTreeSet<String> = a.references.iter().map(|r| r.name.clone()).collect();
         let lineage: BTreeSet<String> = a.base.iter().chain(&a.history).cloned().collect();
@@ -1312,159 +1694,116 @@ fn assemble(
             places,
         });
     }
-    let same_of = crate::same::compute(&same_found);
-    let same_files = |n: &str| -> Value {
-        let s = same_found.index_of(n).and_then(|i| same_of.get(&i));
-        crate::same::to_json(&same_found, &s.cloned().unwrap_or_default())
-    };
+    same_found
+}
 
-    let mut names: BTreeSet<String> = present.keys().map(|s| s.to_string()).collect();
-    names.extend(removals.keys().map(|s| s.to_string()));
-    names.extend(depended_by.keys().cloned());
-    names.extend(referenced_by.keys().cloned());
-    names.extend(base_by.keys().cloned());
-    names.retain(|n| name::is_object_name(n));
+/// What [`assemble`] knows of every name when it writes the objects' files.
+#[derive(Clone, Copy)]
+struct Known<'a> {
+    places: &'a Places<'a>,
+    valid: &'a BTreeSet<&'a str>,
+    sha: &'a BTreeMap<&'a str, Option<String>>,
+    histories: &'a Histories<'a>,
+    reverse: &'a Reverse,
+}
 
-    let mut files: Vec<(String, Value)> = Vec::new();
-    let mut problems_lines = String::new();
-    let mut push_problem = |v: &Value, lib: &str, object: Option<&str>| {
-        let mut p = json!({"kind": "diag"});
-        if let (Value::Object(m), Value::Object(src)) = (&mut p, v) {
-            for (k, x) in src {
-                m.insert(k.clone(), x.clone());
-            }
-            m.insert("library".into(), lib.into());
-            if let Some(o) = object {
-                m.insert("object".into(), o.into());
-            }
-        }
-        problems_lines.push_str(&p.to_string());
-        problems_lines.push('\n');
-        out.problems.push(p);
-    };
-    for l in libs {
-        for p in &l.problems {
-            push_problem(p, &l.key, None);
-        }
-    }
-
-    for n in &names {
-        let (prefix, h) = name::split(n).unwrap_or(("", ""));
-        let locs = present.get(n.as_str()).cloned().unwrap_or_default();
-        let a = analysis(n);
-        let mut problems: Vec<Value> = Vec::new();
-        for (l, loc) in &locs {
-            for p in &loc.problems {
-                let mut p = p.clone();
-                p["library"] = l.key.clone().into();
-                push_problem(&p, &l.key, Some(n));
-                problems.push(p);
-            }
-        }
-        if history_invalid.contains(n.as_str()) {
-            // said in each library the object is in (Gemini R7-97), not in none
-            let mut p = json!({"level": "error", "code": "E_INDEX_HISTORY", "spec": "8.3", "path": "history.json",
-                "message": "history.json disagrees with the chain of base that can be found"});
-            let mut keys: Vec<&str> = locs.iter().map(|(l, _)| l.key.as_str()).collect();
-            keys.dedup();
-            for k in &keys {
-                push_problem(&p, k, Some(n));
-            }
-            if keys.is_empty() {
-                push_problem(&p, "", Some(n));
-            }
-            p["library"] = keys.first().copied().unwrap_or("").into();
+/// The file of the object `n` in the index, its problems said as they are found; none for a name
+/// that is no object name.
+fn object_file(
+    n: &str,
+    k: Known,
+    seen: &BTreeMap<String, String>,
+    same_files: &dyn Fn(&str) -> Value,
+    push_problem: &mut dyn FnMut(&Value, &str, Option<&str>),
+) -> Option<(String, Value)> {
+    let Known { places, valid, sha, histories, reverse } = k;
+    let (present, removals) = (&places.present, &places.removals);
+    let analysis = |n: &str| places.analysis(n);
+    let Histories { hist, history_invalid, .. } = histories;
+    let Reverse { depended_by, referenced_by, base_by, newer } = reverse;
+    let (prefix, h) = name::split(n)?;
+    let locs = present.get(n).cloned().unwrap_or_default();
+    let a = analysis(n);
+    let mut problems: Vec<Value> = Vec::new();
+    for (l, loc) in &locs {
+        for p in &loc.problems {
+            let mut p = p.clone();
+            p["library"] = l.key.clone().into();
+            push_problem(&p, &l.key, Some(n));
             problems.push(p);
         }
-        let locations: Vec<Value> = locs
-            .iter()
-            .map(|(l, loc)| {
-                json!({"library": l.key, "path": loc.path, "first_seen": loc.first_seen, "notes": loc.notes,
+    }
+    if history_invalid.contains(n) {
+        // said in each library the object is in (Gemini R7-97), not in none
+        let mut p = json!({"level": "error", "code": "E_INDEX_HISTORY", "spec": "8.3", "path": "history.json",
+                "message": "history.json disagrees with the chain of base that can be found"});
+        let mut keys: Vec<&str> = locs.iter().map(|(l, _)| l.key.as_str()).collect();
+        keys.dedup();
+        for k in &keys {
+            push_problem(&p, k, Some(n));
+        }
+        if keys.is_empty() {
+            push_problem(&p, "", Some(n));
+        }
+        p["library"] = keys.first().copied().unwrap_or("").into();
+        problems.push(p);
+    }
+    let locations: Vec<Value> = locs
+        .iter()
+        .map(|(l, loc)| {
+            json!({"library": l.key, "path": loc.path, "first_seen": loc.first_seen, "notes": loc.notes,
                     "stamps": loc.stamps, "source_list": loc.source_list, "label": loc.label, "latest": loc.latest})
-            })
-            .collect();
-        let rems: Vec<Value> = removals
-            .get(n.as_str())
+        })
+        .collect();
+    let rems: Vec<Value> = removals
+            .get(n)
             .map(|v| {
                 v.iter()
                     .map(|(l, r)| json!({"library": l.key, "path": r.path, "first_seen": r.first_seen, "valid": r.valid, "confirmed": r.confirmed, "record": r.record}))
                     .collect()
             })
             .unwrap_or_default();
-        let is_present = !locs.is_empty();
-        let mut o = serde_json::Map::new();
-        o.insert("toa-index".into(), FORMAT.into());
-        o.insert("name".into(), n.clone().into());
-        o.insert("prefix".into(), prefix.into());
-        o.insert("present".into(), is_present.into());
-        if let Some(t) = seen.get(n) {
-            o.insert("first_seen".into(), t.clone().into());
-        }
-        if is_present {
-            o.insert("valid".into(), valid.contains(n.as_str()).into());
-            o.insert("problems".into(), problems.into());
-            o.insert("sha256".into(), sha.get(n.as_str()).cloned().flatten().into());
-            o.insert("manifest".into(), a.and_then(|a| a.manifest.clone()).unwrap_or(Value::Null));
-            o.insert("type_file".into(), a.and_then(|a| a.type_file.clone()).unwrap_or(Value::Null));
-            if let Some(t) = a.and_then(|a| a.title.clone()) {
-                o.insert("title".into(), t.into());
-            }
-            o.insert(
-                "references".into(),
-                serde_json::to_value(a.map(|a| a.references.clone()).unwrap_or_default()).unwrap_or_default(),
-            );
-            o.insert("base".into(), a.map(|a| a.base.clone()).unwrap_or_default().into());
-            o.insert("history".into(), hist.get(n.as_str()).cloned().unwrap_or(Value::Null));
-            o.insert(
-                "files".into(),
-                serde_json::to_value(a.map(|a| a.files.clone()).unwrap_or_default()).unwrap_or_default(),
-            );
-            o.insert("locations".into(), locations.into());
-            o.insert("same_files".into(), same_files(n));
-        } else {
-            // only removal records, or only references: the history the records give
-            let h =
-                removals.get(n.as_str()).and_then(|v| v.iter().find(|(_, r)| r.valid)).map(|(_, r)| r.history.clone());
-            o.insert("history".into(), h.map(|h| json!({"listed": h})).unwrap_or(Value::Null));
-        }
-        o.insert("removals".into(), rems.into());
-        o.insert("depended_by".into(), depended_by.get(n).cloned().unwrap_or_default().into());
-        o.insert("referenced_by".into(), referenced_by.get(n).cloned().unwrap_or_default().into());
-        o.insert("base_by".into(), base_by.get(n).cloned().unwrap_or_default().into());
-        o.insert("newer".into(), newer.get(n).cloned().unwrap_or_default().into());
-        files.push((format!("objects/{}/{n}.json", &h[..2]), Value::Object(o)));
+    let is_present = !locs.is_empty();
+    let mut o = serde_json::Map::new();
+    o.insert("toa-index".into(), FORMAT.into());
+    o.insert("name".into(), n.into());
+    o.insert("prefix".into(), prefix.into());
+    o.insert("present".into(), is_present.into());
+    if let Some(t) = seen.get(n) {
+        o.insert("first_seen".into(), t.clone().into());
     }
-
-    for l in libs {
-        let objects: BTreeSet<&str> = l.locations.iter().map(|x| x.name.as_str()).collect();
-        let removed: BTreeSet<&str> =
-            l.removals.iter().map(|r| r.name.as_str()).filter(|r| !objects.contains(r)).collect();
-        let gone: Vec<Value> = l.gone.iter().map(|(n, r)| json!({"name": n, "removal": r})).collect();
-        let v = json!({
-            "key": l.key, "groups": l.groups, "address": l.address, "branch": l.branch, "readable": l.readable,
-            "library_yaml": l.library_yaml, "includes": l.includes, "objects": objects, "removed": removed,
-            "gone": gone, "problems": l.problems,
-        });
-        files.push((format!("libraries/{}.json", l.key), v));
+    if is_present {
+        o.insert("valid".into(), valid.contains(n).into());
+        o.insert("problems".into(), problems.into());
+        o.insert("sha256".into(), sha.get(n).cloned().flatten().into());
+        o.insert("manifest".into(), a.and_then(|a| a.manifest.clone()).unwrap_or(Value::Null));
+        o.insert("type_file".into(), a.and_then(|a| a.type_file.clone()).unwrap_or(Value::Null));
+        if let Some(t) = a.and_then(|a| a.title.clone()) {
+            o.insert("title".into(), t.into());
+        }
+        o.insert(
+            "references".into(),
+            serde_json::to_value(a.map(|a| a.references.clone()).unwrap_or_default()).unwrap_or_default(),
+        );
+        o.insert("base".into(), a.map(|a| a.base.clone()).unwrap_or_default().into());
+        o.insert("history".into(), hist.get(n).cloned().unwrap_or(Value::Null));
+        o.insert(
+            "files".into(),
+            serde_json::to_value(a.map(|a| a.files.clone()).unwrap_or_default()).unwrap_or_default(),
+        );
+        o.insert("locations".into(), locations.into());
+        o.insert("same_files".into(), same_files(n));
+    } else {
+        // only removal records, or only references: the history the records give
+        let h = removals.get(n).and_then(|v| v.iter().find(|(_, r)| r.valid)).map(|(_, r)| r.history.clone());
+        o.insert("history".into(), h.map(|h| json!({"listed": h})).unwrap_or(Value::Null));
     }
-
-    out.objects = present.len();
-    out.valid = valid.len();
-    let root = json!({
-        "toa-index": FORMAT,
-        "tool": opts.tool,
-        "standard": crate::tools::TOA_VERSION,
-        "built": now,
-        "libraries": libs.iter().map(|l| json!({"key": l.key, "address": l.address, "branch": l.branch,
-            "objects": l.locations.iter().map(|x| x.name.as_str()).collect::<BTreeSet<_>>().len(), "readable": l.readable})).collect::<Vec<_>>(),
-        "counts": {"objects": present.len(), "valid": valid.len(), "names": names.len()},
-        "alarms": alarms,
-        "same_files": {"min_size": crate::same::MIN_SIZE, "common_groups": crate::same::COMMON_GROUPS,
-            "common_authors": crate::same::COMMON_AUTHORS, "common_cap": crate::same::COMMON_CAP, "listed": crate::same::LISTED},
-    });
-    files.push(("index.json".into(), root));
-    files.push(("problems.jsonl".into(), Value::String(problems_lines)));
-    files
+    o.insert("removals".into(), rems.into());
+    o.insert("depended_by".into(), depended_by.get(n).cloned().unwrap_or_default().into());
+    o.insert("referenced_by".into(), referenced_by.get(n).cloned().unwrap_or_default().into());
+    o.insert("base_by".into(), base_by.get(n).cloned().unwrap_or_default().into());
+    o.insert("newer".into(), newer.get(n).cloned().unwrap_or_default().into());
+    Some((format!("objects/{}/{n}.json", &h[..2]), Value::Object(o)))
 }
 
 /// A Unix time as `YYYY-MM-DDTHH:MM:SSZ`.
@@ -1499,5 +1838,345 @@ mod tests {
     fn keys() {
         assert_eq!(key_of_address("https://github.com/A/b.git"), "github-com-a-b-git");
         assert_eq!(key_of_address("ssh://git@host:22/x/"), "host-22-x");
+    }
+    /// One name with two cross-check hashes in two places of one library is an alarm, and the
+    /// name is not taken (8.3; code review E3): each place's own hash, as it was read.
+    #[test]
+    fn two_hashes_of_one_name_by_place() {
+        let n = format!("doc_{}", "1".repeat(40));
+        let loc = |path: &str, sha: char| Loc {
+            name: n.clone(),
+            path: format!("{path}/{n}"),
+            sha256: Some(sha.to_string().repeat(64)),
+            ..Loc::default()
+        };
+        let libs = [LibData {
+            key: "here".into(),
+            local: true,
+            readable: true,
+            locations: vec![loc("a", 'a'), loc("b", 'b')],
+            ..LibData::default()
+        }];
+        let files = assemble(&libs, &BTreeMap::new(), &mut Outcome::default(), &Options::default(), "now");
+        let index = &files.iter().find(|(f, _)| f == "index.json").unwrap().1;
+        let alarms = index["alarms"].as_array().unwrap();
+        assert_eq!(alarms.len(), 1, "{alarms:?}");
+        assert_eq!(alarms[0]["kind"], "sha256-conflict");
+        assert_eq!(alarms[0]["places"].as_array().unwrap().len(), 2);
+    }
+
+    /// Whether a rename from the first path to the second fails.
+    type Fails = Box<dyn Fn(&Path, &Path) -> bool>;
+
+    /// The disk, but the run is killed after `left` steps: every later step does nothing and
+    /// fails. A rename `fail` names fails; a path `unreadable` names cannot be looked at; with
+    /// `no_aside`, the directory `.old` cannot be made. A directory is removed one entry at a
+    /// time, each a step, in the order that leaves `.ready` longest.
+    struct Stand {
+        left: std::cell::Cell<usize>,
+        fail: Fails,
+        unreadable: Vec<PathBuf>,
+        no_aside: bool,
+    }
+
+    impl Stand {
+        fn new(left: usize, fail: impl Fn(&Path, &Path) -> bool + 'static) -> Stand {
+            Stand { left: std::cell::Cell::new(left), fail: Box::new(fail), unreadable: Vec::new(), no_aside: false }
+        }
+        fn step(&self) -> std::io::Result<()> {
+            match self.left.get() {
+                0 => Err(std::io::Error::other("killed")),
+                n => {
+                    self.left.set(n - 1);
+                    Ok(())
+                }
+            }
+        }
+    }
+
+    impl Steps for Stand {
+        fn leftovers(&self, dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+            if self.unreadable.iter().any(|u| u == dir) {
+                return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+            }
+            Disk.leftovers(dir)
+        }
+        fn meta(&self, p: &Path) -> std::io::Result<Option<std::fs::Metadata>> {
+            if self.unreadable.iter().any(|u| u == p) {
+                return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+            }
+            Disk.meta(p)
+        }
+        fn create_dir(&self, p: &Path) -> std::io::Result<()> {
+            self.step()?;
+            if self.no_aside && p.file_name() == Some(".old".as_ref()) {
+                return Err(std::io::Error::other("cannot"));
+            }
+            Disk.create_dir(p)
+        }
+        fn create_dir_all(&self, p: &Path) -> std::io::Result<()> {
+            self.step()?;
+            Disk.create_dir_all(p)
+        }
+        fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+            self.step()?;
+            if (self.fail)(from, to) {
+                return Err(std::io::Error::other("cannot"));
+            }
+            Disk.rename(from, to)
+        }
+        fn remove_file(&self, p: &Path) -> std::io::Result<()> {
+            self.step()?;
+            Disk.remove_file(p)
+        }
+        fn remove_dir(&self, p: &Path) -> std::io::Result<()> {
+            self.step()?;
+            Disk.remove_dir(p)
+        }
+        fn remove_dir_all(&self, p: &Path) -> std::io::Result<()> {
+            let mut names: Vec<PathBuf> = std::fs::read_dir(p)?.flatten().map(|e| e.path()).collect();
+            names.sort();
+            names.reverse();
+            for n in names {
+                self.step()?;
+                if n.is_dir() {
+                    Disk.remove_dir_all(&n)?;
+                } else {
+                    Disk.remove_file(&n)?;
+                }
+            }
+            self.step()?;
+            Disk.remove_dir(p)
+        }
+    }
+
+    fn scratch(label: &str) -> PathBuf {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let d = std::env::temp_dir().join(format!("toa-index-swap-{}-{label}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// Every file of the index in `out`, by its path: the entries only.
+    fn snapshot(out: &Path) -> BTreeMap<String, String> {
+        fn walk(d: &Path, rel: &str, m: &mut BTreeMap<String, String>) {
+            if d.is_dir() {
+                for e in std::fs::read_dir(d).unwrap().flatten() {
+                    walk(&e.path(), &format!("{rel}/{}", e.file_name().to_string_lossy()), m);
+                }
+            } else if d.is_file() {
+                m.insert(rel.to_string(), std::fs::read_to_string(d).unwrap());
+            }
+        }
+        let mut m = BTreeMap::new();
+        for e in ENTRIES {
+            walk(&out.join(e), e, &mut m);
+        }
+        m
+    }
+
+    /// The old index, as a run before left it.
+    fn old_index(out: &Path) {
+        for (f, t) in [
+            ("index.json", "old"),
+            ("libraries/l.json", "old"),
+            ("objects/o.json", "old"),
+            ("problems.jsonl", "old"),
+            ("state.json", "old"),
+        ] {
+            std::fs::create_dir_all(out.join(f).parent().unwrap()).unwrap();
+            std::fs::write(out.join(f), t).unwrap();
+        }
+    }
+
+    fn new_files() -> Vec<(String, Value)> {
+        ["index.json", "libraries/l.json", "objects/o.json", "problems.jsonl"]
+            .iter()
+            .map(|f| (f.to_string(), Value::String(format!("new {f}"))))
+            .collect()
+    }
+
+    /// What a run left in `out`, as another run that was killed would leave it: this process's
+    /// own temporary entries are never taken for a killed run's.
+    fn as_killed(out: &Path) {
+        for (i, e) in std::fs::read_dir(out).unwrap().flatten().enumerate() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with(crate::tmp::PREFIX) && e.path().is_dir() {
+                std::fs::rename(e.path(), out.join(format!("{}1-dead-{i}", crate::tmp::PREFIX))).unwrap();
+            }
+        }
+    }
+
+    /// Whether `out` holds one index, the old or the new, whole.
+    fn one_generation(
+        out: &Path,
+        old: &BTreeMap<String, String>,
+        new: &BTreeMap<String, String>,
+    ) -> Result<&'static str, String> {
+        let now = snapshot(out);
+        if &now == old {
+            Ok("old")
+        } else if &now == new {
+            Ok("new")
+        } else {
+            Err(format!("two generations mixed: {now:?}"))
+        }
+    }
+
+    /// A failure while the new index is put in place, the old one put back, and the run killed
+    /// at each step from setting the old entries aside to clearing up after putting them back
+    /// (code review E2, codex-r2, gemini-r3): the next run finds one index, whole. When the new
+    /// entries already placed cannot be moved back, the old ones stay aside, and the next run
+    /// puts the new index in place.
+    #[test]
+    fn an_index_put_back_and_killed_at_each_step() {
+        let reference = scratch("reference");
+        old_index(&reference);
+        let old = snapshot(&reference);
+        write_out(&reference, &new_files(), &State::default()).unwrap();
+        let new = snapshot(&reference);
+        assert_ne!(old, new);
+        let _ = std::fs::remove_dir_all(&reference);
+
+        // placing `objects` fails; then, in the second case, moving `index.json` back fails too
+        // (from the temporary directory: putting the old one back from `.old` does not fail)
+        fn placing(out: PathBuf) -> impl Fn(&Path, &Path) -> bool {
+            move |from, to| {
+                to == out.join("objects") && !from.parent().is_some_and(|p| p.file_name() == Some(".old".as_ref()))
+            }
+        }
+        fn and_back(out: PathBuf) -> impl Fn(&Path, &Path) -> bool {
+            let placing = placing(out.clone());
+            move |from, to| {
+                placing(from, to)
+                    || (from == out.join("index.json")
+                        && to.parent().is_some_and(|t| t != out && t.file_name() != Some(".old".as_ref())))
+            }
+        }
+        for (case, both) in [("placing", false), ("and-back", true)] {
+            // the steps of the run not killed, and what it says
+            let out = scratch(case);
+            old_index(&out);
+            let stand = if both {
+                Stand::new(usize::MAX, and_back(out.clone()))
+            } else {
+                Stand::new(usize::MAX, placing(out.clone()))
+            };
+            let said = write_out_by(&stand, &out, &new_files(), &State::default()).unwrap_err();
+            let steps = usize::MAX - stand.left.get();
+            if both {
+                assert!(said.contains("the next run puts the new one in place"), "{said}");
+            } else {
+                assert!(said.contains("the index is left as it was"), "{said}");
+                assert_eq!(snapshot(&out), old);
+                let left: Vec<String> = std::fs::read_dir(&out)
+                    .unwrap()
+                    .flatten()
+                    .map(|e| e.file_name().to_string_lossy().to_string())
+                    .filter(|n| n.starts_with(crate::tmp::PREFIX))
+                    .collect();
+                assert!(left.is_empty(), "nothing left: {left:?}");
+            }
+            as_killed(&out);
+            put_back_aside(&out).unwrap();
+            assert_eq!(one_generation(&out, &old, &new), Ok(if both { "new" } else { "old" }), "{case}");
+            let _ = std::fs::remove_dir_all(&out);
+
+            for k in 0..steps {
+                let out = scratch(case);
+                old_index(&out);
+                let stand =
+                    if both { Stand::new(k, and_back(out.clone())) } else { Stand::new(k, placing(out.clone())) };
+                let _ = write_out_by(&stand, &out, &new_files(), &State::default());
+                as_killed(&out);
+                put_back_aside(&out).unwrap_or_else(|e| panic!("{case}, killed after {k} of {steps} steps: {e}"));
+                if let Err(e) = one_generation(&out, &old, &new) {
+                    panic!("{case}, killed after {k} of {steps} steps: {e}");
+                }
+                let _ = std::fs::remove_dir_all(&out);
+            }
+        }
+    }
+
+    /// The directory of the index cannot be read when a killed run's index would be put back
+    /// (codex-s9): that is said, and what the killed run left stays; one not there has nothing
+    /// to put back, and a first index is built in it.
+    #[test]
+    fn a_directory_whose_leftovers_cannot_be_looked_for() {
+        let out = scratch("listing");
+        old_index(&out);
+        let aside = out.join(".toa-tmp-1-dead-0/.old");
+        std::fs::create_dir_all(&aside).unwrap();
+        std::fs::write(aside.join("state.json"), "older").unwrap();
+        let before = snapshot(&out);
+        let mut stand = Stand::new(usize::MAX, |_: &Path, _: &Path| false);
+        stand.unreadable.push(out.clone());
+        let said = put_back_aside_by(&stand, &out).unwrap_err();
+        assert!(said.contains("cannot be looked for"), "{said}");
+        assert_eq!(snapshot(&out), before);
+        assert_eq!(std::fs::read_to_string(aside.join("state.json")).unwrap(), "older");
+        let none = out.join("not-there");
+        put_back_aside(&none).unwrap();
+        write_out(&none, &new_files(), &State::default()).unwrap();
+        assert!(none.join("index.json").is_file());
+        let _ = std::fs::remove_dir_all(&out);
+    }
+
+    /// The directory the old entries are set aside in cannot be made, and the run is killed at
+    /// each step of clearing up after (codex-s2, gemini-s1): the new index was never whole where
+    /// a next run takes it for whole, so the next run finds the old index, whole.
+    #[test]
+    fn an_index_whose_old_entries_cannot_be_set_aside() {
+        let reference = scratch("aside-reference");
+        old_index(&reference);
+        let old = snapshot(&reference);
+        write_out(&reference, &new_files(), &State::default()).unwrap();
+        let new = snapshot(&reference);
+        let _ = std::fs::remove_dir_all(&reference);
+        let stand_at = |left: usize| {
+            let mut s = Stand::new(left, |_: &Path, _: &Path| false);
+            s.no_aside = true;
+            s
+        };
+        let out = scratch("aside");
+        old_index(&out);
+        let stand = stand_at(usize::MAX);
+        let said = write_out_by(&stand, &out, &new_files(), &State::default()).unwrap_err();
+        assert!(said.contains(".old"), "{said}");
+        assert_eq!(snapshot(&out), old);
+        let steps = usize::MAX - stand.left.get();
+        let _ = std::fs::remove_dir_all(&out);
+        for k in 0..steps {
+            let out = scratch("aside");
+            old_index(&out);
+            let _ = write_out_by(&stand_at(k), &out, &new_files(), &State::default());
+            as_killed(&out);
+            put_back_aside(&out).unwrap_or_else(|e| panic!("killed after {k} of {steps} steps: {e}"));
+            if let Err(e) = one_generation(&out, &old, &new) {
+                panic!("killed after {k} of {steps} steps: {e}");
+            }
+            let _ = std::fs::remove_dir_all(&out);
+        }
+    }
+
+    /// What cannot be looked at is not taken for not there when a killed run's index is put back
+    /// (codex-r2): the entry stays as it is, what is set aside stays, and that is said.
+    #[test]
+    fn an_entry_that_cannot_be_looked_at_is_left() {
+        let out = scratch("unreadable");
+        old_index(&out);
+        let before = snapshot(&out);
+        let aside = out.join(".toa-tmp-1-dead-0/.old");
+        std::fs::create_dir_all(&aside).unwrap();
+        std::fs::write(aside.join("state.json"), "older").unwrap();
+        let mut stand = Stand::new(usize::MAX, |_: &Path, _: &Path| false);
+        stand.unreadable.push(out.join("state.json"));
+        let said = put_back_aside_by(&stand, &out).unwrap_err();
+        assert!(said.contains("cannot be put back whole"), "{said}");
+        assert_eq!(snapshot(&out), before);
+        assert_eq!(std::fs::read_to_string(aside.join("state.json")).unwrap(), "older");
+        let _ = std::fs::remove_dir_all(&out);
     }
 }

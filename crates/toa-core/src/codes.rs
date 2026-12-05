@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 
 /// The table as released.
-pub const TABLE: &str = include_str!("../codes.jsonl");
+pub(crate) const TABLE: &str = include_str!("../codes.jsonl");
 
 /// One code of the table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +66,14 @@ mod tests {
             // an error code is raised only as a check of content, which toa check gives as a warning
             assert!(!(c.raise && c.level == "error") || c.meaning.contains("content"), "{}", c.code);
             assert!(!c.meaning.is_empty(), "{}", c.code);
+        }
+        // each code once (code review A7)
+        let mut seen = std::collections::BTreeSet::new();
+        for c in all() {
+            assert!(seen.insert(c.code.as_str()), "{} is in the table twice", c.code);
+            // a section of the standard, but for the codes of the rules tables, which are a platform's
+            let section = c.spec.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+            assert!(section || (c.spec.is_empty() && c.code.ends_with("_RULE")), "{}: {}", c.code, c.spec);
         }
         assert!(get("I_EXTERNAL_DEP").is_some_and(|c| c.raise));
         assert!(get("W_LEFTOVER").is_some_and(|c| !c.raise));

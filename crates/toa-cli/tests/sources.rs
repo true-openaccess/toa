@@ -6,6 +6,15 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
+/// A standard output whose reader is gone before the command starts: every write to it fails
+/// (EPIPE; on Windows 232 or 109), however soon the command writes, so it must end with 141.
+/// (A pipe whose reading end is dropped after the start may take what was written before.)
+fn reader_gone() -> std::process::Stdio {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    writer.into()
+}
+
 #[path = "../../../tests/scratch.rs"]
 mod scratch;
 
@@ -375,16 +384,15 @@ fn print_a_file_of_an_object() {
     assert!(o.status.success(), "{}", text(&o));
     assert!(String::from_utf8_lossy(&o.stdout).starts_with("toa: 1"), "{}", text(&o));
     // the reading end closed before it writes
-    let mut c = Command::new(env!("CARGO_BIN_EXE_toa"))
+    let c = Command::new(env!("CARGO_BIN_EXE_toa"))
         .args(["--no-workspace", "--offline", "fetch", &at, "-p", "toa.yaml"])
         .current_dir(&away)
-        .stdout(std::process::Stdio::piped())
+        .stdout(reader_gone())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    drop(c.stdout.take());
     let o = c.wait_with_output().unwrap();
-    assert!(matches!(o.status.code(), Some(141) | Some(0)), "{:?} {}", o.status, String::from_utf8_lossy(&o.stderr));
+    assert_eq!(o.status.code(), Some(141), "{}", String::from_utf8_lossy(&o.stderr));
     // a broken list given by name
     write(&away.join("broken.source.jsonl"), "{\"toa\": \"source/2\"}\nnot a line\n");
     let o = toa(&away, &["--no-workspace", "-w", "broken.source.jsonl", "fetch", &ckt, "-n"]);
@@ -399,14 +407,13 @@ fn a_reader_that_goes() {
     let lib = temp("reader-goes");
     write(&lib.join("ifc_draft-a/toa.yaml"), "toa: 1\ntype: ifc\ntitle: A buffer\nlicense: MIT\n");
     write(&lib.join("ifc_draft-a/ifc.yaml"), "module: buf\npins:\n- {name: a}\n");
-    let mut c = Command::new(env!("CARGO_BIN_EXE_toa"))
+    let c = Command::new(env!("CARGO_BIN_EXE_toa"))
         .args(["--no-workspace", "--offline", "--json", "seal", "./"])
         .current_dir(&lib)
-        .stdout(std::process::Stdio::piped())
+        .stdout(reader_gone())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    drop(c.stdout.take());
     let o = c.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(141), "{}", String::from_utf8_lossy(&o.stderr));
     let names: Vec<String> =
@@ -429,14 +436,13 @@ fn a_reader_that_goes_before_the_dependencies() {
         &work.join("workspace.source.jsonl"),
         "{\"toa\": \"source/2\"}\n{\"include\": \"library.source.jsonl\", \"sources\": [{\"local\": \"../lib\"}]}\n",
     );
-    let mut c = Command::new(env!("CARGO_BIN_EXE_toa"))
+    let c = Command::new(env!("CARGO_BIN_EXE_toa"))
         .args(["--offline", "--json", "fetch", "-r", &ckt, "-o", "out"])
         .current_dir(&work)
-        .stdout(std::process::Stdio::piped())
+        .stdout(reader_gone())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    drop(c.stdout.take());
     let o = c.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(141), "{}", String::from_utf8_lossy(&o.stderr));
     for n in [&ckt, &ifc] {

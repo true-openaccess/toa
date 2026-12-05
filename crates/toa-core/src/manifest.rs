@@ -24,10 +24,10 @@ pub const READ_AT_LEAST: usize = 1024 * 1024;
 /// The largest manifest or type file this tool reads; larger ones it refuses (3.2.3 rule 1).
 pub const MAX_BYTES: usize = 16 * READ_AT_LEAST;
 /// Deepest nesting; the top mapping is level 1 (rule 2).
-pub const MAX_DEPTH: usize = 16;
+pub(crate) const MAX_DEPTH: usize = 16;
 /// The longest key, in characters as written, quotes included (rule 3): YAML's limit for an
 /// implicit key.
-pub const MAX_KEY: usize = 1024;
+pub(crate) const MAX_KEY: usize = 1024;
 
 /// A byte range in the manifest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,15 +104,33 @@ impl Node {
     /// Visit every node, depth first, with the path of keys and indexes that leads to it.
     /// Every key of every mapping, with the path to it (the key last).
     pub fn keys<'a>(&'a self, f: &mut dyn FnMut(&[String], &'a Key)) {
-        self.walk(&mut Vec::new(), &mut |path, n| {
-            if let Value::Map(entries) = &n.value {
-                for (k, _) in entries {
-                    let mut p = path.to_vec();
-                    p.push(k.text.clone());
-                    f(&p, k);
+        // in the order of `walk`: a mapping's keys, then what is under each. One path for all, a
+        // key put on and taken off (code review gemini-18), not a copy of the path for each key
+        fn keys_in<'a>(n: &'a Node, path: &mut Vec<String>, f: &mut dyn FnMut(&[String], &'a Key)) {
+            match &n.value {
+                Value::Map(entries) => {
+                    for (k, _) in entries {
+                        path.push(k.text.clone());
+                        f(path, k);
+                        path.pop();
+                    }
+                    for (k, v) in entries {
+                        path.push(k.text.clone());
+                        keys_in(v, path, f);
+                        path.pop();
+                    }
                 }
+                Value::Seq(items) => {
+                    for (i, v) in items.iter().enumerate() {
+                        path.push(i.to_string());
+                        keys_in(v, path, f);
+                        path.pop();
+                    }
+                }
+                _ => {}
             }
-        });
+        }
+        keys_in(self, &mut Vec::new(), f);
     }
 
     pub fn walk<'a>(&'a self, path: &mut Vec<String>, f: &mut dyn FnMut(&[String], &'a Node)) {
@@ -489,6 +507,8 @@ impl<'a> Parser<'a> {
         self.enter(i)?;
         let span = Span { start: self.lines[i].offset, end: self.lines[i].offset + self.lines[i].len };
         let mut entries: Vec<(Key, Node)> = Vec::new();
+        // the keys so far, to find one written twice without a look at each (codex-11)
+        let mut keys: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut cur = i;
         loop {
             let Some(k) = self.next_content(cur) else {
@@ -511,7 +531,7 @@ impl<'a> Parser<'a> {
                 }
                 return self.err(k, "expected 'key: value'");
             };
-            if entries.iter().any(|(e, _)| e.text == key.text) {
+            if !keys.insert(key.text.clone()) {
                 return self.err(k, format!("the key '{}' appears twice", key.text));
             }
             let (value, next) = self.value_after(k, after, indent, true)?;
@@ -839,6 +859,8 @@ impl<'a> Parser<'a> {
         let mut j = at + 1;
         let mut items = Vec::new();
         let mut entries: Vec<(Key, Node)> = Vec::new();
+        // the keys so far, to find one written twice without a look at each (codex-11)
+        let mut keys: std::collections::HashSet<String> = std::collections::HashSet::new();
         if s.as_bytes().get(j) == Some(&b' ') {
             return self.err(i, "no space right after '[' or '{'");
         }
@@ -872,7 +894,7 @@ impl<'a> Parser<'a> {
                     (Value::Seq(_) | Value::Map(_), _) => return self.err(i, "a key is a string"),
                     _ => return self.err(i, "a key is a string: quote it"),
                 };
-                if entries.iter().any(|(e, _)| e.text == key.text) {
+                if !keys.insert(key.text.clone()) {
                     return self.err(i, format!("the key '{}' appears twice", key.text));
                 }
                 j += 1;
@@ -1004,8 +1026,12 @@ fn same_number(x: &serde_json::Number, y: &serde_json::Number) -> bool {
             return Some(i128::from(u));
         }
         let f = n.as_f64()?;
-        // within ±2^127 a float that is whole converts exactly
-        (f.is_finite() && f.fract() == 0.0 && f.abs() < 1.7e38).then_some(f as i128)
+        if !(f.is_finite() && f.fract() == 0.0 && f.abs() < 1.7e38) {
+            return None;
+        }
+        #[expect(clippy::cast_possible_truncation, reason = "within ±2^127 a float that is whole converts exactly")]
+        let i = f as i128;
+        Some(i)
     };
     match (whole(x), whole(y)) {
         (Some(a), Some(b)) => a == b,
@@ -1243,5 +1269,29 @@ k: a#b
         s.push_str(&" ".repeat(30));
         s.push_str("v: 1\n");
         ok(&s);
+    }
+
+    /// Every key once, with its path, in the order `walk` visits the mappings: the keys of a
+    /// mapping, then what is under each (code review gemini-18 changed how the paths are made).
+    #[test]
+    fn keys_in_the_order_of_walk() {
+        let n = parse(b"a: 1\nb:\n  c: [{d: 1, e: {f: 2}}, 3]\n  g: x\nh: {i: 1}\n").unwrap();
+        let mut got: Vec<Vec<String>> = Vec::new();
+        n.keys(&mut |p, k| {
+            assert_eq!(p.last(), Some(&k.text));
+            got.push(p.to_vec());
+        });
+        let mut want: Vec<Vec<String>> = Vec::new();
+        n.walk(&mut Vec::new(), &mut |path, x| {
+            if let Value::Map(entries) = &x.value {
+                for (k, _) in entries {
+                    let mut p = path.to_vec();
+                    p.push(k.text.clone());
+                    want.push(p);
+                }
+            }
+        });
+        assert_eq!(got, want);
+        assert_eq!(got.len(), 9, "{got:?}");
     }
 }

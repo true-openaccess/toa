@@ -1,6 +1,12 @@
 //! What a check finds: a problem with a stable code and the section of the standard it breaks.
 
+use std::borrow::Cow;
+
 use serde::Serialize;
+
+/// A code or a section of a problem: a fixed string of this tool, or one another tool reported
+/// (code review A2: nothing is kept for the rest of the run, as a leaked string would be).
+pub type Text = Cow<'static, str>;
 
 /// How bad a finding is. An error makes an object, a list or a library invalid; a warning does not.
 /// An info is a hint for people, never a reason to judge anything invalid (such as 8.3, "the same
@@ -17,8 +23,8 @@ pub enum Level {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     pub level: Level,
-    pub code: &'static str,
-    pub section: &'static str,
+    pub code: Text,
+    pub section: Text,
     /// Where: a path relative to the object, list or library root, with `/` between levels.
     pub path: String,
     pub message: String,
@@ -53,15 +59,15 @@ pub struct More {
 
 impl Problem {
     pub fn error(
-        code: &'static str,
-        section: &'static str,
+        code: impl Into<Text>,
+        section: impl Into<Text>,
         path: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
         Problem {
             level: Level::Error,
-            code,
-            section,
+            code: code.into(),
+            section: section.into(),
             path: path.into(),
             message: message.into(),
             forceable: false,
@@ -71,8 +77,8 @@ impl Problem {
 
     /// An error of content, which sealing lets pass with `-f` (see [`Problem::forceable`]).
     pub fn content(
-        code: &'static str,
-        section: &'static str,
+        code: impl Into<Text>,
+        section: impl Into<Text>,
         path: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
@@ -80,15 +86,15 @@ impl Problem {
     }
 
     pub fn warning(
-        code: &'static str,
-        section: &'static str,
+        code: impl Into<Text>,
+        section: impl Into<Text>,
         path: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
         Problem {
             level: Level::Warning,
-            code,
-            section,
+            code: code.into(),
+            section: section.into(),
             path: path.into(),
             message: message.into(),
             forceable: false,
@@ -97,15 +103,15 @@ impl Problem {
     }
 
     pub fn info(
-        code: &'static str,
-        section: &'static str,
+        code: impl Into<Text>,
+        section: impl Into<Text>,
         path: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
         Problem {
             level: Level::Info,
-            code,
-            section,
+            code: code.into(),
+            section: section.into(),
             path: path.into(),
             message: message.into(),
             forceable: false,

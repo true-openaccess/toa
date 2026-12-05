@@ -341,11 +341,15 @@ fn check_type_file(t: &Node, out: &mut Vec<Problem>) {
             // 12.4 item 2: compared without regard to case
             let l = n.to_ascii_lowercase();
             if seen.contains(&l) {
+                // said under the section that makes the rule, as the table of codes has it
+                // (gemini-s3), not the section of the fields
+                let fields = std::mem::replace(&mut v.section, "12.4");
                 v.err(
                     "E_PIN_TWICE",
                     &format!("{at}/name"),
                     format!("the pin {n} is there twice (compared without regard to case)"),
                 );
+                v.section = fields;
             }
             seen.push(l);
         }
@@ -367,15 +371,16 @@ fn check_type_file(t: &Node, out: &mut Vec<Problem>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{check as type_check, Nothing, Object};
+    use crate::{check_type as type_check, Nothing, Object};
+    use std::fmt::Write as _;
     use toa_core::manifest::parse;
 
-    fn codes(tf: &str, files: &[&str]) -> Vec<&'static str> {
+    fn codes(tf: &str, files: &[&str]) -> Vec<String> {
         let m = parse(b"toa: 1\ntype: ifc\ntitle: x\n").unwrap();
         let t = parse(tf.as_bytes()).unwrap();
         let files: Vec<(String, Vec<u8>)> = files.iter().map(|f| (f.to_string(), Vec::new())).collect();
         let o = Object { manifest: &m, type_file: Some(&t), files: &files };
-        type_check(IFC, &o, &Nothing).into_iter().filter(|p| p.is_error()).map(|p| p.code).collect()
+        type_check(IFC, &o, &Nothing).into_iter().filter(|p| p.is_error()).map(|p| p.code.to_string()).collect()
     }
 
     #[test]
@@ -501,7 +506,7 @@ pins:
         // 18 buses of 999999999999999999 bits and one of 446744073709551632 put q at u64::MAX
         let mut wide = String::from("module: x\npins:\n");
         for k in 0..18 {
-            wide.push_str(&format!("- {{name: A{k}, width: 999999999999999999}}\n"));
+            let _ = writeln!(wide, "- {{name: A{k}, width: 999999999999999999}}");
         }
         wide.push_str("- {name: B, width: 446744073709551632}\n- {name: q}\n- {name: r}\n");
         let drawn =

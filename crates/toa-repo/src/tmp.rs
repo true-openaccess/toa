@@ -6,6 +6,11 @@
 //! works, the process holds a lock on the file `.toa-tmp-<run>.lock` there. A process killed in
 //! between leaves its entries; the next command that writes in that directory tries the lock, and
 //! only when it gets it does it remove what is left: never what another process is still writing.
+//!
+//! `<run>` is the process, the time it started and how many times it took a lock in a directory
+//! before: a lock given up is never named again, so another process that took the given-up lock as
+//! a leftover's and removes its name never removes a lock this process holds later (code review
+//! E6). A lock file is removed before it is given up, so nothing opens it in between.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -14,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// The prefix of every temporary entry.
-pub const PREFIX: &str = ".toa-tmp-";
+pub(crate) const PREFIX: &str = ".toa-tmp-";
 
 /// The id of this run: the process and the time it started.
 fn run_id() -> &'static str {
@@ -25,10 +30,29 @@ fn run_id() -> &'static str {
     })
 }
 
-/// The locks this run holds, by directory, with how many entries there are not done yet.
-fn locks() -> &'static Mutex<BTreeMap<PathBuf, (File, usize)>> {
-    static L: OnceLock<Mutex<BTreeMap<PathBuf, (File, usize)>>> = OnceLock::new();
+/// A lock this run holds in a directory: its file, the name of the run it gives the entries
+/// there, and how many entries there are not done yet.
+struct Held {
+    file: File,
+    run: String,
+    entries: usize,
+}
+
+/// The locks this run holds, by directory.
+fn locks() -> &'static Mutex<BTreeMap<PathBuf, Held>> {
+    static L: OnceLock<Mutex<BTreeMap<PathBuf, Held>>> = OnceLock::new();
     L.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+/// A run name never given before by this process: its id and a count.
+fn fresh_run() -> String {
+    static K: AtomicU64 = AtomicU64::new(0);
+    format!("{}-{}", run_id(), K.fetch_add(1, Ordering::SeqCst))
+}
+
+/// Whether a run name is this process's.
+fn is_this_run(run: &str) -> bool {
+    run == run_id() || run.strip_prefix(run_id()).is_some_and(|r| r.starts_with('-'))
 }
 
 fn lock_path(dir: &Path, run: &str) -> PathBuf {
@@ -55,7 +79,7 @@ fn create_private(p: &Path) -> std::io::Result<File> {
 /// A new directory only this user can enter (0700 on Unix): a temporary directory in the system's
 /// temporary directory holds copies of drafts not yet public (chapter 11).
 #[cfg_attr(not(unix), allow(unused_mut))]
-pub fn create_private_dir(p: &Path) -> std::io::Result<()> {
+pub(crate) fn create_private_dir(p: &Path) -> std::io::Result<()> {
     let mut b = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -65,39 +89,50 @@ pub fn create_private_dir(p: &Path) -> std::io::Result<()> {
     b.create(p)
 }
 
-/// Take this run's lock in `dir` (once), cleaning up what killed runs left there first, and count
-/// one more entry not done.
-fn hold(dir: &Path) -> std::io::Result<()> {
+/// Take a lock of this run in `dir` (once), cleaning up what killed runs left there first, and
+/// count one more entry not done. The name of the run its entries take.
+fn hold(dir: &Path) -> std::io::Result<String> {
     let mut l = locks().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, n)) = l.get_mut(&key(dir)) {
-        *n += 1;
-        return Ok(());
+    if let Some(h) = l.get_mut(&key(dir)) {
+        h.entries += 1;
+        return Ok(h.run.clone());
     }
     clean(dir);
-    // made new, then locked; a cleaner that took the free lock in between and removed the file
-    // leaves this lock on no name: it is seen, and made again (Codex R7-34)
-    let at = lock_path(dir, run_id());
+    // made new under a name never used, then locked. Another process that opened it in between
+    // and took it as a leftover's removes it: this one is left alone (never removed here, it is
+    // the other's now), and another name is tried. One that took it and removed the file leaves
+    // this lock on no name: it is seen, and made again (Codex R7-34)
+    let mut last = None;
     for _ in 0..3 {
-        let f = create_private(&at)?;
-        if let Err(e) = f.try_lock() {
-            drop(f);
-            let _ = std::fs::remove_file(&at);
-            return Err(std::io::Error::other(format!("cannot lock {}: {e}", at.display())));
+        let run = fresh_run();
+        let at = lock_path(dir, &run);
+        let file = create_private(&at)?;
+        if let Err(e) = file.try_lock() {
+            last = Some(format!("cannot lock {}: {e}", at.display()));
+            continue;
         }
         if std::fs::symlink_metadata(&at).is_ok() {
-            l.insert(key(dir), (f, 1));
-            return Ok(());
+            l.insert(key(dir), Held { file, run: run.clone(), entries: 1 });
+            return Ok(run);
         }
+        last = Some(format!("cannot keep the lock {}: it is removed as it is made", at.display()));
     }
-    Err(std::io::Error::other(format!("cannot keep the lock {}: it is removed as it is made", at.display())))
+    Err(std::io::Error::other(last.unwrap_or_default()))
 }
 
 /// A fresh name for a temporary entry in `dir`, with this run's lock held there. The entry itself
 /// is made by the caller, who calls [`done`] once it is renamed into place or removed.
 pub fn name_in(dir: &Path) -> std::io::Result<PathBuf> {
     static N: AtomicU64 = AtomicU64::new(0);
-    hold(dir)?;
-    Ok(dir.join(format!("{PREFIX}{}-{}", run_id(), N.fetch_add(1, Ordering::SeqCst))))
+    let run = hold(dir)?;
+    Ok(dir.join(format!("{PREFIX}{run}-{}", N.fetch_add(1, Ordering::SeqCst))))
+}
+
+/// Give up a lock: its file removed first, while it is still held, so that no other process opens
+/// it in between and takes it as a leftover's; then unlocked.
+fn give_up(dir: &Path, h: Held) {
+    let _ = std::fs::remove_file(lock_path(dir, &h.run));
+    drop(h.file);
 }
 
 /// One entry of [`name_in`] in `dir` is done: renamed into place or removed. When it was the last
@@ -105,16 +140,15 @@ pub fn name_in(dir: &Path) -> std::io::Result<PathBuf> {
 pub fn done(dir: &Path) {
     let mut l = locks().lock().unwrap_or_else(|e| e.into_inner());
     let last = match l.get_mut(&key(dir)) {
-        Some((_, n)) => {
-            *n = n.saturating_sub(1);
-            *n == 0
+        Some(h) => {
+            h.entries = h.entries.saturating_sub(1);
+            h.entries == 0
         }
         None => false,
     };
     if last {
-        if let Some((f, _)) = l.remove(&key(dir)) {
-            drop(f);
-            let _ = std::fs::remove_file(lock_path(dir, run_id()));
+        if let Some(h) = l.remove(&key(dir)) {
+            give_up(dir, h);
         }
     }
 }
@@ -156,29 +190,60 @@ fn run_of(name: &str) -> Option<&str> {
     Some(run)
 }
 
-/// The leftovers of killed runs in `dir`: entries whose run holds no lock any more.
+/// The leftovers of killed runs in `dir`: entries whose run holds no lock any more. A directory
+/// that cannot be read has none here, and an entry of it that cannot be read is passed over: the
+/// others are still said and removed (`toa verify`, cleaning up; codex-t6).
+/// [`leftovers_checked`] says why instead.
 pub fn leftovers(dir: &Path) -> Vec<PathBuf> {
-    leftovers_held(dir).0
+    leftovers_held(dir, false).map(|(l, _)| l).unwrap_or_default()
 }
 
-/// As [`leftovers`], and the locks of the ended runs, taken and held for the caller.
-fn leftovers_held(dir: &Path) -> (Vec<PathBuf>, Vec<File>) {
+/// As [`leftovers`], for a caller that must not take a directory it cannot read for one with
+/// none (codex-s9): `dir` not there has none; any other error reading it, or an entry of it, is
+/// the error. Only the index, putting back what a killed run left, reads this way.
+pub(crate) fn leftovers_checked(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    match leftovers_held(dir, true) {
+        Ok((l, _)) => Ok(l),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !dir.exists() => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
+/// The entries of `dir` read whose names are temporary, by name: one that cannot be read is
+/// passed over, or with `strict` is the error.
+fn temporary_entries(
+    entries: impl Iterator<Item = std::io::Result<(std::ffi::OsString, PathBuf)>>,
+    strict: bool,
+) -> std::io::Result<Vec<(String, PathBuf)>> {
+    let mut out = Vec::new();
+    for e in entries {
+        let (n, p) = match e {
+            Ok(x) => x,
+            Err(e) if strict => return Err(e),
+            Err(_) => continue,
+        };
+        if let Some(n) = n.to_str().filter(|n| n.starts_with(PREFIX)) {
+            out.push((n.to_string(), p));
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// As [`leftovers`], and the locks of the ended runs, taken and held for the caller; `strict`
+/// as [`temporary_entries`] reads.
+fn leftovers_held(dir: &Path, strict: bool) -> std::io::Result<(Vec<PathBuf>, Vec<File>)> {
     let mut held: Vec<File> = Vec::new();
-    let Ok(rd) = std::fs::read_dir(dir) else { return (Vec::new(), held) };
+    let rd = std::fs::read_dir(dir)?;
     let mut alive: BTreeMap<String, bool> = BTreeMap::new();
     let mut out = Vec::new();
-    let mut entries: Vec<(String, PathBuf)> = rd
-        .flatten()
-        .filter_map(|e| Some((e.file_name().to_str()?.to_string(), e.path())))
-        .filter(|(n, _)| n.starts_with(PREFIX))
-        .collect();
-    entries.sort();
+    let entries = temporary_entries(rd.map(|e| e.map(|e| (e.file_name(), e.path()))), strict)?;
     for (n, p) in entries {
         let Some(run) = run_of(&n) else {
             out.push(p);
             continue;
         };
-        if run == run_id() {
+        if is_this_run(run) {
             continue;
         }
         let live = *alive.entry(run.to_string()).or_insert_with(|| {
@@ -201,7 +266,7 @@ fn leftovers_held(dir: &Path) -> (Vec<PathBuf>, Vec<File>) {
             out.push(p);
         }
     }
-    (out, held)
+    Ok((out, held))
 }
 
 /// Remove an entry without following a link: a link is removed itself, never what it points to.
@@ -220,7 +285,7 @@ fn remove(p: &Path) {
 /// Remove the leftovers of killed runs in `dir`, holding the lock of each such run meanwhile, so
 /// that the removing and a new taking of a lock never cross (Codex R7-34).
 pub fn clean(dir: &Path) {
-    let (paths, held) = leftovers_held(dir);
+    let Ok((paths, held)) = leftovers_held(dir, false) else { return };
     for p in paths {
         remove(&p);
     }
@@ -230,15 +295,32 @@ pub fn clean(dir: &Path) {
 /// Give up every lock of this run and remove the lock files; called once the command is done.
 pub fn release_all() {
     let mut l = locks().lock().unwrap_or_else(|e| e.into_inner());
-    for (dir, (f, _)) in std::mem::take(&mut *l) {
-        drop(f);
-        let _ = std::fs::remove_file(lock_path(&dir, run_id()));
+    for (dir, h) in std::mem::take(&mut *l) {
+        give_up(&dir, h);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An entry of a directory that cannot be read, between two that can (codex-t6): passed
+    /// over for `toa verify` and cleaning up, the others kept; the error for the index.
+    #[test]
+    fn an_entry_not_read_among_others() {
+        let read = || {
+            vec![
+                Ok((std::ffi::OsString::from(".toa-tmp-1-dead-0"), PathBuf::from("a"))),
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+                Ok((std::ffi::OsString::from(".toa-tmp-2-dead-0"), PathBuf::from("b"))),
+                Ok((std::ffi::OsString::from("other"), PathBuf::from("c"))),
+            ]
+            .into_iter()
+        };
+        let names: Vec<String> = temporary_entries(read(), false).unwrap().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, [".toa-tmp-1-dead-0", ".toa-tmp-2-dead-0"]);
+        assert!(temporary_entries(read(), true).is_err());
+    }
 
     #[test]
     fn what_a_killed_run_left_is_cleaned() {
@@ -260,7 +342,45 @@ mod tests {
         assert!(base.join(".toa-tmp-2-live-0").exists());
         drop(t);
         drop(held);
-        release_all();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// The race of code review E6 (gemini-1), step by step: another run opens this run's lock file
+    /// to see whether the run is over; this run gives the lock up; the other takes it, so the run
+    /// is over for it; this run writes in the directory again; the other removes the lock file it
+    /// took. The lock this run holds now must still have its name, or a third run finds no lock
+    /// for the entry this run is writing, and removes it as left over.
+    #[test]
+    fn a_lock_given_up_is_never_named_again() {
+        let base = std::env::temp_dir().join(format!("toa-tmp-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let locks = || -> Vec<PathBuf> {
+            let mut v: Vec<PathBuf> = std::fs::read_dir(&base)
+                .unwrap()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "lock"))
+                .collect();
+            v.sort();
+            v
+        };
+        let _first = name_in(&base).unwrap();
+        let taken = locks();
+        assert_eq!(taken.len(), 1, "{taken:?}");
+        let other = File::options().read(true).write(true).open(&taken[0]).unwrap();
+        done(&base);
+        let _ = other.try_lock();
+        let second = name_in(&base).unwrap();
+        create_private_dir(&second).unwrap();
+        let _ = std::fs::remove_file(&taken[0]);
+        drop(other);
+        let now = locks();
+        assert_eq!(now.len(), 1, "the lock held now keeps its name: {now:?}");
+        assert!(!leftovers_held(&base, false).unwrap().0.contains(&second));
+        remove(&second);
+        done(&base);
+        assert!(locks().is_empty(), "given up and removed");
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -313,7 +433,6 @@ mod tests {
             assert!(leftovers(&base).is_empty(), "{:?}", leftovers(&base));
         }
         std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
-        release_all();
         let _ = std::fs::remove_dir_all(&base);
     }
 }

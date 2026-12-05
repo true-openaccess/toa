@@ -6,6 +6,7 @@
 //! RNL); where this reading cannot tell, the checks warn rather than fail.
 
 use crate::places;
+use std::borrow::Cow;
 
 /// The language of a file, by its extension (Annex D.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +43,7 @@ pub fn is_rnl(path: &str) -> bool {
 pub fn rnl_paths(text: &str) -> Vec<Include> {
     let b = text.as_bytes();
     let mut out = Vec::new();
+    let lines = places::Lines::new(text);
     let mut i = 0;
     while i < b.len() {
         if b[i] != b'@' {
@@ -84,7 +86,7 @@ pub fn rnl_paths(text: &str) -> Vec<Include> {
             let Some(v) = rest.trim_start().strip_prefix('=') else { continue };
             let v = v.trim();
             if v.len() >= 2 && (v.starts_with('"') && v.ends_with('"') || v.starts_with('\'') && v.ends_with('\'')) {
-                let line = text[..s].matches('\n').count() + 1;
+                let line = lines.at(s);
                 out.push(Include { line, keyword: keyword.clone(), target: v[1..v.len() - 1].to_string() });
             }
         }
@@ -138,10 +140,11 @@ pub struct Include {
 /// The files a file includes: `include`, `.include`, `.inc`, `ahdl_include`, `.hdl`, `.lib <file>
 /// <section>` and Verilog-A's `` `include ``.
 pub fn includes(path: &str, text: &str) -> Vec<Include> {
+    let lines = places::Lines::new(text);
     places::places(path, text)
         .into_iter()
         .filter(|p| p.kind == places::Kind::Include)
-        .map(|p| Include { line: text[..p.start].matches('\n').count() + 1, keyword: p.keyword, target: p.text })
+        .map(|p| Include { line: lines.at(p.start), keyword: p.keyword, target: p.text })
         .collect()
 }
 
@@ -174,8 +177,9 @@ pub fn resolve(from: &str, target: &str) -> Result<String, String> {
 
 /// The files reached from `roots` by following includes and the paths of RNL (RNL packages, and
 /// the packages they use), the roots among them; and whether some file could not be read (not
-/// UTF-8), so that what it includes is not known.
-pub fn reached(roots: &[String], read: &dyn Fn(&str) -> Option<String>) -> (Vec<String>, bool) {
+/// UTF-8), so that what it includes is not known. `read` gives a file's text, borrowed where the
+/// caller holds it (code review gemini-18): an include is read only to know it is there.
+pub fn reached<'a>(roots: &[String], read: &dyn Fn(&str) -> Option<Cow<'a, str>>) -> (Vec<String>, bool) {
     let mut seen: Vec<String> = Vec::new();
     let mut unknown = false;
     let mut todo: Vec<String> = roots.to_vec();
@@ -469,7 +473,7 @@ pub fn instances(path: &str, text: &str) -> Vec<Instance> {
         let verilog = matches!(s.lang, Lang::VerilogA | Lang::Verilog);
         out.push(Instance {
             name: s.word(n).to_string(),
-            master: s.word(m).trim_end_matches('#').to_string(),
+            master: places::master_name(&s, m).to_string(),
             // connections by name in Verilog-A are not counted
             terminals: (!verilog).then_some(nodes.len()),
             line: s.line,
@@ -658,7 +662,8 @@ mod tests {
         // run stops; inside the object, it is a file the object lacks
         for t in ["/etc/passwd", "../../outside.va", "sub/missing.va"] {
             let text = format!("`include \"{t}\"\n");
-            let (_, unknown) = reached(&["m.va".to_string()], &|p: &str| (p == "m.va").then(|| text.clone()));
+            let (_, unknown) =
+                reached(&["m.va".to_string()], &|p: &str| (p == "m.va").then(|| Cow::from(text.as_str())));
             assert!(unknown, "{t}");
             assert_eq!(content_problems("m.va", &text, &exists).len(), 1, "{t}");
         }
@@ -666,7 +671,7 @@ mod tests {
         // a vendor's header, of any name: the simulator's, not the object's
         assert!(content_problems("m.va", "`include \"vendor_macros.vams\"\n", &exists).is_empty());
         let (seen, unknown) =
-            reached(&["m.va".to_string()], &|p: &str| (p == "m.va").then(|| "`include \"vendor.h\"\n".to_string()));
+            reached(&["m.va".to_string()], &|p: &str| (p == "m.va").then(|| Cow::from("`include \"vendor.h\"\n")));
         assert!(seen == ["m.va"] && !unknown, "{seen:?} {unknown}");
         assert_eq!(top_level_others("t.scs", "parameters a=1\nI0 (a b) x\n").len(), 2);
     }
@@ -684,7 +689,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let read = |p: &str| files.get(p).map(|t| t.to_string());
+        let read = |p: &str| files.get(p).map(|t| Cow::Borrowed(*t));
         let (mut got, unknown) = reached(&["a.scs".to_string()], &read);
         got.sort();
         assert!(!unknown);
@@ -904,7 +909,7 @@ ends a
         };
         for _ in 0..3000 {
             let n = (next() % 24) as usize;
-            let text: String = (0..n).map(|_| PIECES[(next() % PIECES.len() as u64) as usize]).collect();
+            let text: String = (0..n).map(|_| PIECES[usize::try_from(next() % PIECES.len() as u64).unwrap()]).collect();
             for path in ["t.scs", "t.sp", "t.va", "t.v"] {
                 let _ = places::stmts(path, &text);
                 let _ = places::places(path, &text);

@@ -17,8 +17,6 @@ pub mod problem;
 pub mod schema;
 pub mod source;
 pub mod spdx;
-pub mod templates;
 pub mod tree;
-pub mod types;
 
 pub use problem::{Level, Problem};

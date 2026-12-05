@@ -17,7 +17,7 @@ use toa_core::{history, Problem};
 use crate::git::{Git, GitError};
 
 /// The default publication branch (6.3).
-pub const DEFAULT_BRANCH: &str = "main";
+pub(crate) const DEFAULT_BRANCH: &str = "main";
 
 /// Limits the deployment sets for the library check.
 #[derive(Debug, Clone)]
@@ -73,6 +73,8 @@ struct Checker<'a> {
     listing: Vec<Listed>,
     by_path: BTreeMap<String, usize>,
     found: Vec<Found>,
+    /// The paths of `found`.
+    paths: library::ObjectPaths,
     names: BTreeSet<String>,
     report: Report,
 }
@@ -108,6 +110,19 @@ impl Checker<'_> {
 /// branch (`None` for the first commit of a library). An error in one object or file is
 /// reported for it alone; the check goes on. A [`GitError`] means the check could not run.
 pub fn check(git: &dyn Git, repo: &Path, new: &str, base: Option<&str>, limits: &Limits) -> Result<Report, GitError> {
+    check_listed_git(git, repo, new, base, limits).map(|(r, _)| r)
+}
+
+/// As [`check`], and the listing of the commit it read, so that the index lists each commit once
+/// (codex-12); when it read none, why. Only the listing checked goes with the check's report: a
+/// listing read again would go with the objects never checked (codex-s1).
+pub(crate) fn check_listed_git(
+    git: &dyn Git,
+    repo: &Path,
+    new: &str,
+    base: Option<&str>,
+    limits: &Limits,
+) -> Result<(Report, Result<Vec<Listed>, String>), GitError> {
     let mut report = Report::default();
 
     // item 1: the repository
@@ -116,8 +131,9 @@ pub fn check(git: &dyn Git, repo: &Path, new: &str, base: Option<&str>, limits: 
         report.problems.push(err("E_LIB_FORMAT", "6.1", "", format!("the repository uses {format}, not SHA-1")));
     }
     let Some(new_commit) = git.resolve_commit(repo, new)? else {
-        report.problems.push(err("E_LIB_LISTING", "6.4", "", format!("'{new}' is not a commit")));
-        return Ok(report);
+        let why = format!("'{new}' is not a commit");
+        report.problems.push(err("E_LIB_LISTING", "6.4", "", why.clone()));
+        return Ok((report, Err(why)));
     };
     if let Some(b) = base {
         match git.resolve_commit(repo, b)? {
@@ -135,7 +151,7 @@ pub fn check(git: &dyn Git, repo: &Path, new: &str, base: Option<&str>, limits: 
         Ok(l) => l,
         Err(e @ (GitError::TooLarge(_) | GitError::Unreadable(_) | GitError::Failed { .. })) => {
             report.problems.push(err("E_LIB_LISTING", "6.4", "", format!("the listing cannot be read: {e}")));
-            return Ok(report);
+            return Ok((report, Err(e.to_string())));
         }
         Err(e) => return Err(e),
     };
@@ -143,7 +159,8 @@ pub fn check(git: &dyn Git, repo: &Path, new: &str, base: Option<&str>, limits: 
     let names: BTreeSet<String> = found.iter().map(|f| f.name.clone()).collect();
     let by_path = listing.iter().enumerate().map(|(i, e)| (e.path.clone(), i)).collect();
     let read: Reader = Box::new(move |e: &Listed, max: u64| git.read_blob(repo, &e.id, max).map_err(|x| x.to_string()));
-    let mut c = Checker { read, listing, by_path, found, names, report };
+    let paths = library::ObjectPaths::of(&found);
+    let mut c = Checker { read, listing, by_path, found, paths, names, report };
 
     whole_library(&mut c);
     let files = objects(&mut c);
@@ -169,7 +186,7 @@ pub fn check(git: &dyn Git, repo: &Path, new: &str, base: Option<&str>, limits: 
     lineage(&mut c, &files);
     latest_marks(&mut c, &files, &marked);
     c.report.objects = c.found.len();
-    Ok(c.report)
+    Ok((c.report, Ok(c.listing)))
 }
 
 /// Item 1 on the listing: modes, `.gitattributes`, `.gitmodules`; item 3 on names.
@@ -178,7 +195,7 @@ fn whole_library(c: &mut Checker) {
     for i in 0..c.listing.len() {
         let e = c.listing[i].clone();
         let leaf = e.leaf().to_string();
-        let inside = library::inside_object(&e.path, &c.found);
+        let inside = c.paths.inside(&e.path);
         if !inside {
             let mode_problem = match e.mode.as_str() {
                 "100644" | "040000" => None,
@@ -391,7 +408,7 @@ fn outside_objects(c: &mut Checker) {
     for i in 0..c.listing.len() {
         let e = c.listing[i].clone();
         // the path budget is only a recommendation (6.2), not checked (6.4 item 5)
-        if library::inside_object(&e.path, &c.found) {
+        if c.paths.inside(&e.path) {
             continue;
         }
         let leaf = e.leaf();
@@ -442,7 +459,7 @@ fn outside_objects(c: &mut Checker) {
     for e in &c.listing {
         let parent = e.path.rsplit_once('/').map_or("", |(p, _)| p).to_string();
         // an object's own members are checked by its tree (item 2)
-        if c.found.iter().any(|f| f.path == parent) || library::inside_object(&parent, &c.found) {
+        if c.paths.contains(&parent) || c.paths.inside(&parent) {
             continue;
         }
         by_dir.entry((parent, e.leaf().to_lowercase())).or_default().push(e.path.clone());
@@ -460,7 +477,7 @@ fn outside_objects(c: &mut Checker) {
     holders.extend(
         c.listing
             .iter()
-            .filter(|e| !library::inside_object(&e.path, &c.found) && !library::inside_sidecar_dir(&e.path))
+            .filter(|e| !c.paths.inside(&e.path) && !library::inside_sidecar_dir(&e.path))
             .filter(|e| library::sidecar_of(e.leaf()).is_some_and(|(b, _)| name::form(b) == Form::Object))
             .map(|e| e.path.clone()),
     );
@@ -483,7 +500,7 @@ fn outside_objects(c: &mut Checker) {
 }
 
 /// The kind and size limit of a source list by its path in a library (5.2).
-pub fn list_kind(path: &str) -> (Kind, usize) {
+pub(crate) fn list_kind(path: &str) -> (Kind, usize) {
     let leaf = path.rsplit('/').next().unwrap_or("");
     if path == source::LIBRARY_LIST || path.starts_with(&format!("{}/", source::LIBRARY_VOLUMES)) {
         (Kind::Library, source::MAX_VOLUME)
@@ -504,7 +521,7 @@ fn source_lists(c: &mut Checker) -> BTreeMap<String, String> {
         .filter(|e| {
             e.is_blob()
                 && e.leaf().to_ascii_lowercase().ends_with(source::SUFFIX)
-                && !library::inside_object(&e.path, &c.found)
+                && !c.paths.inside(&e.path)
                 && !library::inside_sidecar_dir(&e.path)
         })
         .cloned()
@@ -647,7 +664,7 @@ fn notes(c: &mut Checker, base: Option<&[Listed]>) {
         .listing
         .iter()
         .filter(|e| e.is_tree() && matches!(library::sidecar_of(e.leaf()), Some((_, Some(Sidecar::Notes)))))
-        .filter(|e| !library::inside_object(&e.path, &c.found) && !library::inside_sidecar_dir(&e.path))
+        .filter(|e| !c.paths.inside(&e.path) && !library::inside_sidecar_dir(&e.path))
         .cloned()
         .collect();
     for d in &dirs {
@@ -684,7 +701,7 @@ fn notes(c: &mut Checker, base: Option<&[Listed]>) {
         }
     }
     let Some(base) = base else { return };
-    let base_objects = library::objects(base);
+    let base_objects = library::ObjectPaths::of(&library::objects(base));
     for e in base {
         if !e.is_blob() {
             continue;
@@ -696,7 +713,7 @@ fn notes(c: &mut Checker, base: Option<&[Listed]>) {
             continue; // the object was removed; its notes may go with it
         }
         // a directory of that name inside an object is a file of the object, no notes
-        if library::inside_object(&e.path, &base_objects) {
+        if base_objects.inside(&e.path) {
             continue;
         }
         match seen.get(&(object.to_string(), file.to_string())) {
@@ -726,9 +743,7 @@ fn removals(c: &mut Checker, base: Option<&[Listed]>, git: &dyn Git, repo: &Path
         .filter(
             |e| matches!(library::sidecar_of(e.leaf()), Some((b, Some(Sidecar::Removal))) if name::is_object_name(b)),
         )
-        .filter(|e| {
-            !library::inside_object(&e.path, &c.found) && !library::inside_sidecar_dir(&e.path) && e.is_regular_file()
-        })
+        .filter(|e| !c.paths.inside(&e.path) && !library::inside_sidecar_dir(&e.path) && e.is_regular_file())
         .filter(|e| before.get(e.path.as_str()) != Some(&e.id.as_str()))
         .cloned()
         .collect();
@@ -742,7 +757,7 @@ fn removals(c: &mut Checker, base: Option<&[Listed]>, git: &dyn Git, repo: &Path
 }
 
 /// The format of a removal record (4.2).
-pub const REMOVED_FORMAT: &str = "removed/2";
+pub(crate) const REMOVED_FORMAT: &str = "removed/2";
 
 /// A removal record's fields, read by 4.2.
 #[derive(Debug, Clone, Default)]
@@ -920,9 +935,7 @@ fn lineage(c: &mut Checker, files: &BTreeMap<String, Files>) {
         .iter()
         .filter_map(|e| match library::sidecar_of(e.leaf()) {
             Some((b, Some(Sidecar::Removal)))
-                if e.is_regular_file()
-                    && !library::inside_object(&e.path, &c.found)
-                    && !library::inside_sidecar_dir(&e.path) =>
+                if e.is_regular_file() && !c.paths.inside(&e.path) && !library::inside_sidecar_dir(&e.path) =>
             {
                 Some((b.to_string(), e.clone()))
             }
@@ -1009,7 +1022,21 @@ fn known_entries(path: &str, files: &[(String, u64, String)], out: &mut Vec<List
 }
 
 /// [`dir_listing`], the objects of `known` taken as read before.
-pub fn dir_listing_with(root: &Path, limits: &Limits, known: &Known) -> Result<Vec<Listed>, String> {
+pub(crate) fn dir_listing_with(root: &Path, limits: &Limits, known: &Known) -> Result<Vec<Listed>, String> {
+    listing_hashed(root, limits, known, &mut None)
+}
+
+/// The SHA-256 blob ids of the files read for a listing, by path (2.2).
+pub(crate) type Sha256Ids = BTreeMap<String, Vec<u8>>;
+
+/// [`dir_listing_with`]; with `sha256`, the SHA-256 blob id of every file read is put there too,
+/// from the same reading (code review E3).
+fn listing_hashed(
+    root: &Path,
+    limits: &Limits,
+    known: &Known,
+    sha256: &mut Option<Sha256Ids>,
+) -> Result<Vec<Listed>, String> {
     // one directory: its entries into `out`, the directories to read next into `todo`; by a list,
     // not by recursion, so that no depth runs the stack out (Gemini R8-37)
     fn walk(
@@ -1019,6 +1046,7 @@ pub fn dir_listing_with(root: &Path, limits: &Limits, known: &Known) -> Result<V
         todo: &mut Vec<(PathBuf, String)>,
         max: usize,
         known: &Known,
+        sha256: &mut Option<Sha256Ids>,
     ) -> Result<(), String> {
         let mut entries: Vec<std::fs::DirEntry> =
             // an entry that cannot be read is said, never left out of the count (6.4)
@@ -1064,9 +1092,15 @@ pub fn dir_listing_with(root: &Path, limits: &Limits, known: &Known) -> Result<V
                 }
             } else if ft.is_file() {
                 // hashed as a stream, never held whole (6.4)
-                let id = crate::fs::blob_id_of(&e.path(), meta.len())
-                    .map(|i| toa_core::hash::hex(&i))
-                    .map_err(|x| format!("{path}: {x}"))?;
+                let id = match sha256 {
+                    Some(ids) => crate::fs::blob_ids_of(&e.path(), meta.len()).map(|(sha1, sha256)| {
+                        ids.insert(path.clone(), sha256);
+                        sha1
+                    }),
+                    None => crate::fs::blob_id_of(&e.path(), meta.len()),
+                }
+                .map(|i| toa_core::hash::hex(&i))
+                .map_err(|x| format!("{path}: {x}"))?;
                 #[cfg(unix)]
                 let mode = {
                     use std::os::unix::fs::PermissionsExt;
@@ -1088,11 +1122,16 @@ pub fn dir_listing_with(root: &Path, limits: &Limits, known: &Known) -> Result<V
     let mut out = Vec::new();
     let mut todo: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, rel)) = todo.pop() {
-        walk(&dir, &rel, &mut out, &mut todo, limits.max_entries, known)?;
+        walk(&dir, &rel, &mut out, &mut todo, limits.max_entries, known, sha256)?;
     }
     // in the order of a walk by names, level by level, as before: by the names of the levels
     out.sort_by(|a, b| a.path.split('/').cmp(b.path.split('/')));
-    // the tree ids of the directories named as objects, from their files
+    // the tree ids of the directories named as objects, from their files; each object's own entry
+    // found by its path in a map made once, not by a search through the listing for each object
+    // (codex-12)
+    let at_path: std::collections::HashMap<&str, usize> =
+        out.iter().enumerate().map(|(i, e)| (e.path.as_str(), i)).collect();
+    let mut ids: Vec<(usize, String)> = Vec::new();
     for f in library::objects(&out) {
         let mut d = toa_core::hash::Dir::new();
         let mut ok = true;
@@ -1104,12 +1143,14 @@ pub fn dir_listing_with(root: &Path, limits: &Limits, known: &Known) -> Result<V
             }
         }
         if ok {
-            if let (Ok(id), Some(at)) =
-                (d.id(toa_core::hash::Algorithm::Sha1), out.iter().position(|e| e.path == f.path))
-            {
-                out[at].id = toa_core::hash::hex(&id);
+            if let (Ok(id), Some(&at)) = (d.id(toa_core::hash::Algorithm::Sha1), at_path.get(f.path.as_str())) {
+                ids.push((at, toa_core::hash::hex(&id)));
             }
         }
+    }
+    drop(at_path);
+    for (at, id) in ids {
+        out[at].id = id;
     }
     Ok(out)
 }
@@ -1130,23 +1171,49 @@ pub fn check_dir(root: &Path, base: Option<&Path>, limits: &Limits) -> Result<Re
 }
 
 /// [`check_dir`], the objects of `known` taken as read before ([`dir_listing_with`]).
-pub fn check_dir_with(root: &Path, base: Option<&Path>, limits: &Limits, known: &Known) -> Result<Report, String> {
+pub(crate) fn check_dir_with(
+    root: &Path,
+    base: Option<&Path>,
+    limits: &Limits,
+    known: &Known,
+) -> Result<Report, String> {
     check_dir_listed(root, base, limits, known).map(|(r, _)| r)
 }
 
 /// As [`check_dir_with`], and the listing it read, so that the directory is walked once (the
 /// index; Gemini R7-97).
-pub fn check_dir_listed(
+pub(crate) fn check_dir_listed(
     root: &Path,
     base: Option<&Path>,
     limits: &Limits,
     known: &Known,
 ) -> Result<(Report, Vec<Listed>), String> {
     let listing = dir_listing_with(root, limits, known)?;
+    let base_listing = match base {
+        Some(b) => Some(dir_listing(b, limits).map_err(|e| format!("the base {}: {e}", b.display()))?),
+        None => None,
+    };
+    Ok(check_listed(root, listing, base.zip(base_listing.as_deref())))
+}
+
+/// [`check_dir`] with no base, and the listing it read with the SHA-256 blob id of every file,
+/// from the one reading that checks the SHA-1 (the index; code review E3).
+pub(crate) fn check_dir_hashed(root: &Path, limits: &Limits) -> Result<(Report, Vec<Listed>, Sha256Ids), String> {
+    let mut ids = Some(Sha256Ids::new());
+    let listing = listing_hashed(root, limits, &Known::new(), &mut ids)?;
+    let (r, l) = check_listed(root, listing, None);
+    Ok((r, l, ids.unwrap_or_default()))
+}
+
+/// [`check_dir`] of the listings read already ([`dir_listing`]) of `root`, and of the base, so
+/// that a command that needs them too reads each directory once (gemini-16). The report, and the
+/// listing of `root`.
+pub fn check_listed(root: &Path, listing: Vec<Listed>, base: Option<(&Path, &[Listed])>) -> (Report, Vec<Listed>) {
     let found = library::objects(&listing);
     let names: BTreeSet<String> = found.iter().map(|f| f.name.clone()).collect();
     let by_path = listing.iter().enumerate().map(|(i, e)| (e.path.clone(), i)).collect();
-    let mut c = Checker { read: dir_reader(root), listing, by_path, found, names, report: Report::default() };
+    let paths = library::ObjectPaths::of(&found);
+    let mut c = Checker { read: dir_reader(root), listing, by_path, found, paths, names, report: Report::default() };
     c.report.unchecked.push((
         "that the new commit is a descendant of the base, that the repository is SHA-1, and the tree hash git \
          stores for every object directory (6.4)"
@@ -1166,14 +1233,10 @@ pub fn check_dir_listed(
     let files = objects(&mut c);
     outside_objects(&mut c);
     let marked = source_lists(&mut c);
-    let base_listing = match base {
-        Some(b) => Some(dir_listing(b, limits).map_err(|e| format!("the base {}: {e}", b.display()))?),
-        None => None,
-    };
-    match &base_listing {
-        Some(bl) => {
+    match base {
+        Some((b, bl)) => {
             notes(&mut c, Some(bl));
-            removals_dir(&mut c, bl, &dir_reader(base.expect("given")));
+            removals_dir(&mut c, bl, &dir_reader(b));
             removals_agree(&mut c);
             // objects that disappeared without a removal record: listed (6.4 item 8)
             let had: BTreeSet<String> = library::objects(bl).into_iter().map(|f| f.name).collect();
@@ -1230,13 +1293,13 @@ pub fn check_dir_listed(
         c.report.here.entry(f.name.clone()).or_default().push(f.path.clone());
     }
     c.report.objects = c.found.len();
-    Ok((c.report, c.listing))
+    (c.report, c.listing)
 }
 
 /// Item 1: git keeps no empty directory, so one in a clean checkout is most likely a submodule.
 fn empty_dirs(c: &mut Checker) {
     for (i, e) in c.listing.iter().enumerate() {
-        if !e.is_tree() || library::inside_object(&e.path, &c.found) {
+        if !e.is_tree() || c.paths.inside(&e.path) {
             continue;
         }
         let prefix = format!("{}/", e.path);
@@ -1278,13 +1341,14 @@ fn library_yaml(c: &mut Checker) {
 
 /// The removal records of a listing: object name, entry.
 fn records_of(listing: &[Listed], found: &[Found]) -> Vec<(String, Listed)> {
+    let found = library::ObjectPaths::of(found);
     listing
         .iter()
         .filter_map(|e| match library::sidecar_of(e.leaf()) {
             Some((b, Some(Sidecar::Removal)))
                 if name::is_object_name(b)
                     && e.is_regular_file()
-                    && !library::inside_object(&e.path, found)
+                    && !found.inside(&e.path)
                     && !library::inside_sidecar_dir(&e.path) =>
             {
                 Some((b.to_string(), e.clone()))

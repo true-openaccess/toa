@@ -5,6 +5,7 @@
 
 mod scratch;
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -103,8 +104,8 @@ fn manifests() {
         let prefix = v["type"].as_str().unwrap();
         let text = v["text"].as_str().unwrap();
         let syntax = v["syntax"].as_bool().unwrap_or_else(|| panic!("{id}: no syntax"));
-        let codes = |ps: &[toa_core::problem::Problem]| -> Vec<&'static str> {
-            ps.iter().filter(|p| p.is_error()).map(|p| p.code).collect()
+        let codes = |ps: &[toa_core::problem::Problem]| -> Vec<String> {
+            ps.iter().filter(|p| p.is_error()).map(|p| p.code.to_string()).collect()
         };
         match toa_core::manifest::parse(text.as_bytes()) {
             Err(ps) => {
@@ -192,7 +193,7 @@ fn places() {
                 own = Schema::parse(s).unwrap();
                 &own
             }
-            None => toa_core::types::definition(v["type"].as_str().unwrap()).unwrap(),
+            None => toa_types::definition(v["type"].as_str().unwrap()).unwrap(),
         };
         let root = toa_core::manifest::parse(v["text"].as_str().unwrap().as_bytes()).unwrap();
         let valid = schema.validate(&root).is_empty();
@@ -273,7 +274,7 @@ fn plans() {
         let m = toa_core::manifest::parse(b"toa: 1\ntype: tpl\ntitle: p\n").unwrap();
         let files = vec![("toa.yaml".to_string(), Vec::new()), ("tpl.yaml".to_string(), Vec::new())];
         let o = toa_types::Object { manifest: &m, type_file: Some(&tf), files: &files };
-        let refused: Vec<String> = toa_types::check(toa_types::TPL, &o, &toa_types::Nothing)
+        let refused: Vec<String> = toa_types::check_type(toa_types::TPL, &o, &toa_types::Nothing)
             .into_iter()
             .filter(|p| p.is_error() && p.code == "E_TPL")
             .map(|p| p.message)
@@ -415,7 +416,7 @@ fn assembly() {
                 sha256: None,
                 list: root.join("workspace.source.jsonl"),
             });
-            items.push_str(&format!("  - {{file: {}}}\n", m.file));
+            let _ = writeln!(items, "  - {{file: {}}}", m.file);
             paths.push((p.to_string_lossy().to_string(), format!("<file:{}>", m.file)));
         }
         if skipped {
@@ -576,7 +577,7 @@ fn the_subset_as_yamlsub_reads_it() {
         seed ^= seed << 13;
         seed ^= seed >> 7;
         seed ^= seed << 17;
-        (seed % n.max(1) as u64) as usize
+        usize::try_from(seed % n.max(1) as u64).unwrap()
     };
     let base = texts.clone();
     for t in &base {

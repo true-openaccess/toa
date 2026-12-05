@@ -285,8 +285,12 @@ pub fn catch_interrupt() {
         extern "C" fn handler(_: libc::c_int) {
             on_interrupt();
         }
+        // a function pointer of the type `signal` calls, given as the address `sighandler_t` is
+        let handler: extern "C" fn(libc::c_int) = handler;
+        // SAFETY: the handler only stores to an atomic or ends the process (`on_interrupt`), and
+        // `sighandler_t` is an integer as wide as a pointer on every Unix the tools build for
         unsafe {
-            libc::signal(libc::SIGINT, handler as *const () as libc::sighandler_t);
+            libc::signal(libc::SIGINT, handler as libc::sighandler_t);
         }
     }
     #[cfg(windows)]

@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -129,11 +130,39 @@ struct Objs {
     /// Draft name -> the object frozen from it.
     frozen: BTreeMap<String, String>,
     found: BTreeMap<String, Found>,
+    /// The files there and not read, each with why, to be said (code review E8).
+    refused: Refused,
 }
 
 impl Objs {
     fn dir(&self, n: &str) -> Option<PathBuf> {
         self.finder.borrow_mut().find(n)
+    }
+}
+
+/// The files of named objects or drafts that are there and are not read, each with why: kept
+/// apart from those not there, which a lookup also answers with nothing (code review E8, codex-6).
+#[derive(Default)]
+struct Refused(RefCell<Vec<(String, String)>>);
+
+impl Refused {
+    /// The file `rel` of `n` in `dir`, never through a link: `None` when it is not there; when it
+    /// is there and is not read, `None` too, and why is kept.
+    fn read(&self, n: &str, dir: Option<PathBuf>, rel: &str, max: u64) -> Option<Vec<u8>> {
+        match toa_repo::fs::read_member(&dir?, rel, max) {
+            Ok(b) => b,
+            Err(e) => {
+                self.0.borrow_mut().push((format!("{n}/{rel}"), slashed(&e.to_string())));
+                None
+            }
+        }
+    }
+
+    /// Said as what was not checked: what needs each file not read (as `toa-<prefix> check`).
+    fn say(&self, out: &mut Out, of: &str) {
+        for (f, why) in std::mem::take(&mut *self.0.borrow_mut()) {
+            out.unchecked(format!("{of}: what needs {f}"), why);
+        }
     }
 }
 
@@ -161,17 +190,18 @@ impl Objects for Objs {
 }
 
 impl toa_types::Lookup for Objs {
+    // never through a link; a file not read is kept to be said (code review E8)
     fn manifest(&self, n: &str) -> Option<Node> {
-        let d = self.dir(n)?;
-        manifest::parse(&std::fs::read(d.join(tree::MANIFEST)).ok()?).ok()
+        let b = self.refused.read(n, self.dir(n), tree::MANIFEST, manifest::MAX_BYTES as u64)?;
+        manifest::parse(&b).ok()
     }
     fn type_file(&self, n: &str) -> Option<Node> {
-        let d = self.dir(n)?;
         let tf = tree::type_file(name::prefix_of(n)?);
-        manifest::parse_as(&std::fs::read(d.join(&tf)).ok()?, &tf).ok()
+        let b = self.refused.read(n, self.dir(n), &tf, manifest::MAX_BYTES as u64)?;
+        manifest::parse_as(&b, &tf).ok()
     }
     fn file(&self, n: &str, path: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.dir(n)?.join(path)).ok()
+        self.refused.read(n, self.dir(n), path, u64::MAX)
     }
 }
 
@@ -211,8 +241,13 @@ fn given(what: &str, prefix: &str, g: &Global) -> Result<(Given, Objs), Fail> {
     }
     let direct: Vec<PathBuf> = if p.is_dir() { vec![toa_repo::find::parent_of(p)] } else { Vec::new() };
     let finder = g.finder(direct).map_err(Fail::Usage)?;
-    let objs =
-        Objs { finder: RefCell::new(finder), drafts: BTreeMap::new(), frozen: BTreeMap::new(), found: BTreeMap::new() };
+    let objs = Objs {
+        finder: RefCell::new(finder),
+        drafts: BTreeMap::new(),
+        frozen: BTreeMap::new(),
+        found: BTreeMap::new(),
+        refused: Refused::default(),
+    };
     let dir = if dir.as_os_str().is_empty() {
         objs.dir(&n).ok_or_else(|| incomplete(not_here(&mut objs.finder.borrow_mut(), &n)))?
     } else {
@@ -229,7 +264,7 @@ fn given(what: &str, prefix: &str, g: &Global) -> Result<(Given, Objs), Fail> {
 }
 
 /// The file lines of the workspace, matching file dependencies to this machine (7.6).
-fn local_files(out: &Out, g: &Global) -> Option<LocalFiles> {
+fn local_files(out: &mut Out, g: &Global) -> Option<LocalFiles> {
     let w = g.workspace().unwrap_or_default();
     let mut lf: Option<LocalFiles> = None;
     for l in crate::sources::read_lists(out, &w) {
@@ -344,11 +379,12 @@ fn tests(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
         let mut text = format!("{}  ({})", t.name, t.configs.join(" + "));
         for k in ["dut", "tbn", "adp"] {
             if let Some(v) = inputs.get(k) {
-                text.push_str(&format!(
+                let _ = write!(
+                    text,
                     "\n  {k}: {} (from {})",
                     v["value"].as_str().unwrap_or(""),
                     v["from"].as_str().unwrap_or("?")
-                ));
+                );
             }
         }
         out.line("test", json!({"name": t.name, "configs": t.configs, "inputs": inputs}), text);
@@ -918,6 +954,7 @@ fn tpl_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
     let (gv, mut objs) = given(plan, "tpl", g)?;
     let plan_found = assemble::read_found(&gv.name, &gv.name, &gv.dir).map_err(incomplete)?;
     let problems = assemble::run_object_problems(&plan_found, &objs);
+    objs.refused.say(out, &gv.name);
     if !problems.is_empty() {
         return Err(Fail::Problems(problems));
     }
@@ -1002,7 +1039,7 @@ fn tpl_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
     } else if has_drafts {
         objs.drafts = would_be(out, g, &gv.beside, &gv.name)?;
         if let Some((_, h)) = objs.drafts.get(&gv.name) {
-            plan_found.hashed = h.clone();
+            plan_found.hashed.clone_from(h);
         }
     }
     let jobs = plan_jobs(&plan_found, &selected, !no_plan)?;
@@ -1090,6 +1127,7 @@ fn ckt_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
 struct Listed {
     listed: BTreeMap<String, PathBuf>,
     finder: RefCell<Finder>,
+    refused: Refused,
 }
 
 impl Listed {
@@ -1099,15 +1137,18 @@ impl Listed {
 }
 
 impl toa_types::Lookup for Listed {
+    // never through a link; a file not read is kept to be said (code review E8)
     fn manifest(&self, n: &str) -> Option<Node> {
-        manifest::parse(&std::fs::read(self.dir(n)?.join(tree::MANIFEST)).ok()?).ok()
+        let b = self.refused.read(n, self.dir(n), tree::MANIFEST, manifest::MAX_BYTES as u64)?;
+        manifest::parse(&b).ok()
     }
     fn type_file(&self, n: &str) -> Option<Node> {
         let tf = tree::type_file(name::prefix_of(n)?);
-        manifest::parse_as(&std::fs::read(self.dir(n)?.join(&tf)).ok()?, &tf).ok()
+        let b = self.refused.read(n, self.dir(n), &tf, manifest::MAX_BYTES as u64)?;
+        manifest::parse_as(&b, &tf).ok()
     }
     fn file(&self, n: &str, path: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.dir(n)?.join(path)).ok()
+        self.refused.read(n, self.dir(n), path, u64::MAX)
     }
 }
 
@@ -1206,7 +1247,9 @@ fn evd_new(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
         return Err(Fail::Problems(mismatch.into_iter().map(|m| evd_problem(&handoff_at, m)).collect()));
     }
     let finder = RefCell::new(g.finder(Vec::new()).map_err(Fail::Usage)?);
-    let (ps, fill) = run::check_draft(m.as_bytes(), t.as_bytes(), &Listed { listed, finder }).map_err(incomplete)?;
+    let lookup = Listed { listed, finder, refused: Refused::default() };
+    let (ps, fill) = run::check_draft(m.as_bytes(), t.as_bytes(), &lookup).map_err(incomplete)?;
+    lookup.refused.say(out, draft);
     let ps: Vec<Problem> = ps.into_iter().map(|x| x.of(draft)).collect();
     if toa_core::problem::has_errors(&ps) {
         out.note("the draft of the record does not pass the checks of evd: it is not written (16.6)");
@@ -1351,6 +1394,7 @@ fn evd_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
     let (gv, mut objs) = given(record, "evd", g)?;
     let f = assemble::read_found(&gv.name, &gv.name, &gv.dir).map_err(incomplete)?;
     let problems = assemble::run_object_problems(&f, &objs);
+    objs.refused.say(out, &gv.name);
     if !problems.is_empty() {
         return Err(Fail::Problems(problems));
     }
@@ -1424,7 +1468,26 @@ fn evd_compare(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
     }
     let tbn = recs[0].evd.get("tbn").and_then(Node::as_str).unwrap_or("").to_string();
     let tbn_yaml = lookups.iter().find_map(|o| toa_types::Lookup::type_file(o, &tbn)).ok_or_else(|| {
-        incomplete(format!("the testbench {tbn} is not on this machine: fetch it first (toa fetch {tbn})"))
+        // there and not read is said so, never as not here (code review E8); so is a copy here
+        // that does not verify, as `not_here` says it (codex-s5): fetching would not help
+        if let Some((f, why)) = lookups.iter().find_map(|o| o.refused.0.borrow().first().cloned()) {
+            return incomplete(format!("the testbench {tbn} is here, but {f} is not read: {why}"));
+        }
+        // each reason once, in the order first found, kept by a set (codex-t7)
+        let mut why: Vec<String> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for o in &lookups {
+            for r in o.finder.borrow_mut().rejected(&tbn) {
+                if seen.insert(r.clone()) {
+                    why.push(r);
+                }
+            }
+        }
+        if why.is_empty() {
+            incomplete(format!("the testbench {tbn} is not on this machine: fetch it first (toa fetch {tbn})"))
+        } else {
+            incomplete(format!("the testbench {tbn} was found, but does not verify: {}", why.join("; ")))
+        }
     })?;
     // records that cannot be compared are no usage error: the command was right, the records
     // are what they are (2.7)
@@ -1435,7 +1498,7 @@ fn evd_compare(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
     };
     let mut text = format!("first: {}\nsecond: {}\ncompared: {}\nresult: {result}", recs[0].name, recs[1].name, c.how);
     for d in &c.differences {
-        text.push_str(&format!("\n  differs: {}: {} | {}", d.field, d.a, d.b));
+        let _ = write!(text, "\n  differs: {}: {} | {}", d.field, d.a, d.b);
     }
     // numbers are compared by their exact values, and shown in the shortest form that reads back
     // as the same number, as 3.2.3 rule 9 writes one (Virtuoso line 20): never a long decimal
@@ -1453,12 +1516,13 @@ fn evd_compare(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
             Some(Outcome::Differs) => "differs",
             Some(Outcome::Neither) | None => "neither",
         };
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "\n  {id}{}: {} | {}: {word}",
             k.map(|k| format!(" (sample {k})")).unwrap_or_default(),
             val(x),
             val(y)
-        ));
+        );
         metrics.push(json!({"metric": id, "sample": k, "a": x, "b": y, "outcome": word}));
     }
     let mut stats = Vec::new();
@@ -1468,7 +1532,8 @@ fn evd_compare(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
             json!({"n": if i == 0 { s.n.0 } else { s.n.1 }, "failed_fraction": pick(s.failed_fraction),
                    "mean": pick(s.mean), "sigma": pick(s.sigma)})
         };
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "\n  {}: n {} | {}, mean {} | {} (second minus first {}), sigma {} | {}",
             s.id,
             s.n.0,
@@ -1478,12 +1543,12 @@ fn evd_compare(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
             num(StatRow::diff(s.mean)),
             num(s.sigma.0),
             num(s.sigma.1)
-        ));
+        );
         stats.push(json!({"metric": s.id, "a": side(0), "b": side(1),
             "difference": {"failed_fraction": StatRow::diff(s.failed_fraction), "mean": StatRow::diff(s.mean), "sigma": StatRow::diff(s.sigma)}}));
     }
     for a in &c.advice {
-        text.push_str(&format!("\n  note: {a}"));
+        let _ = write!(text, "\n  note: {a}");
     }
     let mut rec = json!({
         "a": recs[0].name, "b": recs[1].name, "how": c.how, "result": result,
@@ -1519,6 +1584,24 @@ mod tests {
         let (ts, _) = toa_types::expand(&n);
         let v = with_from(&ts[0], n.get("configs").and_then(Node::as_map).unwrap());
         assert_eq!(v["parameters"]["vdd"], json!({"value": 1.6, "from": "low"}));
+    }
+
+    /// A file there and not read is kept to be said, apart from one not there (code review E8):
+    /// here a directory where a file is looked for.
+    #[test]
+    fn a_file_not_read_is_kept_apart() {
+        let d = std::env::temp_dir().join(format!("toa-runs-refused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("tbn.yaml")).unwrap();
+        std::fs::write(d.join("toa.yaml"), b"toa: 1\n").unwrap();
+        let r = Refused::default();
+        assert_eq!(r.read("tbn_x", Some(d.clone()), "toa.yaml", 100), Some(b"toa: 1\n".to_vec()));
+        assert_eq!(r.read("tbn_x", Some(d.clone()), "none.yaml", 100), None);
+        assert!(r.0.borrow().is_empty(), "not there is nothing to say");
+        assert_eq!(r.read("tbn_x", Some(d.clone()), "tbn.yaml", 100), None);
+        let kept = r.0.borrow().clone();
+        assert!(kept.len() == 1 && kept[0].0 == "tbn_x/tbn.yaml" && kept[0].1.contains("not a plain file"), "{kept:?}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

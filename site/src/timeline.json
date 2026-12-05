@@ -62,6 +62,14 @@
       "text": "<en>The reference tool <code>toa</code> 0.2.1 checks RNL netlists with a read-only request to <code>rnl</code> 0.6.5 or later, so large circuits no longer stall. Each release now also ships an agent skill package for every platform, with <code>toa</code> and its type tools inside.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.1",
       "link": "<en>Release v0.2.1</en>"
+    },
+    {
+      "id": "toa-0.2.2",
+      "date": "2026-12-06",
+      "title": "<en><code>toa</code> 0.2.2 after code review</en>",
+      "text": "<en>The reference tool <code>toa</code> 0.2.2 fixes what two independent code reviews of 0.2.1 found, checked again over three rounds: several checks now judge as the standard says, indexes survive interruption, and large libraries and dry runs are faster. The standard is unchanged.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.2",
+      "link": "<en>Release v0.2.2</en>"
     }
   ]
 }

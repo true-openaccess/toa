@@ -10,6 +10,7 @@
 //!   conflict with them (7.6).
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use serde_json::{json, Value};
 use toa_core::manifest::{self, Node};
@@ -17,9 +18,6 @@ use toa_types::mc::Stats;
 use toa_types::netlist::Lang;
 
 use crate::assemble::Assembled;
-
-/// The simulators this tool knows how to run (Annex D).
-pub const SIMULATORS: &[&str] = &["spectre", "ngspice"];
 
 /// Split a command line into words: white space separates, double or single quotes hold
 /// white space. No shell is involved.
@@ -121,7 +119,7 @@ impl System {
 // ------------------------------------------------------------------ writing YAML
 
 /// A string as TOA YAML writes it: plain when it reads back as itself, else double-quoted.
-pub fn yaml_str(s: &str) -> String {
+pub(crate) fn yaml_str(s: &str) -> String {
     let plain_ok = !s.is_empty()
         && !s.starts_with([
             ' ', '-', '?', ':', ',', '[', ']', '{', '}', '#', '&', '*', '!', '|', '>', '\'', '"', '%', '@', '`',
@@ -159,8 +157,12 @@ fn double_quoted(s: &str) -> String {
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\t' => out.push_str("\\t"),
-            c if needs_escape(c) && (c as u32) <= 0xff => out.push_str(&format!("\\x{:02x}", c as u32)),
-            c if needs_escape(c) => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if needs_escape(c) && (c as u32) <= 0xff => {
+                let _ = write!(out, "\\x{:02x}", c as u32);
+            }
+            c if needs_escape(c) => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }
@@ -170,7 +172,7 @@ fn double_quoted(s: &str) -> String {
 
 /// A string as the value of a block mapping writes it: as [`yaml_str`], but `,`, `[`, `]`, `{`
 /// and `}` inside are plain there (3.2.3 rule 8 is for flow collections).
-pub fn yaml_block(s: &str) -> String {
+pub(crate) fn yaml_block(s: &str) -> String {
     let flowless: String = s.chars().map(|c| if matches!(c, ',' | '[' | ']' | '{' | '}') { 'x' } else { c }).collect();
     if !s.starts_with(['[', ']', '{', '}', ',']) && yaml_str(&flowless) == flowless {
         s.to_string()
@@ -188,7 +190,7 @@ fn yaml_number(n: &serde_json::Number) -> String {
 }
 
 /// A JSON value as flow YAML.
-pub fn yaml_flow(v: &Value) -> String {
+pub(crate) fn yaml_flow(v: &Value) -> String {
     match v {
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),
@@ -208,7 +210,7 @@ fn flow_written(m: &BTreeMap<String, crate::assemble::Scalar>) -> String {
 }
 
 /// The statistics of a metric as `metrics` of a record of the kind `mc` writes them (16.3).
-pub fn stats_json(s: &Stats) -> Value {
+pub(crate) fn stats_json(s: &Stats) -> Value {
     let mut m = serde_json::Map::new();
     m.insert("n".into(), json!(s.n));
     m.insert("failed".into(), json!(s.failed));
@@ -251,22 +253,22 @@ pub struct Record {
 }
 
 /// The manifest of the record (16.1).
-pub fn record_manifest(a: &Assembled, r: &Record) -> String {
+pub(crate) fn record_manifest(a: &Assembled, r: &Record) -> String {
     let mut y = String::from("toa: 1\ntype: evd\n");
     if let Some(l) = &r.license {
-        y.push_str(&format!("license: {}\n", yaml_block(l)));
+        let _ = writeln!(y, "license: {}", yaml_block(l));
     }
     if let Some(au) = &r.author {
-        y.push_str(&format!("author: {}\n", yaml_block(au)));
+        let _ = writeln!(y, "author: {}", yaml_block(au));
     }
-    y.push_str(&format!("title: {}\n", yaml_block(&r.title)));
+    let _ = writeln!(y, "title: {}", yaml_block(&r.title));
     if let Some(d) = &r.description {
-        y.push_str(&format!("description: {}\n", yaml_block(d)));
+        let _ = writeln!(y, "description: {}", yaml_block(d));
     }
     y.push_str("dependencies:\n  toa:\n");
-    y.push_str(&format!("  - {}\n  - {}\n", a.dut.hashed, a.tbn.hashed));
+    let _ = writeln!(y, "  - {}\n  - {}", a.dut.hashed, a.tbn.hashed);
     if let Some(x) = &a.adp {
-        y.push_str(&format!("  - {}\n", x.hashed));
+        let _ = writeln!(y, "  - {}", x.hashed);
     }
     if !a.file_items.is_empty() {
         y.push_str("  file:\n");
@@ -279,30 +281,30 @@ pub fn record_manifest(a: &Assembled, r: &Record) -> String {
             if let Some(s) = &f.sha256 {
                 m.insert("sha256".into(), json!(s));
             }
-            y.push_str(&format!("  - {}\n", yaml_flow(&Value::Object(m))));
+            let _ = writeln!(y, "  - {}", yaml_flow(&Value::Object(m)));
         }
     }
     if let Some(p) = &r.plan {
-        y.push_str(&format!("references:\n  toa:\n  - {p}\n"));
+        let _ = writeln!(y, "references:\n  toa:\n  - {p}");
     }
     y
 }
 
 /// The type file of the record (16.2, 16.3).
-pub fn record_type_file(a: &Assembled, r: &Record) -> String {
+pub(crate) fn record_type_file(a: &Assembled, r: &Record) -> String {
     let mc = a.statistics.is_some();
     let mut y = format!("kind: {}\n", if mc { "mc" } else { "sim" });
-    y.push_str(&format!("dut: {}\ntbn: {}\n", a.dut.hashed, a.tbn.hashed));
+    let _ = writeln!(y, "dut: {}\ntbn: {}", a.dut.hashed, a.tbn.hashed);
     if let Some(x) = &a.adp {
-        y.push_str(&format!("adp: {}\n", x.hashed));
+        let _ = writeln!(y, "adp: {}", x.hashed);
     }
     if let Some(t) = &r.test {
-        y.push_str(&format!("test: {}\n", yaml_block(t)));
+        let _ = writeln!(y, "test: {}", yaml_block(t));
     }
     // the probes as the input gives them: the probe and its net
     let probes = a.probe_nets();
     if !probes.is_empty() {
-        y.push_str(&format!("probes: {}\n", yaml_flow(&json!(probes))));
+        let _ = writeln!(y, "probes: {}", yaml_flow(&json!(probes)));
     }
     let c = a.conditions(r.mode.as_deref());
     // parameters, options and models are always written, empty too (16.2)
@@ -310,18 +312,18 @@ pub fn record_type_file(a: &Assembled, r: &Record) -> String {
     if a.parameters.is_empty() {
         y.push_str("  parameters: {}\n");
     } else {
-        y.push_str(&format!("  parameters: {}\n", flow_written(&a.parameters)));
+        let _ = writeln!(y, "  parameters: {}", flow_written(&a.parameters));
     }
     if a.options.is_empty() {
         y.push_str("  options: {}\n");
     } else {
-        y.push_str(&format!("  options: {}\n", flow_written(&a.options)));
+        let _ = writeln!(y, "  options: {}", flow_written(&a.options));
     }
     match c.get("models").and_then(Value::as_array).filter(|ms| !ms.is_empty()) {
         Some(ms) => {
             y.push_str("  models:\n");
             for m in ms {
-                y.push_str(&format!("  - {}\n", yaml_flow(m)));
+                let _ = writeln!(y, "  - {}", yaml_flow(m));
             }
         }
         None => y.push_str("  models: []\n"),
@@ -344,19 +346,19 @@ pub fn record_type_file(a: &Assembled, r: &Record) -> String {
                 m.insert("mode".into(), x);
             }
         }
-        y.push_str(&format!("  statistics: {}\n", yaml_flow(&s)));
+        let _ = writeln!(y, "  statistics: {}", yaml_flow(&s));
     }
     y.push_str("environment:\n");
     let sim = json!({"name": r.simulator, "version": r.version, "command": r.command});
-    y.push_str(&format!("  simulator: {}\n", yaml_flow(&sim)));
+    let _ = writeln!(y, "  simulator: {}", yaml_flow(&sim));
     if let Some(py) = &r.python {
-        y.push_str(&format!("  analysis: {}\n", yaml_flow(&json!({"python": py}))));
+        let _ = writeln!(y, "  analysis: {}", yaml_flow(&json!({"python": py})));
     }
     if let Some(sys) = r.system.as_ref().and_then(System::json) {
-        y.push_str(&format!("  system: {}\n", yaml_flow(&sys)));
+        let _ = writeln!(y, "  system: {}", yaml_flow(&sys));
     }
     if let Some(n) = &r.note {
-        y.push_str(&format!("  note: {}\n", yaml_block(n)));
+        let _ = writeln!(y, "  note: {}", yaml_block(n));
     }
     if mc {
         if r.stats.is_empty() {
@@ -364,7 +366,7 @@ pub fn record_type_file(a: &Assembled, r: &Record) -> String {
         } else {
             y.push_str("metrics:\n");
             for (k, st) in &r.stats {
-                y.push_str(&format!("  {}: {}\n", yaml_str(k), yaml_flow(&stats_json(st))));
+                let _ = writeln!(y, "  {}: {}", yaml_str(k), yaml_flow(&stats_json(st)));
             }
         }
     } else if r.metrics.is_empty() {
@@ -372,7 +374,7 @@ pub fn record_type_file(a: &Assembled, r: &Record) -> String {
     } else {
         y.push_str("metrics:\n");
         for (k, v) in &r.metrics {
-            y.push_str(&format!("  {}: {}\n", yaml_str(k), yaml_flow(&json!(v))));
+            let _ = writeln!(y, "  {}: {}", yaml_str(k), yaml_flow(&json!(v)));
         }
     }
     if !r.evidence.is_empty() {
@@ -384,7 +386,7 @@ pub fn record_type_file(a: &Assembled, r: &Record) -> String {
             if let Some(l) = l {
                 e.insert("label".into(), json!(l));
             }
-            y.push_str(&format!("- {}\n", yaml_flow(&Value::Object(e))));
+            let _ = writeln!(y, "- {}", yaml_flow(&Value::Object(e)));
         }
     }
     y
@@ -425,11 +427,7 @@ pub fn draft_texts(a: &Assembled, r: &Record, metrics: &[String]) -> (String, St
 ",
     );
     for id in metrics {
-        filled.push_str(&format!(
-            "  {}: {FILL}
-",
-            yaml_str(id)
-        ));
+        let _ = writeln!(filled, "  {}: {FILL}", yaml_str(id));
     }
     evd = evd.replace(
         "metrics: {}
@@ -441,11 +439,12 @@ pub fn draft_texts(a: &Assembled, r: &Record, metrics: &[String]) -> (String, St
             &filled
         },
     );
-    evd.push_str(&format!(
+    let _ = write!(
+        evd,
         "evidence:
 - {{path: {FILL}, format: {FILL}}}
 "
-    ));
+    );
     (record_manifest(a, &r), evd)
 }
 
@@ -466,7 +465,7 @@ pub fn check_draft(
     let mut problems = toa_core::object::check_manifest("evd", &m, &[], toa_core::object::Strictness::Sealing);
     problems.retain(|p| p.code != "E_FILE_MISSING");
     let o = toa_types::Object { manifest: &m, type_file: Some(&t), files: &files };
-    problems.extend(toa_types::check("evd", &o, lookup));
+    problems.extend(toa_types::check_type("evd", &o, lookup));
     problems.retain(|p| {
         !places.iter().any(|x| p.path.ends_with(x.as_str()) || p.path.contains(&format!("{x}/")))
             && p.code != "E_MC_SAMPLES"

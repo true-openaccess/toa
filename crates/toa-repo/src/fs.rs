@@ -21,8 +21,9 @@ pub fn under(root: &Path, dir: &Path) -> Option<std::path::PathBuf> {
     d.strip_prefix(&r).ok().map(from)
 }
 
-/// Verify an object directory from its files (7.4), then check what its type specification asks
-/// (`toa-types`), with no other object to look at: the checks that need other objects are skipped.
+/// Verify an object directory from its files (7.4), then check it as its type asks (`toa-types`:
+/// its type file by the field definition, and its type's chapter), read as a sealed object, with no
+/// other object to look at: the checks that need other objects are skipped.
 pub fn verify_dir_with_type(dir: &Path) -> std::io::Result<Verified> {
     let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
     let mut v = verify_dir(dir)?;
@@ -34,7 +35,7 @@ pub fn verify_dir_with_type(dir: &Path) -> std::io::Result<Verified> {
     let prefix = toa_core::name::prefix_of(&name).unwrap_or("");
     let tf = type_file(prefix, &c.files);
     let o = toa_types::Object { manifest: &m, type_file: tf.as_ref(), files: &c.files };
-    v.problems.extend(toa_types::check(prefix, &o, &toa_types::Nothing));
+    v.problems.extend(toa_types::check(prefix, &o, &toa_types::Nothing, toa_types::Checked::Object));
     Ok(v)
 }
 
@@ -149,18 +150,64 @@ pub fn check_real_dir(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Read a plain file of at most `max` bytes: a link is never followed (it is an error, as is
-/// anything not a plain file), and the size is looked at before reading, and kept to while reading
-/// (6.4, chapter 11).
-pub fn read_plain(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
-    let meta = std::fs::symlink_metadata(path)?;
+/// Why a file is not opened to be read: a link, not a plain file, or what the system said.
+enum NotOpened {
+    Link,
+    NotPlain,
+    Io(std::io::Error),
+}
+
+/// Open a file to read without following a link at its last part, and check what was opened by
+/// its own handle, never by its path again (code review E8, codex-6): what is read is what was
+/// checked, whatever is put at the path in between. On Unix a link is not opened (`O_NOFOLLOW`),
+/// and a pipe or a device is opened without waiting, then refused; on Windows the link itself is
+/// opened (`FILE_FLAG_OPEN_REPARSE_POINT`) and seen by its attributes. The levels above are as
+/// the caller checked them.
+fn open_checked(path: &Path) -> Result<(std::fs::File, std::fs::Metadata), NotOpened> {
+    let mut o = std::fs::OpenOptions::new();
+    o.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        o.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let f = match o.open(path) {
+        Ok(f) => f,
+        // why it was not opened, when it is a link or no plain file: else as the system says
+        Err(e) => {
+            return Err(match std::fs::symlink_metadata(path) {
+                Ok(m) if m.file_type().is_symlink() || is_reparse_point(&m) => NotOpened::Link,
+                Ok(m) if !m.is_file() => NotOpened::NotPlain,
+                _ => NotOpened::Io(e),
+            })
+        }
+    };
+    let meta = f.metadata().map_err(NotOpened::Io)?;
     if meta.file_type().is_symlink() || is_reparse_point(&meta) {
-        return Err(std::io::Error::other(format!("{} is a link: it is not followed", path.display())));
+        return Err(NotOpened::Link);
     }
     if !meta.is_file() {
-        return Err(std::io::Error::other(format!("{} is not a plain file", path.display())));
+        return Err(NotOpened::NotPlain);
     }
+    Ok((f, meta))
+}
+
+/// Read a plain file of at most `max` bytes: a link is never followed (it is an error, as is
+/// anything not a plain file), and the size is looked at before reading, and kept to while reading
+/// (6.4, chapter 11); all of it on the file opened (code review E8).
+pub fn read_plain(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let (f, meta) = open_checked(path).map_err(|w| match w {
+        NotOpened::Link => std::io::Error::other(format!("{} is a link: it is not followed", path.display())),
+        NotOpened::NotPlain => std::io::Error::other(format!("{} is not a plain file", path.display())),
+        NotOpened::Io(e) => e,
+    })?;
     if meta.len() > max {
         return Err(std::io::Error::other(format!(
             "{} is {} bytes; at most {max} are read",
@@ -169,11 +216,38 @@ pub fn read_plain(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
         )));
     }
     let mut out = Vec::new();
-    std::fs::File::open(path)?.take(max.saturating_add(1)).read_to_end(&mut out)?;
+    f.take(max.saturating_add(1)).read_to_end(&mut out)?;
     if out.len() as u64 > max {
         return Err(std::io::Error::other(format!("{} grew while it was read", path.display())));
     }
     Ok(out)
+}
+
+/// A file of an object or a draft on this machine: `rel` below `dir`, a path of 3.1 (no `..`, not
+/// absolute), no part of the way a link (6.4, chapter 11), a plain file of at most `max` bytes.
+/// `Ok(None)` when it is not there; `Err` when it is there and is not read: a link, not a plain
+/// file, too large, or unreadable (code review E8).
+pub fn read_member(dir: &Path, rel: &str, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    if let Some(why) = toa_core::tree::rel_path_problem(rel) {
+        return Err(std::io::Error::other(format!("{rel}: {why}")));
+    }
+    let mut at = dir.to_path_buf();
+    let parts: Vec<&str> = rel.split('/').collect();
+    for (i, part) in parts.iter().enumerate() {
+        at.push(part);
+        let meta = match std::fs::symlink_metadata(&at) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if meta.file_type().is_symlink() || is_reparse_point(&meta) {
+            return Err(std::io::Error::other(format!("{} is a link: it is not followed", at.display())));
+        }
+        if i + 1 < parts.len() && !meta.is_dir() {
+            return Ok(None);
+        }
+    }
+    read_plain(&at, max).map(Some)
 }
 
 /// Whether `path` is a directory itself, not a link to one (a junction or other reparse point
@@ -187,29 +261,36 @@ pub fn is_real_file(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && !m.file_type().is_symlink() && !is_reparse_point(&m))
 }
 
-/// Open a plain file to read it as a stream: a link is never followed.
+/// Open a plain file to read it as a stream: a link is never followed, and the file opened is the
+/// one checked (code review E8).
 pub fn open_plain(path: &Path) -> std::io::Result<std::fs::File> {
-    let meta = std::fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_file() {
-        return Err(std::io::Error::other(format!("{} is not a plain file: a link is not followed", path.display())));
-    }
-    std::fs::File::open(path)
+    open_checked(path).map(|(f, _)| f).map_err(|w| match w {
+        NotOpened::Link | NotOpened::NotPlain => {
+            std::io::Error::other(format!("{} is not a plain file: a link is not followed", path.display()))
+        }
+        NotOpened::Io(e) => e,
+    })
 }
+
+/// How much of a file is read at a time when it is hashed or searched as a stream: small enough
+/// that a buffer for each file costs little (gemini-17), large enough for few reads.
+pub(crate) const READ_BUFFER: usize = 64 * 1024;
 
 /// The SHA-256 of a plain file's bytes and its SHA-256 blob id (for the cross-check hash, 2.2),
 /// in one pass as a stream; a link is not followed, and a file whose length is not `size` (it
 /// changed while read) gives an error.
 pub fn sha256_of(path: &Path, size: u64) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
     use std::io::Read;
-    let meta = std::fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_file() {
-        return Err(std::io::Error::other(format!("{} is not a plain file", path.display())));
-    }
-    let mut f = std::fs::File::open(path)?;
+    let mut f = open_checked(path).map(|(f, _)| f).map_err(|w| match w {
+        NotOpened::Link | NotOpened::NotPlain => {
+            std::io::Error::other(format!("{} is not a plain file", path.display()))
+        }
+        NotOpened::Io(e) => e,
+    })?;
     let mut plain = toa_core::hash::Hasher::new(toa_core::hash::Algorithm::Sha256);
     let mut blob = toa_core::hash::Hasher::new(toa_core::hash::Algorithm::Sha256);
     blob.update(format!("blob {size}\0").as_bytes());
-    let mut buf = vec![0u8; 1 << 20];
+    let mut buf = vec![0u8; READ_BUFFER];
     let mut n_read: u64 = 0;
     loop {
         let n = f.read(&mut buf)?;
@@ -229,13 +310,29 @@ pub fn sha256_of(path: &Path, size: u64) -> std::io::Result<(Vec<u8>, Vec<u8>)> 
 
 /// The git blob id (SHA-1) of a file, read as a stream: `size` is from its listing, and a file
 /// whose length is not that (it changed while read) gives an error.
-pub fn blob_id_of(path: &Path, size: u64) -> std::io::Result<Vec<u8>> {
+pub(crate) fn blob_id_of(path: &Path, size: u64) -> std::io::Result<Vec<u8>> {
+    blob_ids(path, size, false).map(|(sha1, _)| sha1)
+}
+
+/// The git blob ids of a file in SHA-1 and in SHA-256, as [`blob_id_of`]: both from one reading
+/// (the cross-check hash, 2.2; code review E3).
+pub(crate) fn blob_ids_of(path: &Path, size: u64) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
+    blob_ids(path, size, true).map(|(sha1, sha256)| (sha1, sha256.unwrap_or_default()))
+}
+
+fn blob_ids(path: &Path, size: u64, sha256: bool) -> std::io::Result<(Vec<u8>, Option<Vec<u8>>)> {
     use std::io::Read;
+    use toa_core::hash::{Algorithm, Hasher};
     // a link is never followed (Gemini R8-34)
     let mut f = open_plain(path)?;
-    let mut h = toa_core::hash::Hasher::new(toa_core::hash::Algorithm::Sha1);
-    h.update(format!("blob {size}\0").as_bytes());
-    let mut buf = vec![0u8; 1 << 20];
+    let head = format!("blob {size}\0");
+    let mut h = Hasher::new(Algorithm::Sha1);
+    h.update(head.as_bytes());
+    let mut h2 = sha256.then(|| Hasher::new(Algorithm::Sha256));
+    if let Some(h2) = &mut h2 {
+        h2.update(head.as_bytes());
+    }
+    let mut buf = vec![0u8; READ_BUFFER];
     let mut n_read: u64 = 0;
     loop {
         let n = f.read(&mut buf)?;
@@ -244,11 +341,15 @@ pub fn blob_id_of(path: &Path, size: u64) -> std::io::Result<Vec<u8>> {
         }
         n_read += n as u64;
         h.update(&buf[..n]);
+        if let Some(h2) = &mut h2 {
+            h2.update(&buf[..n]);
+        }
     }
     if n_read != size {
         return Err(std::io::Error::other(format!("{} changed while it was read", path.display())));
     }
-    h.finish().map_err(|e| std::io::Error::other(e.to_string()))
+    let e = |x: toa_core::hash::HashError| std::io::Error::other(x.to_string());
+    Ok((h.finish().map_err(e)?, h2.map(|h2| h2.finish().map_err(e)).transpose()?))
 }
 
 /// Verify an object directory from its files (7.4). The name is the directory's own name. Each
@@ -322,6 +423,45 @@ pub fn verify_contents(dir: &Path, c: &DirContents) -> Verified {
 
 #[cfg(test)]
 mod tests {
+
+    /// A file below a directory read without following a link on the way (code review E8): a
+    /// directory on the way that is a link (a junction on Windows) and a file that is a link are
+    /// refused; a file that is not there is `None`.
+    #[test]
+    fn a_member_read_without_links() {
+        let base = std::env::temp_dir().join(format!("toa-fs-member-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (dir, elsewhere) = (base.join("obj"), base.join("elsewhere"));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(dir.join("sub/a.txt"), b"a").unwrap();
+        std::fs::write(elsewhere.join("b.txt"), b"b").unwrap();
+        assert_eq!(read_member(&dir, "sub/a.txt", 10).unwrap(), Some(b"a".to_vec()));
+        assert_eq!(read_member(&dir, "sub/none.txt", 10).unwrap(), None);
+        assert_eq!(read_member(&dir, "none/a.txt", 10).unwrap(), None);
+        assert!(read_member(&dir, "../elsewhere/b.txt", 10).is_err(), "out of the directory");
+        assert!(read_member(&dir, "sub/a.txt", 0).is_err(), "too large");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&elsewhere, dir.join("linked")).unwrap();
+        #[cfg(windows)]
+        {
+            let o = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(dir.join("linked"))
+                .arg(&elsewhere)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        }
+        let e = read_member(&dir, "linked/b.txt", 10).unwrap_err();
+        assert!(e.to_string().contains("is a link"), "{e}");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(elsewhere.join("b.txt"), dir.join("sub/c.txt")).unwrap();
+            assert!(read_member(&dir, "sub/c.txt", 10).unwrap_err().to_string().contains("is a link"));
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
     use super::*;
 
     /// An entry file larger than this tool reads is not read: said by its size (3.2.3 rule 1).

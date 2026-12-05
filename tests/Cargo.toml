@@ -34,6 +34,11 @@ path = "sealing.rs"
 name = "indexing"
 path = "indexing.rs"
 
+# the stop of the process is set: a program of its own
+[[test]]
+name = "interrupting"
+path = "interrupting.rs"
+
 [[test]]
 name = "examples"
 path = "examples.rs"
@@ -58,9 +63,26 @@ path = "codes.rs"
 name = "fetching"
 path = "fetching.rs"
 
+[[test]]
+name = "temporary"
+path = "temporary.rs"
+
+# makes temporary directories as the tools do, many at once (temporary.rs; code review A7)
+[[bin]]
+name = "toa-tmp-stress"
+path = "src/bin/tmp_stress.rs"
+test = false
+
+# only toa-tmp-stress uses it: the fake tool, copied and started by many tests, stays small
+[dependencies]
+toa-repo.workspace = true
+
 [dev-dependencies]
 toa-core.workspace = true
 toa-types.workspace = true
 toa-repo = { workspace = true, features = ["builtin-git"] }
 serde_json.workspace = true
 regex.workspace = true
+
+[lints]
+workspace = true

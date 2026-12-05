@@ -18,7 +18,7 @@ pub enum Algorithm {
 
 impl Algorithm {
     /// Length of an id in bytes: 20 or 32.
-    pub fn id_len(self) -> usize {
+    pub(crate) fn id_len(self) -> usize {
         match self {
             Algorithm::Sha1 => 20,
             Algorithm::Sha256 => 32,

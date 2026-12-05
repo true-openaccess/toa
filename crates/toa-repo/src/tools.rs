@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::rc::Rc;
 
 use serde_json::Value as J;
 use toa_core::problem::{Level, Problem};
@@ -42,7 +42,7 @@ pub struct Checked {
 }
 
 /// The minimum RNL core version that supports read-only `rnl dump --request`.
-pub const MIN_RNL_VERSION: (u64, u64, u64) = (0, 6, 5);
+pub(crate) const MIN_RNL_VERSION: (u64, u64, u64) = (0, 6, 5);
 
 /// The type tools of this run.
 #[derive(Debug)]
@@ -54,20 +54,27 @@ pub struct Tools {
     /// runs over is ended, and the check is incomplete.
     pub timeout: Option<std::time::Duration>,
     found: RefCell<BTreeMap<String, Result<Tool, String>>>,
-    schemas: RefCell<BTreeMap<String, Result<&'static Schema, String>>>,
+    schemas: RefCell<BTreeMap<String, Result<Definition, String>>>,
     rnl: RefCell<Option<Result<PathBuf, RnlError>>>,
 }
 
-/// Interned strings: problem codes and sections a type tool reports live as long as the run.
-fn intern(s: &str) -> &'static str {
-    static SEEN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(x) = seen.iter().find(|x| **x == s) {
-        return x;
+/// A field definition: a built-in one, or one a type tool gave (code review A2: held while the
+/// tools are, not leaked for the rest of the run).
+#[derive(Clone, Debug)]
+pub enum Definition {
+    Standard(&'static Schema),
+    Tool(Rc<Schema>),
+}
+
+impl std::ops::Deref for Definition {
+    type Target = Schema;
+
+    fn deref(&self) -> &Schema {
+        match self {
+            Definition::Standard(s) => s,
+            Definition::Tool(s) => s,
+        }
     }
-    let x: &'static str = Box::leak(s.to_string().into_boxed_str());
-    seen.push(x);
-    x
 }
 
 /// The file name of a type tool on this system.
@@ -93,6 +100,28 @@ fn runnable(p: &Path) -> bool {
 /// What is said of a program named `toa-…` that does not answer `-V --json`: not a type tool
 /// (docs/toa-commands.md 2.1), such as one an older version left beside `toa`.
 pub const NOT_A_TOOL: &str = "does not answer -V --json, so it is not a type tool";
+
+/// Whether a call of a type tool ended as one that finished does (docs/toa-commands.md 2.6, 5.2):
+/// exit 0 and, as the last line, a `result` whose `status` is `done`. What a tool wrote before it
+/// failed is never taken (code review E7).
+fn finished(t: &Path, sub: &str, out: &std::process::Output) -> Result<(), String> {
+    let text = String::from_utf8_lossy(&out.stdout);
+    let done = text
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .and_then(|l| serde_json::from_str::<J>(l).ok())
+        .is_some_and(|j| j["kind"] == "result" && j["status"] == "done");
+    if out.status.success() && done {
+        return Ok(());
+    }
+    let how = match out.status.code() {
+        Some(0) => "exited 0 without a last line result done".to_string(),
+        Some(c) => format!("exited {c}"),
+        None => "was ended".to_string(),
+    };
+    Err(format!("{} {sub} did not finish: it {how}", t.display()))
+}
 
 impl Tools {
     /// The places 5.2 allows: the directory of this program, then the absolute entries of `PATH`.
@@ -214,12 +243,12 @@ impl Tools {
     }
 
     /// The field definition of a type that is not one of the standard ones, from its tool
-    /// (`toa-<prefix> schema`). Standard types use the built-in ones (`toa_core::types`).
-    pub fn schema(&self, prefix: &str) -> Result<&'static Schema, String> {
-        if let Some(s) = toa_core::types::definition(prefix) {
-            return Ok(s);
+    /// (`toa-<prefix> schema`). Standard types use the built-in ones (`toa_types::definitions`).
+    pub fn schema(&self, prefix: &str) -> Result<Definition, String> {
+        if let Some(s) = toa_types::definition(prefix) {
+            return Ok(Definition::Standard(s));
         }
-        if toa_core::types::STANDARD.contains(&prefix) {
+        if toa_types::is_known(prefix) {
             return Err(format!("the type {prefix} has no type file and no field definition"));
         }
         if let Some(r) = self.schemas.borrow().get(prefix) {
@@ -230,11 +259,12 @@ impl Tools {
         r
     }
 
-    fn ask_schema(&self, prefix: &str) -> Result<&'static Schema, String> {
+    fn ask_schema(&self, prefix: &str) -> Result<Definition, String> {
         let t = self.find(prefix)?;
         let mut c = self.command(&t, "schema");
         c.arg("--json");
         let out = self.output(c, &t.path)?;
+        finished(&t.path, "schema", &out)?;
         #[derive(serde::Deserialize)]
         struct Reply<'a> {
             kind: String,
@@ -254,7 +284,7 @@ impl Tools {
             .ok_or_else(|| format!("{} gives no field definition for the type {prefix}", t.path.display()))?;
         let s = Schema::parse_text(raw.get())
             .map_err(|e| format!("the field definition of {prefix} cannot be used: {e}"))?;
-        Ok(Box::leak(Box::new(s)))
+        Ok(Definition::Tool(Rc::new(s)))
     }
 
     /// The files of an empty draft of a type that is not one of the standard ones, from its tool.
@@ -263,6 +293,7 @@ impl Tools {
         let mut c = self.command(&t, "template");
         c.arg("--json");
         let out = self.output(c, &t.path)?;
+        finished(&t.path, "template", &out)?;
         let text = String::from_utf8_lossy(&out.stdout);
         let files: Vec<(String, Vec<u8>)> = text
             .lines()
@@ -415,7 +446,7 @@ fn rnl_rejects_request(stderr: &str) -> bool {
 impl Tools {
     /// `rnl`, the one program a type tool calls (5.2): in the same places as the type tools, only
     /// `rnl.exe` on Windows.
-    pub fn locate_rnl(&self) -> Option<PathBuf> {
+    pub(crate) fn locate_rnl(&self) -> Option<PathBuf> {
         let f = if cfg!(windows) { "rnl.exe" } else { "rnl" };
         self.dirs.iter().map(|d| d.join(f)).find(|p| runnable(p))
     }
@@ -530,7 +561,7 @@ impl Tools {
 /// an output that holds together counts as a check made: every line JSON, every problem with its
 /// level and code, one last line `result` whose status, counts and exit code agree with the
 /// problems. Anything else is an incomplete check, which `-f` does not let pass.
-pub fn read_check(stdout: &[u8], code: Option<i32>, tool: &str) -> Checked {
+pub(crate) fn read_check(stdout: &[u8], code: Option<i32>, tool: &str) -> Checked {
     let mut r = Checked::default();
     let mut broken: Option<String> = None;
     let mut last: Option<J> = None;
@@ -600,7 +631,7 @@ pub fn diag(j: &J, tool: &str) -> Problem {
         Some("info") => Level::Info,
         _ => Level::Error,
     };
-    let mut p = Problem::error(intern(&s("code")), intern(&s("spec")), s("path"), s("message"));
+    let mut p = Problem::error(s("code"), s("spec"), s("path"), s("message"));
     p.level = level;
     p.forceable = j["forceable"].as_bool().unwrap_or(false);
     p.more.object = j["object"].as_str().map(String::from);

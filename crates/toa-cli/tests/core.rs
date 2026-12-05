@@ -6,6 +6,15 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
+/// A standard output whose reader is gone before the command starts: every write to it fails
+/// (EPIPE; on Windows 232 or 109), however soon the command writes, so it must end with 141.
+/// (A pipe whose reading end is dropped after the start may take what was written before.)
+fn reader_gone() -> std::process::Stdio {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    writer.into()
+}
+
 #[path = "../../../tests/scratch.rs"]
 mod scratch;
 
@@ -329,20 +338,17 @@ fn removal_records_from_the_object() {
 fn a_reader_that_goes() {
     let d = temp("closed-pipe");
     for exe in [env!("CARGO_BIN_EXE_toa"), env!("CARGO_BIN_EXE_toa-ckt")] {
-        let mut c = Command::new(exe)
+        let c = Command::new(exe)
             .args(["-V"])
             .current_dir(&d)
-            .stdout(std::process::Stdio::piped())
+            .stdout(reader_gone())
             .stderr(std::process::Stdio::piped())
             .spawn()
             .unwrap();
-        // the reading end closed before the tool writes
-        drop(c.stdout.take());
         let o = c.wait_with_output().unwrap();
         let err = String::from_utf8_lossy(&o.stderr);
         assert!(!err.contains("panicked"), "{exe}: {err}");
-        // written before the end was closed, it simply succeeds
-        assert!(matches!(o.status.code(), Some(141) | Some(0)), "{exe}: {:?} {err}", o.status);
+        assert_eq!(o.status.code(), Some(141), "{exe}: {err}");
     }
 }
 
@@ -671,4 +677,112 @@ fn verify_types_accepts_a_five_level_frozen_library_group() {
     let (_, last) = records(&o);
     assert!(o.status.success(), "{}", text(&o));
     assert!(last["unchecked"].as_array().unwrap().is_empty(), "{}", text(&o));
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let (f, t) = (e.path(), to.join(e.file_name()));
+        if e.file_type().unwrap().is_dir() {
+            copy_tree(&f, &t);
+        } else {
+            std::fs::copy(&f, &t).unwrap();
+        }
+    }
+}
+
+/// The lists of a library: `include` and `local` are relative to the root of the library, in its
+/// volumes too (5.1; code review E1, codex-1). Verified from outside the library, the objects its
+/// volumes give are found where they are, by the library list, by a volume named directly and by
+/// a volume a volume includes; an object no list leads to is still said.
+#[test]
+fn the_volumes_of_a_library_from_outside() {
+    let lib = temp("volumes-lib");
+    copy_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lee"), &lib);
+    let w = temp("volumes-elsewhere");
+    let at = |p: &str| format!("{}/{p}", lib.to_string_lossy().replace('\\', "/"));
+    let ckt = "ckt_32f0677da570d11605bfc8af17b78ef37775b955";
+    let ifc = "ifc_afe8e160fd6d950d8b1523099bab2640b4526e25";
+    let checked = |list: &str| {
+        let o = toa(&w, &["--no-workspace", "--offline", "--json", "verify", &at(list)]);
+        let (lines, last) = records(&o);
+        let ok: Vec<String> = of_kind(&lines, "object")
+            .iter()
+            .filter(|l| l["ok"] == true)
+            .map(|l| l["name"].as_str().unwrap().to_string())
+            .collect();
+        (ok, last)
+    };
+    let (ok, last) = checked("library.source.jsonl");
+    assert!(ok.contains(&ckt.to_string()) && ok.contains(&ifc.to_string()), "{ok:?} {last}");
+    assert_eq!(last["unchecked"], serde_json::json!([]), "{last}");
+    assert_eq!(last["ok"], true, "{last}");
+    // a volume named itself: its local paths are still from the root of the library
+    let (ok, last) = checked("library.source/af.source.jsonl");
+    assert_eq!(ok, vec![ifc.to_string()], "{last}");
+    assert_eq!(last["unchecked"], serde_json::json!([]), "{last}");
+    // a volume that includes another volume, by its path from the root of the library
+    write(
+        &lib.join("library.source/32.source.jsonl"),
+        &format!(
+            "{{\"toa\": \"source/2\"}}\n{{\"include\": \"library.source/af.source.jsonl\"}}\n\
+             {{\"object\": \"{ckt}\", \"sources\": [{{\"local\": \"{ckt}\"}}]}}\n"
+        ),
+    );
+    let (ok, last) = checked("library.source/32.source.jsonl");
+    assert!(ok.contains(&ckt.to_string()) && ok.contains(&ifc.to_string()), "{ok:?} {last}");
+    assert_eq!(last["unchecked"], serde_json::json!([]), "{last}");
+    // an object that is not there is said, as before
+    write(
+        &lib.join("library.source/af.source.jsonl"),
+        "{\"toa\": \"source/2\"}\n{\"object\": \"ifc_0000000000000000000000000000000000000000\", \"sources\": [{\"local\": \"ifc_0000000000000000000000000000000000000000\"}]}\n",
+    );
+    let (_, last) = checked("library.source/af.source.jsonl");
+    assert!(last["unchecked"].to_string().contains("not on this machine"), "{last}");
+}
+
+/// A file of a draft that a draft names, read for the type check (code review E8, codex-6): a link
+/// is not followed, and is said as not read; a file that is not there is said otherwise.
+#[cfg(unix)]
+#[test]
+fn a_linked_file_of_a_draft_it_names() {
+    let d = repository("linked-ref");
+    a_design(&d);
+    let outside = temp("linked-ref-outside");
+    std::fs::rename(d.join("ifc_draft-new/ifc.yaml"), outside.join("ifc.yaml")).unwrap();
+    std::os::unix::fs::symlink(outside.join("ifc.yaml"), d.join("ifc_draft-new/ifc.yaml")).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_toa-ckt"))
+        .args(["--json", "check", "ckt_draft-new"])
+        .current_dir(&d)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    let (lines, last) = records(&o);
+    assert!(last["unchecked"].to_string().contains("is a link"), "{lines:?}");
+}
+
+/// A type tool checking a draft on its own runs its own checks and the field definition: one
+/// error per field, not one of each (code review E11, gemini-2): a value of the wrong form, a
+/// field not known, fields missing.
+#[test]
+fn a_type_tool_says_a_field_once() {
+    let d = temp("field-once");
+    write(&d.join("ifc_draft-a/toa.yaml"), "toa: 1\ntype: ifc\ntitle: A\nlicense: MIT\n");
+    write(&d.join("ifc_draft-a/ifc.yaml"), "module: \"a b\"\npins:\n- {name: a, dir: sideways}\n");
+    write(&d.join("tbn_draft-a/toa.yaml"), "toa: 1\ntype: tbn\ntitle: A\nlicense: MIT\n");
+    write(&d.join("tbn_draft-a/tbn.yaml"), "tolerance: 1\n");
+    for (exe, draft, fields) in [
+        (env!("CARGO_BIN_EXE_toa-ifc"), "ifc_draft-a", vec!["module", "pins/0/dir"]),
+        (
+            env!("CARGO_BIN_EXE_toa-tbn"),
+            "tbn_draft-a",
+            vec!["tolerance", "ifc", "socket", "files", "analyze", "metrics"],
+        ),
+    ] {
+        let o = Command::new(exe).args(["--json", "check", draft]).current_dir(&d).output().unwrap();
+        let (lines, last) = records(&o);
+        let errors = of_kind(&lines, "diag").into_iter().filter(|l| l["level"] == "error").count();
+        assert_eq!(errors, fields.len(), "{draft}: one error per field: {lines:?}");
+        assert_eq!(last["errors"], fields.len(), "{last}");
+    }
 }

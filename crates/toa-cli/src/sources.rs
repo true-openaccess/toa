@@ -25,7 +25,7 @@ fn shown(p: &Path) -> String {
 }
 
 /// The workspace lists, read; what cannot be read is said.
-pub(crate) fn read_lists(out: &Out, w: &crate::global::Workspace) -> Vec<Workspace> {
+pub(crate) fn read_lists(out: &mut Out, w: &crate::global::Workspace) -> Vec<Workspace> {
     let mut v = Vec::new();
     for l in &w.lists {
         match toa_repo::fetch::read_workspace(l) {
@@ -55,7 +55,7 @@ pub(crate) fn read_lists(out: &Out, w: &crate::global::Workspace) -> Vec<Workspa
 /// The fetcher of a command: finding as 2.4 says, then where the workspace leads; asking before
 /// connecting to a host the user did not write, only in a terminal and without `--json` (2.5).
 fn fetcher<'a>(
-    out: &Out,
+    out: &mut Out,
     g: &Global,
     git: &'a dyn toa_repo::git::Git,
     direct: Vec<PathBuf>,
@@ -65,8 +65,8 @@ fn fetcher<'a>(
     let w = g.workspace()?;
     let finder = g.finder(direct)?;
     let mut f = Fetcher::new(git, finder, store_in);
-    f.lists = read_lists(out, &w);
-    f.addresses = w.addresses.clone();
+    f.set_lists(read_lists(out, &w));
+    f.addresses.clone_from(&w.addresses);
     f.offline = g.offline;
     f.allowed.extend(g.hosts.iter().cloned());
     if g.yes {
@@ -124,21 +124,47 @@ fn list_message(list: &Path, m: &str) -> String {
     m.strip_suffix(" (5.1)").unwrap_or(m).to_string()
 }
 
+/// What [`names_of`] has taken so far: every name, the names taken without a directory, and each
+/// name with its directory.
+#[derive(Default)]
+struct Names {
+    all: std::collections::HashSet<String>,
+    bare: std::collections::HashSet<String>,
+    at: std::collections::HashSet<(String, Option<PathBuf>)>,
+}
+
+impl Names {
+    /// Add `n` (at `p`) to `out`: once by its name; for `fetch`, once for each directory it is
+    /// given at, and then not without one.
+    fn add(&mut self, fetch: bool, n: String, p: Option<PathBuf>, out: &mut Vec<(String, Option<PathBuf>)>) {
+        if fetch && p.is_some() {
+            if self.bare.remove(&n) {
+                out.retain(|(name, at)| *name != n || at.is_some());
+            }
+            if self.at.insert((n.clone(), p.clone())) {
+                self.all.insert(n.clone());
+                out.push((n, p));
+            }
+        } else if self.all.insert(n.clone()) {
+            match &p {
+                None => self.bare.insert(n.clone()),
+                Some(d) => self.at.insert((n.clone(), Some(d.clone()))),
+            };
+            out.push((n, p));
+        }
+    }
+}
+
 /// The names `fetch` and `source` take: object names and source lists (their objects); with
 /// `dirs`, object and draft directories too, and other directories (their objects and drafts at
 /// any depth, 2.3). Each as its name and, when given as a directory, that directory.
 fn names_of(cmd: &str, f: &mut Fetcher, args: &[String], dirs: bool) -> Result<Vec<(String, Option<PathBuf>)>, String> {
     let mut out: Vec<(String, Option<PathBuf>)> = Vec::new();
-    let add = |n: String, p: Option<PathBuf>, out: &mut Vec<(String, Option<PathBuf>)>| {
-        if cmd == "fetch" && p.is_some() {
-            out.retain(|(name, at)| *name != n || at.is_some());
-            if !out.iter().any(|(name, at)| *name == n && *at == p) {
-                out.push((n, p));
-            }
-        } else if !out.iter().any(|(name, _)| *name == n) {
-            out.push((n, p));
-        }
-    };
+    // what `out` holds, to add without a search through it (gemini-12): every name, the names
+    // given without a directory, and each name with a directory
+    let mut seen = Names::default();
+    let mut add =
+        |n: String, p: Option<PathBuf>, out: &mut Vec<(String, Option<PathBuf>)>| seen.add(cmd == "fetch", n, p, out);
     for a in args {
         let p = PathBuf::from(a);
         let leaf = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
@@ -841,4 +867,48 @@ fn publish(out: &mut Out, p: &Parsed, g: &Global) -> Option<ExitCode> {
         out.note("now toa check, then commit and push with git");
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `names_of` did before it kept what it holds (gemini-12): a search through all.
+    fn by_search(fetch: bool, n: String, p: Option<PathBuf>, out: &mut Vec<(String, Option<PathBuf>)>) {
+        if fetch && p.is_some() {
+            out.retain(|(name, at)| *name != n || at.is_some());
+            if !out.iter().any(|(name, at)| *name == n && *at == p) {
+                out.push((n, p));
+            }
+        } else if !out.iter().any(|(name, _)| *name == n) {
+            out.push((n, p));
+        }
+    }
+
+    /// Every sequence of four additions of two names, without or with one of two directories,
+    /// for `fetch` and the other commands: the same names, in the same order, as by a search.
+    #[test]
+    fn names_taken_as_by_a_search() {
+        let choices: Vec<(String, Option<PathBuf>)> = ["a", "b"]
+            .iter()
+            .flat_map(|n| [None, Some("x"), Some("y")].map(|d| (n.to_string(), d.map(PathBuf::from))))
+            .collect();
+        let k = choices.len();
+        for fetch in [true, false] {
+            for code in 0..k.pow(4) {
+                let mut seq = Vec::new();
+                let mut c = code;
+                for _ in 0..4 {
+                    seq.push(choices[c % k].clone());
+                    c /= k;
+                }
+                let (mut want, mut got, mut names) = (Vec::new(), Vec::new(), Names::default());
+                for (n, p) in seq.clone() {
+                    by_search(fetch, n.clone(), p.clone(), &mut want);
+                    names.add(fetch, n, p, &mut got);
+                }
+                assert_eq!(got, want, "{fetch} {seq:?}");
+            }
+        }
+    }
 }

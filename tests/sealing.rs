@@ -41,9 +41,9 @@ fn two_drafts(lib: &Path) {
     write(&lib.join("ckt_draft-b/n.scs"), NET.as_bytes());
 }
 
-fn codes(r: Result<impl std::fmt::Debug, Stop>) -> Vec<&'static str> {
+fn codes(r: Result<impl std::fmt::Debug, Stop>) -> Vec<String> {
     match r {
-        Err(Stop::Problems(ps)) => ps.iter().filter(|p| p.is_error()).map(|p| p.code).collect(),
+        Err(Stop::Problems(ps)) => ps.iter().filter(|p| p.is_error()).map(|p| p.code.to_string()).collect(),
         other => panic!("{other:?}"),
     }
 }
@@ -112,7 +112,7 @@ fn a_part_is_sealed_and_the_others_take_the_names() {
     write(&lib.join("ckt_draft-d/toa.yaml"), b"toa: 1\ntitle: on\nbroken: [\n");
 
     // everything: the one that cannot be read stops it
-    assert!(codes(seal::seal(&g, &lib, &opts())).contains(&"E_MANIFEST_SYNTAX"));
+    assert!(codes(seal::seal(&g, &lib, &opts())).iter().any(|x| x == "E_MANIFEST_SYNTAX"));
     // c, without -f: its extra file is an error
     assert_eq!(
         codes(seal::seal(&g, &lib, &SealOptions { select: vec!["ckt_draft-c".into()], ..opts() })),
@@ -218,7 +218,7 @@ fn an_evidence_record_that_names_drafts_is_not_sealed() {
     // what an evidence record names must be objects already (toaName sealed, toaSealedManifest):
     // the drafts are no places, so they are draft names where none may be, and nothing is sealed
     let c = codes(seal::seal(&g, &lib, &opts()));
-    assert!(c.contains(&"E_SEAL_SEALED_NAME") && c.contains(&"E_DRAFT_NAME"), "{c:?}");
+    assert!(c.iter().any(|x| x == "E_SEAL_SEALED_NAME") && c.iter().any(|x| x == "E_DRAFT_NAME"), "{c:?}");
     assert!(lib.join("ckt_draft-b").is_dir(), "nothing changed");
 }
 
@@ -272,7 +272,7 @@ fn errors_stop_before_anything_changes() {
     // a changed object, and a draft naming a draft that is not there
     write(&lib.join("doc_423d2049b4789ceddf09078513c8b3edbedfc267/toa.yaml"), b"toa: 1\ntype: doc\ntitle: changed\n");
     let c = codes(seal::seal(&g, &lib, &opts()));
-    assert!(c.contains(&"E_SEAL_CHANGED") && c.contains(&"E_SEAL_UNKNOWN_DRAFT"), "{c:?}");
+    assert!(c.iter().any(|x| x == "E_SEAL_CHANGED") && c.iter().any(|x| x == "E_SEAL_UNKNOWN_DRAFT"), "{c:?}");
     assert!(lib.join("doc_draft-a").is_dir());
 }
 
@@ -933,4 +933,212 @@ fn custom_field_definition_nested_defs_and_large_count() {
     assert_eq!(code, Some(1), "{text}");
     assert!(last["unchecked"].as_array().is_some_and(Vec::is_empty), "{text}");
     assert!(text.contains("does not have the form ^(a{500000}|b)$"), "{text}");
+}
+
+/// A type tool that fails after it wrote part of its answer (code review E7, codex-9): its field
+/// definition and its template are not taken; the same tool ending as it should is.
+#[test]
+fn a_type_tool_that_fails_on_the_way() {
+    let fake = temp("half-tools");
+    support::copy_exe(
+        Path::new(env!("CARGO_BIN_EXE_toa-fake-tool")),
+        &fake.join(format!("toa-xyz{}", std::env::consts::EXE_SUFFIX)),
+    );
+    write(&fake.join("schema.json"), b"{\"type\": \"object\"}");
+    let tools = Tools::in_dirs(vec![fake.to_path_buf()]);
+    assert!(tools.schema("xyz").is_ok());
+    assert_eq!(tools.template("xyz").map(|f| f.len()), Ok(1));
+    write(&fake.join("mode"), b"half");
+    let tools = Tools::in_dirs(vec![fake.to_path_buf()]);
+    match tools.schema("xyz") {
+        Err(why) => assert!(why.contains("did not finish"), "{why}"),
+        Ok(_) => panic!("a field definition from a tool that failed"),
+    }
+    match tools.template("xyz") {
+        Err(why) => assert!(why.contains("did not finish"), "{why}"),
+        Ok(f) => panic!("a template from a tool that failed: {f:?}"),
+    }
+}
+
+/// Git's trees of several directories at once are what each gives alone (gemini-11): with
+/// attributes that change the bytes stored, ignored files, an executable, a directory below, a
+/// directory whose files are all ignored, and paths not handed to git or not there.
+#[test]
+fn trees_at_once_are_trees_one_by_one() {
+    use toa_repo::git::{DirTree, Git, GitError};
+    let home = temp("trees-home");
+    let lib = temp("trees-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    write(&lib.join(".gitattributes"), b"* -text\n*.lf text\n*.crlf text eol=crlf\n");
+    write(&lib.join(".gitignore"), b"*.log\n");
+    write(&lib.join("d/a/toa.yaml"), b"toa: 1\n");
+    write(&lib.join("d/a/x.lf"), b"one\r\ntwo\r\n");
+    write(&lib.join("d/a/run.log"), b"x\n");
+    write(&lib.join("d/a/sub/y.crlf"), b"three\r\n");
+    write(&lib.join("d/b/toa.yaml"), b"toa: 2\n");
+    write(&lib.join("d/b/run.sh"), b"#!/bin/sh\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(lib.join("d/b/run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    write(&lib.join("d/c/only.log"), b"x\n");
+    let show = |t: &Result<DirTree, GitError>| match t {
+        Ok(t) => format!("{} {:?}", t.id, t.files),
+        Err(e) => format!("error: {e}"),
+    };
+    let strings = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+
+    // in place: in one batch, then with a path git does not take, which makes every one go alone
+    for rels in [strings(&["d/a", "d/b", "d/c", "d/../d/a"]), strings(&["d/a", "d/none", "d/b"])] {
+        let one: Vec<String> = rels.iter().map(|r| show(&g.tree_of_dir(&lib, r))).collect();
+        let all: Vec<String> = g.trees_of_dirs(&lib, &rels).iter().map(show).collect();
+        assert_eq!(all, one);
+    }
+    let a = g.tree_of_dir(&lib, "d/a").unwrap();
+    assert_eq!(a.files.len(), 3, "run.log is ignored: {:?}", a.files);
+
+    // as they would be, at paths with nothing there yet
+    let files = |v: &[(&'static str, &'static [u8], bool)]| -> Vec<(&'static str, &'static [u8], bool)> { v.to_vec() };
+    let dirs = vec![
+        (
+            "e/a".to_string(),
+            files(&[
+                ("toa.yaml", b"toa: 1\n", false),
+                ("x.lf", b"one\r\ntwo\r\n", false),
+                ("run.log", b"x\n", false),
+                ("sub/y.crlf", b"three\r\n", false),
+            ]),
+        ),
+        ("e/b".to_string(), files(&[("toa.yaml", b"toa: 2\n", false), ("run.sh", b"#!/bin/sh\n", true)])),
+        ("e/c".to_string(), files(&[("only.log", b"x\n", false)])),
+        ("e/d".to_string(), Vec::new()),
+        ("e/../x".to_string(), files(&[("toa.yaml", b"toa: 3\n", false)])),
+        ("e/f".to_string(), files(&[("a.lf", b"four\r\n", false), ("b.lf", b"five\n", false)])),
+    ];
+    let one: Vec<String> = dirs.iter().map(|(r, f)| show(&g.tree_of_files(&lib, r, f))).collect();
+    let all: Vec<String> = g.trees_of_files(&lib, &dirs).iter().map(show).collect();
+    assert_eq!(all, one);
+    // the same files give the same tree in place and as they would be
+    assert_eq!(show(&g.tree_of_dir(&lib, "d/a")).split(' ').next(), one[0].split(' ').next());
+}
+
+/// A filter of the repository that works by the path (`%f`) is asked at each file's own path
+/// (codex-r1, gemini-r1): a dry run of several drafts says what sealing them says. Here the clean
+/// filter changes only the file of the second draft, by its name, so git's tree of that draft
+/// differs (7.1 step 3.4); the files of both have the same attributes.
+#[test]
+fn a_filter_by_the_path_is_asked_at_each_path() {
+    let home = temp("filter-path-home");
+    let lib = temp("filter-path-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    write(&lib.join(".gitattributes"), b"* -text\n*.md filter=bypath\n");
+    support::git(
+        &home,
+        &lib,
+        &["config", "filter.bypath.clean", "case %f in */b.md) cat >/dev/null; echo changed;; *) cat;; esac"],
+        None,
+    );
+    for (d, f) in [("doc_draft-a", "a.md"), ("doc_draft-b", "b.md")] {
+        write(&lib.join(format!("d/{d}/toa.yaml")), b"toa: 1\ntype: doc\ntitle: A\n");
+        write(&lib.join(format!("d/{d}/{f}")), b"hello\n");
+    }
+    commit_all(&home, &lib, "drafts");
+    // -f: the files a document may hold are content; git's tree is structure, never let pass
+    let dry = codes(seal::seal(&g, &lib.join("d"), &SealOptions { dry_run: true, force: true, ..opts() }));
+    let real = codes(seal::seal(&g, &lib.join("d"), &SealOptions { force: true, ..opts() }));
+    assert_eq!(dry, real);
+    assert_eq!(real, ["E_SEAL_GIT_HASH"], "the second draft's file is changed by the filter");
+    assert!(lib.join("d/doc_draft-a").is_dir() && lib.join("d/doc_draft-b").is_dir());
+}
+
+/// A case of [`attributes_written_alike_are_asked_at_each_path`]: its name, `.gitattributes`, the
+/// filter driver set, the body of both files.
+type AttrCase<'a> = (&'a str, &'a str, Option<(&'a str, &'a str)>, &'a [u8]);
+
+/// Attributes that `git check-attr` writes the same and git applies differently (codex-s3,
+/// codex-t2): a driver named `unset` or `unspecified`, which the output writes as the states;
+/// `ident` and `text` set, which it writes as the string `set`; `text` unset, where the string
+/// `unset` has git read the older `crlf`. A dry run of the two drafts says what
+/// sealing them says: the second draft's file is changed by git, the first's is not.
+#[test]
+fn attributes_written_alike_are_asked_at_each_path() {
+    let cases: [AttrCase; 6] = [
+        (
+            "unset",
+            "* -text\na.md -filter\nb.md filter=unset\n",
+            Some(("filter.unset.clean", "cat >/dev/null; echo changed")),
+            b"hello\n",
+        ),
+        (
+            "unspecified",
+            "* -text\n*.md filter=unspecified\n",
+            Some(("filter.unspecified.clean", "case %f in */b.md) cat >/dev/null; echo changed;; *) cat;; esac")),
+            b"hello\n",
+        ),
+        ("ident", "* -text\na.md ident=set\nb.md ident\n", None, b"$Id: 0123 $\n"),
+        ("text", "a.md text=set\nb.md text\n*.yaml -text\n", None, b"hello\r\n"),
+        // `text=unset` is a string git does not know: it reads the older `crlf` then (codex-t2)
+        ("crlf-input", "a.md -text crlf=input\nb.md text=unset crlf=input\n*.yaml -text\n", None, b"hello\r\n"),
+        ("crlf-auto", "a.md -text crlf=auto\nb.md text=unset crlf=auto\n*.yaml -text\n", None, b"hello\r\n"),
+    ];
+    for (case, attributes, filter, body) in cases {
+        let home = temp(&format!("attrs-{case}-home"));
+        let lib = temp(&format!("attrs-{case}-lib"));
+        library(&home, &lib);
+        let g = support::system_git(&home);
+        write(&lib.join(".gitattributes"), attributes.as_bytes());
+        if let Some((k, v)) = filter {
+            support::git(&home, &lib, &["config", k, v], None);
+        }
+        for (d, f) in [("doc_draft-a", "a.md"), ("doc_draft-b", "b.md")] {
+            write(&lib.join(format!("d/{d}/toa.yaml")), b"toa: 1\ntype: doc\ntitle: A\n");
+            write(&lib.join(format!("d/{d}/{f}")), body);
+        }
+        commit_all(&home, &lib, "drafts");
+        let dry = codes(seal::seal(&g, &lib.join("d"), &SealOptions { dry_run: true, force: true, ..opts() }));
+        let real = codes(seal::seal(&g, &lib.join("d"), &SealOptions { force: true, ..opts() }));
+        assert_eq!(dry, real, "{case}");
+        assert_eq!(real, ["E_SEAL_GIT_HASH"], "{case}: the second draft's file is changed by git");
+    }
+}
+
+/// `core.autocrlf` as git reads it (codex-t3): a key without `=` is true and an empty value
+/// false, `input` converts as `true` does. Where it converts a file without a known `text`,
+/// `-text` and `text=unset`, which `check-attr` writes alike, are hashed apart; a dry run of the
+/// two drafts says what sealing them says.
+#[test]
+fn autocrlf_as_git_reads_it() {
+    for (case, line, converts) in [
+        ("bare", "\tautocrlf\n", true),
+        ("empty", "\tautocrlf =\n", false),
+        ("true", "\tautocrlf = true\n", true),
+        ("input", "\tautocrlf = input\n", true),
+    ] {
+        let home = temp(&format!("autocrlf-{case}-home"));
+        let lib = temp(&format!("autocrlf-{case}-lib"));
+        library(&home, &lib);
+        let g = support::system_git(&home);
+        let config = lib.join(".git/config");
+        let mut c = std::fs::read(&config).unwrap();
+        c.extend_from_slice(format!("[core]\n{line}").as_bytes());
+        std::fs::write(&config, c).unwrap();
+        write(&lib.join(".gitattributes"), b"a.md -text\nb.md text=unset\n*.yaml -text\n");
+        for (d, f) in [("doc_draft-a", "a.md"), ("doc_draft-b", "b.md")] {
+            write(&lib.join(format!("d/{d}/toa.yaml")), b"toa: 1\ntype: doc\ntitle: A\n");
+            write(&lib.join(format!("d/{d}/{f}")), b"hello\r\n");
+        }
+        commit_all(&home, &lib, "drafts");
+        let outcome = |r: Result<seal::Sealed, Stop>| match r {
+            Ok(_) => Vec::new(),
+            Err(e) => codes(Err::<(), Stop>(e)),
+        };
+        let dry = outcome(seal::seal(&g, &lib.join("d"), &SealOptions { dry_run: true, force: true, ..opts() }));
+        let real = outcome(seal::seal(&g, &lib.join("d"), &SealOptions { force: true, ..opts() }));
+        assert_eq!(dry, real, "{case}");
+        let want: &[&str] = if converts { &["E_SEAL_GIT_HASH"] } else { &[] };
+        assert_eq!(real, want, "{case}: the second draft's file is converted by git");
+    }
 }

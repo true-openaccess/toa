@@ -9,12 +9,23 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
 repository = "https://github.com/true-openaccess/toa"
 publish = false
+
+[workspace.lints.clippy]
+# A few pedantic lints the code reviews asked for (code review A5, gemini-20): text built with
+# write!, not format! into push_str; clones into existing values; explicit raw pointers; integer
+# casts that can cut, wrap or lose a sign.
+format_push_string = "warn"
+assigning_clones = "warn"
+borrow_as_ptr = "warn"
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
 
 [workspace.dependencies]
 sha1-checked = { version = "0.10", default-features = false }

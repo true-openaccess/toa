@@ -174,7 +174,7 @@ impl Magnitude {
         if self.bits == 0 || other.bits == 0 {
             return self.bits.cmp(&other.bits);
         }
-        let top = |x: Self| x.shift + 128 - x.bits.leading_zeros() as i32;
+        let top = |x: Self| x.shift + 128 - x.bits.leading_zeros().cast_signed();
         top(self).cmp(&top(other)).then_with(|| {
             let shift = self.shift.min(other.shift);
             self.at(shift).cmp(&other.at(shift))

@@ -186,7 +186,7 @@ pub fn expand(tpl: &Node) -> (Vec<Test>, Vec<Problem>) {
         let combo_at = |mut i: usize| -> Vec<String> {
             let mut c = vec![String::new(); places.len()];
             for (k, p) in places.iter().enumerate().rev() {
-                c[k] = p[i % p.len()].clone();
+                c[k].clone_from(&p[i % p.len()]);
                 i /= p.len();
             }
             c

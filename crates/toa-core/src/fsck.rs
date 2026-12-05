@@ -93,7 +93,7 @@ fn is_hfs_dot(name: &[u8], word: &str) -> bool {
 
 /// Whether NTFS would take `name` for `.git` (git: `is_ntfs_dotgit`): `.git` or its short name
 /// `git~1`, in any case, followed by nothing but dots and spaces, or by `:` (a stream).
-pub fn is_ntfs_dotgit(name: &[u8]) -> bool {
+pub(crate) fn is_ntfs_dotgit(name: &[u8]) -> bool {
     let lower: Vec<u8> = name.iter().map(u8::to_ascii_lowercase).collect();
     let rest = if let Some(r) = lower.strip_prefix(b".git") {
         r
@@ -221,7 +221,7 @@ fn header(raw: &[u8]) -> Result<Vec<&[u8]>, String> {
 }
 
 /// The problems of an identity, `Name <email> <seconds> <+hhmm>` (git: `fsck_ident`).
-pub fn check_ident(id: &[u8]) -> Option<String> {
+pub(crate) fn check_ident(id: &[u8]) -> Option<String> {
     if id.first() == Some(&b'<') {
         return Some("missingNameBeforeEmail".into());
     }
@@ -346,7 +346,8 @@ pub fn check_tag(raw: &[u8], hex_len: usize) -> Result<(String, String), Vec<Str
 
 /// The committer's time of a commit line `Name <email> <seconds> <+hhmm>` as git's `%cI` prints
 /// it: ISO 8601 in the committer's offset, `Z` for an offset of zero.
-pub fn iso_date(ident: &str) -> Option<String> {
+#[cfg(test)]
+pub(crate) fn iso_date(ident: &str) -> Option<String> {
     let gt = ident.rfind('>')?;
     let mut parts = ident[gt + 1..].split_ascii_whitespace();
     let secs: i64 = parts.next()?.parse().ok()?;

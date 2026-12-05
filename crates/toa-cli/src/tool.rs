@@ -58,29 +58,50 @@ fn options(prefix: &str, sub: &str) -> Option<&'static [Opt]> {
     })
 }
 
-/// The objects on this machine, for the type checks: found as 2.4 says.
-struct Lookup(RefCell<toa_repo::find::Finder>);
+/// The objects on this machine, for the type checks: found as 2.4 says; with the files of them
+/// that were there and not read (a link, not a plain file, too large), to be said.
+struct Lookup(RefCell<toa_repo::find::Finder>, RefCell<Vec<(String, String)>>);
 
 impl Lookup {
+    fn new(finder: toa_repo::find::Finder) -> Lookup {
+        Lookup(RefCell::new(finder), RefCell::new(Vec::new()))
+    }
+
     fn dir(&self, n: &str) -> Option<PathBuf> {
         self.0.borrow_mut().find(n)
+    }
+
+    /// A file of a named object or draft, never through a link (code review E8): `None` when it
+    /// is not there, and when it is there and is not read, which is kept to be said.
+    fn read(&self, n: &str, rel: &str, max: u64) -> Option<Vec<u8>> {
+        let d = self.dir(n)?;
+        match toa_repo::fs::read_member(&d, rel, max) {
+            Ok(b) => b,
+            Err(e) => {
+                self.1.borrow_mut().push((format!("{n}/{rel}"), slashed(&e.to_string())));
+                None
+            }
+        }
+    }
+
+    /// The files not read since the last time, each with why.
+    fn not_read(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut *self.1.borrow_mut())
     }
 }
 
 impl toa_types::Lookup for Lookup {
     fn manifest(&self, n: &str) -> Option<Node> {
-        let d = self.dir(n)?;
-        manifest::parse(&std::fs::read(d.join(tree::MANIFEST)).ok()?).ok()
+        manifest::parse(&self.read(n, tree::MANIFEST, manifest::MAX_BYTES as u64)?).ok()
     }
 
     fn type_file(&self, n: &str) -> Option<Node> {
-        let d = self.dir(n)?;
         let tf = tree::type_file(name::prefix_of(n)?);
-        manifest::parse_as(&std::fs::read(d.join(&tf)).ok()?, &tf).ok()
+        manifest::parse_as(&self.read(n, &tf, manifest::MAX_BYTES as u64)?, &tf).ok()
     }
 
     fn file(&self, n: &str, path: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.dir(n)?.join(path)).ok()
+        self.read(n, path, u64::MAX)
     }
 }
 
@@ -139,6 +160,8 @@ fn run(prefix: &'static str) -> ExitCode {
         "check" => check(&mut out, prefix, &p, &g),
         _ => crate::runs::run(&mut out, prefix, &sub, &p, &g),
     };
+    // as toa does: the locks of this run given up before it ends (gemini-r2)
+    toa_repo::tmp::release_all();
     match code {
         Some(c) => c,
         None => out.finish(),
@@ -161,7 +184,7 @@ fn schema(out: &Out, prefix: &str, p: &Parsed) -> Option<ExitCode> {
     if !p.pos.is_empty() {
         return Some(usage_error(&tool_name(prefix), "schema takes no arguments"));
     }
-    let text = toa_core::types::definition_text(prefix);
+    let text = toa_types::definition_text(prefix);
     let j: serde_json::Value = text.and_then(|t| serde_json::from_str(t).ok()).unwrap_or(serde_json::Value::Null);
     if out.json {
         out.record("schema", json!({"prefix": prefix, "schema": j}));
@@ -178,7 +201,7 @@ fn template(out: &Out, prefix: &str, p: &Parsed) -> Option<ExitCode> {
     if !p.pos.is_empty() {
         return Some(usage_error(&tool_name(prefix), "template takes no arguments"));
     }
-    for (path, content) in toa_core::templates::files(prefix).unwrap_or_default() {
+    for (path, content) in toa_types::templates::files(prefix).unwrap_or_default() {
         if out.json {
             out.record("file", json!({"path": path, "content": content}));
         } else {
@@ -192,8 +215,10 @@ fn template(out: &Out, prefix: &str, p: &Parsed) -> Option<ExitCode> {
 /// The UTC time now as `YYYYMMDDTHHMMZ` (16.7). No environment variable sets it: the tool reads
 /// none of its own (docs/toa-commands.md 9).
 fn utc_stamp() -> String {
-    let secs =
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
     // civil from days (Howard Hinnant)
@@ -231,7 +256,7 @@ fn targets(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Result<(Vec<P
     }
     let direct: Vec<PathBuf> = dirs.iter().map(|d| toa_repo::find::parent_of(d)).collect();
     let finder = g.finder(direct).map_err(|m| usage_error(&me, &m))?;
-    let lookup = Lookup(RefCell::new(finder));
+    let lookup = Lookup::new(finder);
     for n in names {
         match lookup.dir(&n) {
             Some(d) => dirs.push(d),
@@ -469,7 +494,7 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
         Ok(f) => f,
         Err(m) => return Some(usage_error(&me, &m)),
     };
-    let lookup = Lookup(RefCell::new(finder));
+    let lookup = Lookup::new(finder);
     for n in names {
         match lookup.dir(&n) {
             Some(d) => dirs.push(d),
@@ -502,9 +527,11 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
         // a sealed object is read as readers read it: fields of its type file this tool does
         // not know are let pass (3.2.4, 6.4 item 4); a draft is checked for sealing
         let sealed = toa_core::name::is_object_name(&n);
-        let mut ps: Vec<Problem> = toa_types::check(prefix, &o, &lookup)
+        // run on its own, the tool checks by the field definition too, as the core does at
+        // sealing (5.1): the hard rules written there; draft names stand where drafts may
+        let what = if sealed { toa_types::Checked::Object } else { toa_types::Checked::Draft };
+        let mut ps: Vec<Problem> = toa_types::check(prefix, &o, &lookup, what)
             .into_iter()
-            .filter(|x| !(sealed && x.code == "E_FIELD_UNKNOWN"))
             .map(|mut x| {
                 x.path = if x.path.is_empty() { shown.clone() } else { format!("{shown}/{}", x.path) };
                 x.more.object = Some(n.clone());
@@ -512,24 +539,6 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
                 x
             })
             .collect();
-        // run on its own, the tool checks by the field definition too, as the core does at
-        // sealing (5.1): the hard rules written there; draft names stand where drafts may
-        if let Some(t) = tf.as_ref() {
-            let ignored = if sealed { "E_FIELD_UNKNOWN" } else { "E_SEAL_UNKNOWN_DRAFT" };
-            let defined: Vec<Problem> = toa_repo::seal::definition_problems(prefix, &tools, &m, t, &shown, sealed)
-                .into_iter()
-                .filter(|x| x.code != ignored)
-                .map(|mut x| {
-                    if !x.path.starts_with(&shown) {
-                        x.path = format!("{shown}/{}", x.path);
-                    }
-                    x.more.object = Some(n.clone());
-                    x.more.tool = Some(me.clone());
-                    x
-                })
-                .collect();
-            ps.extend(defined);
-        }
         crate::out::one_for_statistics(&mut ps);
         ps.retain(|problem| {
             if problem.code == "W_SUBCKT_PORTS" {
@@ -540,6 +549,10 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
             }
         });
         out.problems(&ps);
+        // a file of what it names that is there and was not read: what needs it was not checked
+        for (f, why) in lookup.not_read() {
+            out.unchecked(format!("{n}: what needs {f}"), why);
+        }
         // what it names that is not here: the checks that need it were not made, said so
         for x in toa_core::object::dependencies(&m).objects() {
             if lookup.dir(&x).is_none() {

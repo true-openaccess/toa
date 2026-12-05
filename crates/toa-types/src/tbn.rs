@@ -1,6 +1,7 @@
 //! `tbn`, the testbench (chapter 14): `tbn.yaml` with the module definition it measures, the
 //! socket, probes, netlist files, the analysis script, metrics, parameters, options and simulators.
 
+use std::borrow::Cow;
 use toa_core::manifest::Node;
 use toa_core::Problem;
 
@@ -222,7 +223,7 @@ pub(crate) fn check(o: &Object, lookup: &dyn Lookup, out: &mut Vec<Problem>) {
 
     // items 4 to 7: the netlists
     let files = netlist_files(t);
-    let read = |p: &str| o.bytes(p).and_then(|b| String::from_utf8(b.to_vec()).ok());
+    let read = |p: &str| o.bytes(p).and_then(|b| std::str::from_utf8(b).ok()).map(Cow::Borrowed);
     let (reached, unknown) = netlist::reached(&files, &read);
     let license = o.manifest.get("license").and_then(Node::as_str).map(str::to_string);
     check_netlists(TBN, o, &reached, license.as_deref(), out);
@@ -322,7 +323,8 @@ pub(crate) fn check(o: &Object, lookup: &dyn Lookup, out: &mut Vec<Problem>) {
         let depth_at = |pos: usize| all.iter().find(|s| s.start <= pos && pos < s.end).map_or(0, |s| s.depth);
         for s in &all {
             if let Some((ni, mi, _)) = crate::places::instance(s) {
-                if !socket.is_empty() && s.word(mi).eq_ignore_ascii_case(socket) && (*p != first || s.depth > 0) {
+                let master = crate::places::master_name(s, mi);
+                if !socket.is_empty() && master.eq_ignore_ascii_case(socket) && (*p != first || s.depth > 0) {
                     out.push(Problem::content(
                         "E_SOCKET",
                         "14.4",
@@ -384,7 +386,7 @@ pub(crate) fn check(o: &Object, lookup: &dyn Lookup, out: &mut Vec<Problem>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{check as type_check, Object};
+    use crate::{check_type as type_check, Object};
     use toa_core::manifest::parse;
 
     const I: &str = "ifc_945cdda7d9b4c0f6a2e1d3b5c7a9e0f1d2c3b4a5";
@@ -399,7 +401,7 @@ mod tests {
         }
     }
 
-    fn errors(tf: &str, files: &[(&str, &str)]) -> Vec<&'static str> {
+    fn errors(tf: &str, files: &[(&str, &str)]) -> Vec<String> {
         let m = parse(format!("toa: 1\ntype: tbn\ntitle: x\ndependencies:\n  toa: [{I}]\n").as_bytes()).unwrap();
         let t = parse(tf.as_bytes()).unwrap();
         let mut fs: Vec<(String, Vec<u8>)> =
@@ -409,8 +411,62 @@ mod tests {
         type_check(TBN, &Object { manifest: &m, type_file: Some(&t), files: &fs }, &One)
             .into_iter()
             .filter(|p| p.is_error())
-            .map(|p| p.code)
+            .map(|p| p.code.to_string())
             .collect()
+    }
+
+    /// The whole check is by the field definition too (code review gemini-3, A1): a tolerance of
+    /// `.inf`, which the type's own check lets pass, is an error of the field definition, for a
+    /// draft and for an object read.
+    #[test]
+    fn by_the_field_definition_too() {
+        let tf = format!(
+            "ifc: {I}\nsocket: comp\nfiles:\n  netlist: [tb.scs]\n\
+             analyze: {{entry: analyze/main.py, python: '>=3.10', results: psfascii}}\n\
+             metrics:\n- {{id: offset, unit: V, better: lower, tolerance: {{abs: .inf}}}}\n"
+        );
+        let tb = "simulator lang=spectre\nI0 (a b c) comp\n";
+        let files = [("tb.scs", tb), ("analyze/main.py", "")];
+        assert!(errors(&tf, &files).is_empty(), "{:?}", errors(&tf, &files));
+        let m = parse(format!("toa: 1\ntype: tbn\ntitle: x\ndependencies:\n  toa: [{I}]\n").as_bytes()).unwrap();
+        let t = parse(tf.as_bytes()).unwrap();
+        let mut fs: Vec<(String, Vec<u8>)> =
+            files.iter().map(|(p, b)| (p.to_string(), b.as_bytes().to_vec())).collect();
+        fs.push(("toa.yaml".into(), Vec::new()));
+        fs.push(("tbn.yaml".into(), Vec::new()));
+        let o = Object { manifest: &m, type_file: Some(&t), files: &fs };
+        for what in [crate::Checked::Draft, crate::Checked::Object] {
+            let e: Vec<String> = crate::check(TBN, &o, &One, what)
+                .into_iter()
+                .filter(|p| p.is_error())
+                .map(|p| format!("{} {}", p.code, p.path))
+                .collect();
+            assert_eq!(e, ["E_TYPE_FIELD tbn.yaml:metrics/0/tolerance/abs"], "{what:?}");
+        }
+    }
+
+    /// The socket instantiated in a Verilog-A module the first netlist includes, by its name
+    /// with the parameters written right after it, `stage#(…)`, with attributes before it or
+    /// not (codex-t1): each is not at the top level of the first netlist (14.4 item 5).
+    #[test]
+    fn a_socket_with_its_parameters_written_close() {
+        let tf = format!(
+            "ifc: {I}\nsocket: stage\nfiles:\n  netlist: [tb.scs, wrap.va]\n\
+             analyze: {{entry: analyze/main.py, python: '>=3.10', results: psfascii}}\n\
+             metrics:\n- {{id: offset, unit: V, better: lower, tolerance: {{abs: 2.0e-4}}}}\n"
+        );
+        let tb = "simulator lang=spectre\nahdl_include \"wrap.va\"\nI0 (a b c) stage\n";
+        for inst in [
+            "stage#(.k(1)) x0(a,b);",
+            "stage #(.k(1)) x0(a,b);",
+            "(* keep *) stage#(.k(1)) x0(a,b);",
+            "(* keep *) stage #(.k(1)) x0(a,b);",
+        ] {
+            let va =
+                format!("`include \"disciplines.vams\"\nmodule wrap(a, b);\nelectrical a, b;\n{inst}\nendmodule\n");
+            let files = [("tb.scs", tb), ("wrap.va", va.as_str()), ("analyze/main.py", "")];
+            assert_eq!(errors(&tf, &files), ["E_SOCKET"], "{inst}");
+        }
     }
 
     #[test]
@@ -443,5 +499,58 @@ mod tests {
         let sp = "X0 a b c comp\n* .save v(X0.ghost)\n.save v(X0.latch_p)\n.param VDD=1\n.end\n";
         let files = [("tb.sp", sp), ("analyze/main.py", "")];
         assert_eq!(errors(&tf3, &files), ["E_NETLIST", "E_TBN_PARAMETER"], "{:?}", errors(&tf3, &files));
+    }
+
+    /// An error of the type's check that `-f` lets pass does not take out the error of the field
+    /// definition at the same field: that one `-f` does not let pass, and is said (code review,
+    /// stage 3). Here `files/netlist` lists `b.scs` twice, which the field definition forbids, and
+    /// the first netlist does not include it, which the type's check says and `-f` lets pass.
+    #[test]
+    fn a_forceable_error_hides_no_hard_one() {
+        let tf = format!(
+            "ifc: {I}\nsocket: comp\nfiles:\n  netlist: [tb.scs, b.scs, b.scs]\n\
+             analyze: {{entry: analyze/main.py, python: '>=3.10', results: psfascii}}\n\
+             metrics:\n- {{id: offset, unit: V, better: lower, tolerance: {{abs: 1.0}}}}\n"
+        );
+        let m = parse(format!("toa: 1\ntype: tbn\ntitle: x\ndependencies:\n  toa: [{I}]\n").as_bytes()).unwrap();
+        let t = parse(tf.as_bytes()).unwrap();
+        let said = |tb: &str, what: crate::Checked| -> Vec<String> {
+            let fs: Vec<(String, Vec<u8>)> = vec![
+                ("tb.scs".into(), tb.as_bytes().to_vec()),
+                ("b.scs".into(), b"* b\n".to_vec()),
+                ("analyze/main.py".into(), Vec::new()),
+                ("toa.yaml".into(), Vec::new()),
+                ("tbn.yaml".into(), Vec::new()),
+            ];
+            let o = Object { manifest: &m, type_file: Some(&t), files: &fs };
+            let mut e: Vec<String> = crate::check(TBN, &o, &One, what)
+                .into_iter()
+                .filter(|p| p.is_error())
+                .map(|p| format!("{} {} {}", p.code, p.path, if p.forceable { "-f" } else { "hard" }))
+                .collect();
+            e.sort();
+            e.dedup();
+            e
+        };
+        for what in [crate::Checked::Draft, crate::Checked::Object] {
+            // b.scs included: the field definition says the item twice
+            let included = said("simulator lang=spectre\ninclude \"b.scs\"\nI0 (a b c) comp\n", what);
+            assert_eq!(
+                included,
+                ["E_FIELD tbn.yaml:files/netlist/2 hard", "E_TYPE_FIELD tbn.yaml:files/netlist hard"],
+                "{what:?}"
+            );
+            // not included as well: the same, and the error -f lets pass
+            let not = said("simulator lang=spectre\nI0 (a b c) comp\n", what);
+            assert_eq!(
+                not,
+                [
+                    "E_FIELD tbn.yaml:files/netlist/2 hard",
+                    "E_NETLIST tbn.yaml:files/netlist -f",
+                    "E_TYPE_FIELD tbn.yaml:files/netlist hard"
+                ],
+                "{what:?}"
+            );
+        }
     }
 }

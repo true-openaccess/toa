@@ -256,6 +256,81 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
     let found = seal::scan(root).map_err(io)?;
 
     // 1. no drafts; no file lines in the lists of the library
+    let (here, removed) = read_library(root, &found)?;
+
+    // 2. which lists are tidied this time
+    let todo = to_tidy(root, &here, &address, opts, &mut out.public)?;
+
+    // what the workspace reaches with an address: for 5.3 step 5
+    let mut elsewhere: BTreeSet<String> = BTreeSet::new();
+    for w in opts.lists.iter().filter_map(|l| crate::fetch::read_workspace(l).ok()) {
+        for (n, _) in crate::fetch::places_in_checkouts(&w) {
+            elsewhere.insert(n);
+        }
+    }
+
+    let listed = listed_of(opts, &here, &todo)?;
+
+    let mut journal = Journal::new(opts.dry_run);
+    let mut seen = Seen::default();
+
+    // 3. the lists beside the objects tidied this time (5.3)
+    tidy_lists(root, &here, &address, &todo, &mut journal, &mut seen, &mut out.tidied)?;
+    seen_before(root, &here, &listed, &todo, &mut seen);
+
+    // step 5: ancestors others cannot find, of every object listed
+    for (n, _) in &listed {
+        for a in here[n].ancestors() {
+            if !here.contains_key(&a) && !elsewhere.contains(&a) {
+                out.public.push(Public::Ancestor { object: n.clone(), ancestor: a });
+            }
+        }
+    }
+
+    // 4. the library list again (5.2)
+    let old = read_old_list(root);
+    let marks = marks_of(&here, &old, opts, &mut out);
+    write_library(root, &here, &removed, &old, &marks, &mut journal, &mut out.library)?;
+
+    // 5. what becomes public
+    objects_public(root, &listed, &here, &old, tools, &mut journal, &mut out)?;
+    for a in seen.addresses {
+        out.public.push(Public::Address(a));
+    }
+    for n in seen.name_only {
+        out.public.push(Public::NameOnly(n));
+    }
+    match &opts.base {
+        Some(b) => {
+            let then = all_files(b);
+            let now = all_files(root);
+            for (p, h) in &now {
+                match then.get(p) {
+                    None => out.public.push(Public::Changed { path: p.clone(), how: "new" }),
+                    Some(x) if x != h => out.public.push(Public::Changed { path: p.clone(), how: "changed" }),
+                    _ => {}
+                }
+            }
+        }
+        None => out.unchecked.push((
+            "the files new or changed since what was published".into(),
+            "no --base: objects tidied before and not pushed yet are not among those listed; give --base with a \
+             checkout of what was published"
+                .into(),
+        )),
+    }
+    for f in journal.finish() {
+        out.warnings.push(Problem::warning("W_CLEANUP", "1.2", "", f));
+    }
+    Ok(out)
+}
+
+/// The objects of a library and what their files say, and the objects removed from it with the
+/// path they were at, by name.
+type Library = (BTreeMap<String, Here>, BTreeMap<String, String>);
+
+/// Step 1 of [`publish`]: what the library holds; no drafts, no file lines in its lists.
+fn read_library(root: &Path, found: &seal::Scan) -> Result<Library, Stop> {
     let rel_of = |p: &Path| shown(p.strip_prefix(root).unwrap_or(p));
     let mut problems: Vec<Problem> = found
         .drafts
@@ -335,21 +410,34 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
             Some((leaf, p.trim_end_matches(toa_core::library::REMOVED_SUFFIX).to_string()))
         })
         .collect();
-    if !problems.is_empty() {
-        return Err(Stop::Problems(problems));
+    if problems.is_empty() {
+        Ok((here, removed))
+    } else {
+        Err(Stop::Problems(problems))
     }
+}
 
-    // 2. which lists are tidied this time
+/// Step 2 of [`publish`]: which copies' lists are tidied this time, each object with the path of
+/// the copy; those tidied for another address are listed as foreign. The objects tidied verify
+/// from their files (7.2 step 1).
+fn to_tidy(
+    root: &Path,
+    here: &BTreeMap<String, Here>,
+    address: &str,
+    opts: &Options,
+    public: &mut Vec<Public>,
+) -> Result<Vec<(String, String)>, Stop> {
+    let mut problems: Vec<Problem> = Vec::new();
     let mut todo: Vec<(String, String)> = Vec::new(); // object, path of the copy
     let mut other_address: BTreeMap<String, usize> = BTreeMap::new();
     let mut own = 0usize;
-    for (n, h) in &here {
+    for (n, h) in here {
         for p in &h.paths {
             let lines = read_list(&root.join(format!("{p}{}", source::SUFFIX)));
             let first = lines.as_deref().and_then(|l| first_line(l, n));
             let mine = first.and_then(|f| {
                 f.sources.iter().find_map(|s| match s {
-                    Source::Git { git, path, .. } if source::same_address(git, &address) => Some(path.clone()),
+                    Source::Git { git, path, .. } if source::same_address(git, address) => Some(path.clone()),
                     _ => None,
                 })
             });
@@ -376,8 +464,7 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
                 todo.push((n.clone(), p.clone()));
             }
             if foreign {
-                out.public
-                    .push(Public::Foreign { object: n.clone(), from: first.map(git_addresses).unwrap_or_default() });
+                public.push(Public::Foreign { object: n.clone(), from: first.map(git_addresses).unwrap_or_default() });
             }
         }
     }
@@ -406,18 +493,19 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
             Err(e) => problems.push(problem("E_PUBLISH_READ", p.clone(), e.to_string())),
         }
     }
-    if !problems.is_empty() {
-        return Err(Stop::Problems(problems));
+    if problems.is_empty() {
+        Ok(todo)
+    } else {
+        Err(Stop::Problems(problems))
     }
+}
 
-    // what the workspace reaches with an address: for 5.3 step 5
-    let mut elsewhere: BTreeSet<String> = BTreeSet::new();
-    for w in opts.lists.iter().filter_map(|l| crate::fetch::read_workspace(l).ok()) {
-        for (n, _) in crate::fetch::places_in_checkouts(&w) {
-            elsewhere.insert(n);
-        }
-    }
-
+/// The objects whose copies [`publish`] lists as public, after the marks asked for are checked.
+fn listed_of(
+    opts: &Options,
+    here: &BTreeMap<String, Here>,
+    todo: &[(String, String)],
+) -> Result<Vec<(String, String)>, Stop> {
     // what can be checked before writing is checked before writing (docs/toa-commands.md 2.8)
     for m in &opts.mark {
         if !here.contains_key(m) {
@@ -430,7 +518,7 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
     }
     // what becomes public: the objects tidied now, and, given a base, every object new against
     // it, tidied before and not pushed yet too (docs/toa-commands.md 3.5)
-    let mut listed: Vec<(String, String)> = todo.clone();
+    let mut listed: Vec<(String, String)> = todo.to_vec();
     if let Some(b) = &opts.base {
         // a base that cannot be read stops it: read as empty, everything would look new
         // (Gemini R8-37)
@@ -438,7 +526,7 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
             crate::library::dir_listing(b, &Default::default()).map(|l| crate::library::objects_of(&l)).map_err(
                 |e| Stop::Problems(vec![problem("E_PUBLISH_READ", "", format!("the base {}: {e}", b.display()))]),
             )?;
-        for (n, h) in &here {
+        for (n, h) in here {
             if then.contains(n) {
                 continue;
             }
@@ -450,16 +538,27 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
             }
         }
     }
+    Ok(listed)
+}
 
-    let mut journal = Journal::new(opts.dry_run);
-    let mut addresses: BTreeSet<String> = BTreeSet::new();
-    let mut name_only: BTreeSet<String> = BTreeSet::new();
-    let label_beside = |n: &str, p: &str| -> Option<String> {
-        first_line(&read_list(&root.join(format!("{p}{}", source::SUFFIX)))?, n)?.label.clone()
-    };
+/// The addresses and the names only that the lists [`publish`] writes and lists name.
+#[derive(Default)]
+struct Seen {
+    addresses: BTreeSet<String>,
+    name_only: BTreeSet<String>,
+}
 
-    // 3. the lists beside the objects tidied this time (5.3)
-    for (n, p) in &todo {
+/// Step 3 of [`publish`]: the lists beside the objects tidied this time (5.3).
+fn tidy_lists(
+    root: &Path,
+    here: &BTreeMap<String, Here>,
+    address: &str,
+    todo: &[(String, String)],
+    journal: &mut Journal,
+    seen: &mut Seen,
+    tidied: &mut Vec<Tidied>,
+) -> Result<(), Stop> {
+    for (n, p) in todo {
         let list_rel = format!("{p}{}", source::SUFFIX);
         let list_path = root.join(&list_rel);
         let old = crate::fs::read_plain(&list_path, source::MAX_SIDECAR_LIST as u64).ok();
@@ -478,86 +577,111 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
             lines = needed;
         }
         let before: BTreeSet<String> = lines.iter().map(source::line_text).collect();
-        let mut tidy: Vec<Line> = Vec::new();
-        for l in lines {
-            match l {
-                Line::File(_) => {}
-                Line::Include(i) => {
-                    let had = !i.sources.is_empty();
-                    let sources: Vec<Source> =
-                        i.sources.into_iter().filter(|s| !matches!(s, Source::Local(_))).collect();
-                    // step 1: an include line whose sources were all local goes
-                    if had && sources.is_empty() {
-                        continue;
-                    }
-                    for s in &sources {
-                        if let Source::Git { git, .. } = s {
-                            addresses.insert(git.clone());
-                        }
-                    }
-                    tidy.push(Line::Include(IncludeLine { sources, ..i }));
-                }
-                Line::Object(mut o) => {
-                    let mut sources: Vec<Source> = Vec::new();
-                    let in_here = here.get(&o.object);
-                    // step 2: this library's address and the path now, never a commit; a path of
-                    // this address written before is replaced, not kept
-                    if let Some(h) = in_here {
-                        // the object of this list: the path of this copy, so that a second copy's
-                        // list does not read as moved each time (5.3)
-                        let at = if o.object == *n { p.clone() } else { h.paths[0].clone() };
-                        sources.push(Source::Git { git: address.clone(), commit: None, path: Some(at) });
-                    }
-                    // step 3: the git addresses of other places stay
-                    for s in o.sources {
-                        if let Source::Git { git, commit, path } = s {
-                            if in_here.is_some() && source::same_address(&git, &address) {
-                                continue;
-                            }
-                            addresses.insert(git.clone());
-                            sources.push(Source::Git { git, commit, path });
-                        }
-                    }
-                    sources.truncate(source::MAX_SOURCES);
-                    o.sources = sources;
-                    if let Some(h) = in_here {
-                        let c = cached_line(&o.object, h.manifest.as_ref());
-                        o.base = c.base;
-                        o.dependencies = c.dependencies;
-                        o.license = c.license;
-                    } else if o.sources.is_empty() {
-                        // step 4: only its name stays
-                        o.label = None;
-                        o.base = None;
-                        o.dependencies = None;
-                        o.license = None;
-                        o.group = None;
-                        name_only.insert(o.object.clone());
-                    }
-                    o.removed = false;
-                    o.latest = false; // it counts only in the library list (5.2)
-                    if o.object == *n {
-                        tidy.insert(0, Line::Object(o));
-                    } else {
-                        tidy.push(Line::Object(o));
-                    }
-                }
-            }
-        }
-        addresses.insert(address.clone());
+        let tidy = tidied_lines(n, p, lines, here, address, seen);
+        seen.addresses.insert(address.to_string());
         let after: BTreeSet<String> = tidy.iter().map(source::line_text).collect();
         let text = source::write(&tidy);
         if old.as_deref() != Some(text.as_bytes()) {
             journal.write(&list_path, text.as_bytes()).map_err(|e| journal.fail(e.to_string()))?;
-            out.tidied.push(Tidied {
+            tidied.push(Tidied {
                 list: list_rel,
                 added: after.difference(&before).cloned().collect(),
                 removed: before.difference(&after).cloned().collect(),
             });
         }
     }
+    Ok(())
+}
 
-    // the lists of the objects tidied before and not pushed yet: what they make public too
+/// The lines of the list beside the copy `p` of `n`, tidied by steps 1 to 4 of 5.3, for
+/// [`tidy_lists`]: the object first.
+fn tidied_lines(
+    n: &str,
+    p: &str,
+    lines: Vec<Line>,
+    here: &BTreeMap<String, Here>,
+    address: &str,
+    seen: &mut Seen,
+) -> Vec<Line> {
+    let Seen { addresses, name_only } = seen;
+    let mut tidy: Vec<Line> = Vec::new();
+    for l in lines {
+        match l {
+            Line::File(_) => {}
+            Line::Include(i) => {
+                let had = !i.sources.is_empty();
+                let sources: Vec<Source> = i.sources.into_iter().filter(|s| !matches!(s, Source::Local(_))).collect();
+                // step 1: an include line whose sources were all local goes
+                if had && sources.is_empty() {
+                    continue;
+                }
+                for s in &sources {
+                    if let Source::Git { git, .. } = s {
+                        addresses.insert(git.clone());
+                    }
+                }
+                tidy.push(Line::Include(IncludeLine { sources, ..i }));
+            }
+            Line::Object(mut o) => {
+                let mut sources: Vec<Source> = Vec::new();
+                let in_here = here.get(&o.object);
+                // step 2: this library's address and the path now, never a commit; a path of
+                // this address written before is replaced, not kept
+                if let Some(h) = in_here {
+                    // the object of this list: the path of this copy, so that a second copy's
+                    // list does not read as moved each time (5.3)
+                    let at = if o.object == *n { p.to_string() } else { h.paths[0].clone() };
+                    sources.push(Source::Git { git: address.to_string(), commit: None, path: Some(at) });
+                }
+                // step 3: the git addresses of other places stay
+                for s in o.sources {
+                    if let Source::Git { git, commit, path } = s {
+                        if in_here.is_some() && source::same_address(&git, address) {
+                            continue;
+                        }
+                        addresses.insert(git.clone());
+                        sources.push(Source::Git { git, commit, path });
+                    }
+                }
+                sources.truncate(source::MAX_SOURCES);
+                o.sources = sources;
+                if let Some(h) = in_here {
+                    let c = cached_line(&o.object, h.manifest.as_ref());
+                    o.base = c.base;
+                    o.dependencies = c.dependencies;
+                    o.license = c.license;
+                } else if o.sources.is_empty() {
+                    // step 4: only its name stays
+                    o.label = None;
+                    o.base = None;
+                    o.dependencies = None;
+                    o.license = None;
+                    o.group = None;
+                    name_only.insert(o.object.clone());
+                }
+                o.removed = false;
+                o.latest = false; // it counts only in the library list (5.2)
+                if o.object == *n {
+                    tidy.insert(0, Line::Object(o));
+                } else {
+                    tidy.push(Line::Object(o));
+                }
+            }
+        }
+    }
+    tidy
+}
+
+/// The lists of the objects tidied before and not pushed yet: what they make public too, for
+/// [`publish`].
+fn seen_before(
+    root: &Path,
+    here: &BTreeMap<String, Here>,
+    listed: &[(String, String)],
+    todo: &[(String, String)],
+    seen: &mut Seen,
+) {
+    let Seen { addresses, name_only } = seen;
     for (n, p) in listed.iter().filter(|(n, _)| !todo.iter().any(|(t, _)| t == n)) {
         let Some(lines) = read_list(&root.join(format!("{p}{}", source::SUFFIX))) else { continue };
         for l in lines {
@@ -579,17 +703,16 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
             }
         }
     }
+}
 
-    // step 5: ancestors others cannot find, of every object listed
-    for (n, _) in &listed {
-        for a in here[n].ancestors() {
-            if !here.contains_key(&a) && !elsewhere.contains(&a) {
-                out.public.push(Public::Ancestor { object: n.clone(), ancestor: a });
-            }
-        }
-    }
+/// The library list as it was, for [`publish`]: its lines, its volumes and its objects.
+struct OldList {
+    lines: Vec<Line>,
+    volumes: Vec<String>,
+    objects: Vec<ObjectLine>,
+}
 
-    // 4. the library list again (5.2)
+fn read_old_list(root: &Path) -> OldList {
     let old_lines = read_library_list(&root.join(source::LIBRARY_LIST)).unwrap_or_default();
     let old_volumes: Vec<String> = files_ending(root, source::SUFFIX)
         .into_iter()
@@ -600,6 +723,13 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
         all_old.extend(read_library_list(&root.join(v)).unwrap_or_default());
     }
     let old_objects = source::merged_objects(&all_old);
+    OldList { lines: old_lines, volumes: old_volumes, objects: old_objects }
+}
+
+/// The objects of the library marked latest (5.2), for [`publish`]: the marks of the list kept,
+/// moved by `--latest`, taken by `--unmark` and given by `--mark`.
+fn marks_of(here: &BTreeMap<String, Here>, old: &OldList, opts: &Options, out: &mut Published) -> BTreeSet<String> {
+    let old_objects = &old.objects;
     let old_of = |n: &str| old_objects.iter().find(|o| o.object == n);
     let mut marks: BTreeSet<String> =
         old_objects.iter().filter(|o| o.latest && here.contains_key(&o.object)).map(|o| o.object.clone()).collect();
@@ -658,7 +788,7 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
     }
     for m in &opts.mark {
         for other in marks.clone() {
-            if &other != m && one_branch(&other, m, &here) {
+            if &other != m && one_branch(&other, m, here) {
                 marks.remove(&other);
                 out.latest.push((Some(other), String::new()));
             }
@@ -668,6 +798,21 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
         }
     }
     out.latest.retain(|(from, to)| !(to.is_empty() && from.as_ref().is_some_and(|f| marks.contains(f))));
+    marks
+}
+
+/// Step 4 of [`publish`]: the library list again (5.2), in volumes if it was.
+fn write_library(
+    root: &Path,
+    here: &BTreeMap<String, Here>,
+    removed: &BTreeMap<String, String>,
+    old: &OldList,
+    marks: &BTreeSet<String>,
+    journal: &mut Journal,
+    library: &mut Vec<(String, usize)>,
+) -> Result<(), Stop> {
+    let OldList { lines: old_lines, volumes: old_volumes, objects: old_objects } = old;
+    let old_of = |n: &str| old_objects.iter().find(|o| o.object == n);
     let names: BTreeSet<&String> = here.keys().chain(removed.keys()).collect();
     let mut object_lines: Vec<Line> = Vec::new();
     for n in names {
@@ -677,7 +822,7 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
             let old = old_of(n);
             ObjectLine {
                 object: n.clone(),
-                label: old.and_then(|o| o.label.clone()).or_else(|| label_beside(n, &h.paths[0])),
+                label: old.and_then(|o| o.label.clone()).or_else(|| label_beside(root, n, &h.paths[0])),
                 base: c.base,
                 dependencies: c.dependencies,
                 license: c.license,
@@ -742,29 +887,42 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
         for (h, lines) in by {
             writes.push((format!("{}/{h}{}", source::LIBRARY_VOLUMES, source::SUFFIX), lines));
         }
-        for v in &old_volumes {
+        for v in old_volumes {
             if !writes.iter().any(|(p, _)| p == v) {
                 journal.remove(&root.join(v)).map_err(|e| journal.fail(e.to_string()))?;
-                out.library.push((v.clone(), 0));
+                library.push((v.clone(), 0));
             }
         }
     }
     for (rel, lines) in writes {
         let text = source::write(&lines);
-        out.library.push((rel.clone(), lines.len() + 1));
+        library.push((rel.clone(), lines.len() + 1));
         let p = root.join(&rel);
         if crate::fs::read_plain(&p, source::MAX_VOLUME as u64).ok().as_deref() == Some(text.as_bytes()) {
             continue;
         }
         journal.write(&p, text.as_bytes()).map_err(|e| journal.fail(e.to_string()))?;
     }
+    Ok(())
+}
 
-    // 5. what becomes public
-    for (n, p) in &listed {
+/// Step 5 of [`publish`]: what the objects listed make public.
+fn objects_public(
+    root: &Path,
+    listed: &[(String, String)],
+    here: &BTreeMap<String, Here>,
+    old: &OldList,
+    tools: &Tools,
+    journal: &mut Journal,
+    out: &mut Published,
+) -> Result<(), Stop> {
+    let old_objects = &old.objects;
+    let old_of = |n: &str| old_objects.iter().find(|o| o.object == n);
+    for (n, p) in listed {
         let dir = root.join(p);
         let c = crate::fs::read_dir(&dir).map_err(|e| journal.fail(e.to_string()))?;
         let bytes: u64 = c.files.iter().map(|(_, b)| b.len() as u64).sum();
-        let label = label_beside(n, p).or_else(|| old_of(n).and_then(|o| o.label.clone()));
+        let label = label_beside(root, n, p).or_else(|| old_of(n).and_then(|o| o.label.clone()));
         out.public.push(Public::Object { name: n.clone(), label, files: c.files.len(), bytes });
         if let Some(m) = &here[n].manifest {
             for f in object::dependencies(m).file {
@@ -802,35 +960,12 @@ pub fn publish(root: &Path, opts: &Options, tools: &Tools) -> Result<Published, 
             }
         }
     }
-    for a in addresses {
-        out.public.push(Public::Address(a));
-    }
-    for n in name_only {
-        out.public.push(Public::NameOnly(n));
-    }
-    match &opts.base {
-        Some(b) => {
-            let then = all_files(b);
-            let now = all_files(root);
-            for (p, h) in &now {
-                match then.get(p) {
-                    None => out.public.push(Public::Changed { path: p.clone(), how: "new" }),
-                    Some(x) if x != h => out.public.push(Public::Changed { path: p.clone(), how: "changed" }),
-                    _ => {}
-                }
-            }
-        }
-        None => out.unchecked.push((
-            "the files new or changed since what was published".into(),
-            "no --base: objects tidied before and not pushed yet are not among those listed; give --base with a \
-             checkout of what was published"
-                .into(),
-        )),
-    }
-    for f in journal.finish() {
-        out.warnings.push(Problem::warning("W_CLEANUP", "1.2", "", f));
-    }
-    Ok(out)
+    Ok(())
+}
+
+/// The label the list beside the copy `p` of `n` gives it.
+fn label_beside(root: &Path, n: &str, p: &str) -> Option<String> {
+    first_line(&read_list(&root.join(format!("{p}{}", source::SUFFIX)))?, n)?.label.clone()
 }
 
 #[cfg(test)]

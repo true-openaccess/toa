@@ -87,7 +87,7 @@ impl Git for Mapped {
 
 fn fetcher<'a>(g: &'a Mapped, ws: &Path, store: &Path) -> toa_repo::fetch::Fetcher<'a> {
     let mut f = toa_repo::fetch::Fetcher::new(g, toa_repo::find::Finder::new(Vec::new(), Vec::new()), store.into());
-    f.lists = vec![toa_repo::fetch::read_workspace(&ws.join("workspace.source.jsonl")).unwrap()];
+    f.set_lists(vec![toa_repo::fetch::read_workspace(&ws.join("workspace.source.jsonl")).unwrap()]);
     f.allowed.insert("example.org".into());
     f
 }
@@ -206,4 +206,78 @@ fn by_path_in_the_latest_commit() {
         .borrow()
         .iter()
         .any(|w| w.starts_with("refs/heads/main:refs/toa/lists/") && w.ends_with("(shallow)")));
+}
+
+/// The `dependencies` cached for a name from every source, kept apart by where they came from
+/// (codex-t4): the workspace lists, the list of a library given by address, the source list
+/// beside an object fetched. When the workspace lists are set anew, what the other two gave is
+/// still there: a `Fetcher` used again says what a new one says, and the workspace lists, read
+/// first, are taken first, as a new one reads them.
+#[test]
+fn dependencies_of_every_source_after_new_lists() {
+    let home = temp("fetching3-home");
+    let lib = temp("fetching3-lib");
+    library(&home, &lib);
+    let sg = support::system_git(&home);
+    write(&lib.join("doc/y/doc_draft-y/toa.yaml"), b"toa: 1\ntype: doc\ntitle: Why\nlicense: MIT\n");
+    write(&lib.join("doc/y/doc_draft-y/README.md"), b"y\n");
+    seal::seal(&sg, &lib.join("doc/y"), &SealOptions::default()).unwrap();
+    let y = std::fs::read_dir(lib.join("doc/y"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .find(|n| n.starts_with("doc_") && !n.contains('.'))
+        .unwrap();
+    let name = |c: char| format!("doc_{}", c.to_string().repeat(40));
+    let (x, z, d, e, f2) = (name('a'), name('c'), name('d'), name('e'), name('f'));
+    let commit = "2".repeat(40);
+    // the library's list gives x with d; the list beside y gives z with f
+    write(
+        &lib.join("library.source.jsonl"),
+        format!("{{\"toa\": \"source/2\"}}\n{{\"object\": \"{x}\", \"sources\": [{{\"local\": \"doc/x/{x}\"}}], \"dependencies\": [\"{d}\"]}}\n")
+            .as_bytes(),
+    );
+    let beside = lib.join(format!("doc/y/{y}.source.jsonl"));
+    let b = std::fs::read_to_string(&beside).unwrap_or_else(|_| "{\"toa\": \"source/2\"}\n".into());
+    let b = format!(
+        "{b}{{\"object\": \"{z}\", \"sources\": [{{\"git\": \"{ADDRESS}\", \"commit\": \"{commit}\", \"path\": \"doc/z/{z}\"}}], \"dependencies\": [\"{f2}\"]}}\n"
+    );
+    write(&beside, b.as_bytes());
+    support::commit_all(&home, &lib, "lib");
+    // the first workspace list gives x with e, y, and z with f; the second only y
+    let at = |n: &str, deps: Option<&str>| {
+        let deps = deps.map(|d| format!(", \"dependencies\": [\"{d}\"]")).unwrap_or_default();
+        format!("{{\"object\": \"{n}\", \"sources\": [{{\"git\": \"{ADDRESS}\", \"path\": \"doc/y/{n}\"}}]{deps}}}\n")
+    };
+    let (ws1, ws2) = (temp("fetching3-ws1"), temp("fetching3-ws2"));
+    let head = "{\"toa\": \"source/2\"}\n";
+    write(
+        &ws1.join("workspace.source.jsonl"),
+        format!("{head}{}{}{}", at(&x, Some(&e)), at(&y, None), at(&z, Some(&f2))).as_bytes(),
+    );
+    write(&ws2.join("workspace.source.jsonl"), format!("{head}{}", at(&y, None)).as_bytes());
+    let g = Mapped {
+        inner: support::reader(&home),
+        to: lib.to_string_lossy().replace('\\', "/"),
+        asked: RefCell::default(),
+        refused: Vec::new(),
+        full_refused: false,
+    };
+    let deps = |f: &mut toa_repo::fetch::Fetcher, n: &str| match f.locate(n) {
+        Ok(toa_repo::fetch::Located::There { dependencies, .. }) => dependencies,
+        other => panic!("{n}: {other:?}"),
+    };
+    let into = temp("fetching3-into");
+    let mut f = fetcher(&g, &ws1, &into);
+    f.addresses = vec![ADDRESS.into()];
+    assert_eq!(deps(&mut f, &x), Some(vec![e.clone()]), "the workspace list first");
+    assert_eq!(deps(&mut f, &z), Some(vec![f2.clone()]));
+    f.fetch(&y, &into, false).unwrap_or_else(|e| panic!("{e:?}; asked {:?}", g.asked.borrow()));
+    f.set_lists(vec![toa_repo::fetch::read_workspace(&ws2.join("workspace.source.jsonl")).unwrap()]);
+    assert_eq!(deps(&mut f, &x), Some(vec![d.clone()]), "the library's list");
+    assert_eq!(deps(&mut f, &z), Some(vec![f2.clone()]), "the list beside y");
+    drop(f);
+    let into2 = temp("fetching3-into2");
+    let mut fresh = fetcher(&g, &ws2, &into2);
+    fresh.addresses = vec![ADDRESS.into()];
+    assert_eq!(deps(&mut fresh, &x), Some(vec![d.clone()]), "as a new Fetcher says");
 }

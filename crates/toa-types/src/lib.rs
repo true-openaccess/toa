@@ -12,6 +12,7 @@
 
 mod adp;
 mod ckt;
+pub mod definitions;
 mod doc;
 pub mod evd;
 mod frozen;
@@ -21,9 +22,11 @@ pub mod netlist;
 pub mod places;
 pub mod readable;
 mod tbn;
+pub mod templates;
 mod tpl;
 mod v;
 
+pub use definitions::{definition, definition_text};
 pub use evd::FORMATS;
 pub use tbn::{METHODS, MODES, RESULTS, SAMPLINGS};
 pub use tpl::{expand, Test};
@@ -51,7 +54,7 @@ pub const DOC: &str = "doc";
 /// Frozen library (chapter 19).
 pub const LIB: &str = "lib";
 
-/// The types this crate knows.
+/// The types this crate knows: the standard types, in the order of the table of chapter 9.
 pub const KNOWN: &[&str] = &[IFC, CKT, TBN, TPL, EVD, ADP, DOC, LIB];
 
 pub fn is_known(prefix: &str) -> bool {
@@ -133,10 +136,53 @@ pub enum TypeFile {
     None,
 }
 
-/// The type check at sealing of the type `prefix` (its type specification), beyond the common
-/// rules that `toa-core` checks: the type file, the files of the object, and the agreement of the
-/// type file with the dependencies. Nothing for a type not known here.
-pub fn check(prefix: &str, o: &Object, lookup: &dyn Lookup) -> Vec<Problem> {
+/// What is checked: a draft, as sealing will check it, or a sealed object, read as readers read it
+/// (the fields of its type file its field definition does not know pass, 3.2.4 and 6.4 item 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Checked {
+    Draft,
+    Object,
+}
+
+/// The whole check of an object of the type `prefix` beyond the common rules that `toa-core`
+/// checks (code review A1): its type file by the type's field definition (chapter 9, as
+/// [`definitions::problems`]), then what the type's chapter asks ([`check_type`]). An error of the
+/// field definition at a field where the type's own check found one is left out: each field is
+/// said once, by the type's section (code review E11). For a draft, a draft name in a place that
+/// may name one is not reported: it is sealed with the draft. Nothing for a type not known here.
+/// The paths are relative to the object.
+pub fn check(prefix: &str, o: &Object, lookup: &dyn Lookup, what: Checked) -> Vec<Problem> {
+    // not known here: its field definition is not either, so nothing is checked by one (codex-r7)
+    if type_file_kind(prefix).is_none() {
+        return Vec::new();
+    }
+    let read = what == Checked::Object;
+    let mut ps: Vec<Problem> =
+        check_type(prefix, o, lookup).into_iter().filter(|x| !(read && x.code == "E_FIELD_UNKNOWN")).collect();
+    if let Some(t) = o.type_file {
+        let ignored = if read { "E_FIELD_UNKNOWN" } else { "E_SEAL_UNKNOWN_DRAFT" };
+        let mut defined: Vec<Problem> = definitions::problems(prefix, definition(prefix), o.manifest, t, "", read)
+            .into_iter()
+            .filter(|x| x.code != ignored)
+            .map(|mut x| {
+                // a draft name outside its places is said at `at/`, here nothing
+                if let Some(p) = x.path.strip_prefix('/') {
+                    x.path = p.to_string();
+                }
+                x
+            })
+            .collect();
+        definitions::once_per_field(&ps, &mut defined);
+        ps.extend(defined);
+    }
+    ps
+}
+
+/// The checks the chapter of the type `prefix` asks (its type specification), beyond the common
+/// rules that `toa-core` checks and the field definition: the type file, the files of the object,
+/// and the agreement of the type file with the dependencies. For callers that check by the field
+/// definition themselves; [`check`] makes both. Nothing for a type not known here.
+pub fn check_type(prefix: &str, o: &Object, lookup: &dyn Lookup) -> Vec<Problem> {
     let mut out = Vec::new();
     let tf = tree::type_file(prefix);
     match (type_file_kind(prefix), o.type_file.is_some() || o.has(&tf)) {
@@ -313,7 +359,7 @@ pub fn pins(ifc_yaml: &Node) -> Vec<Pin> {
         .filter_map(|p| {
             let name = p.get("name")?.as_str()?.to_string();
             let width = match p.get("width").map(|w| &w.value) {
-                Some(Value::Int(w)) if *w >= 1 => *w as u64,
+                Some(Value::Int(w)) if *w >= 1 => w.unsigned_abs(),
                 _ => 1,
             };
             Some(Pin { name, width, direction: p.get("direction").and_then(Node::as_str).map(str::to_string) })
@@ -331,4 +377,24 @@ pub fn port_count(pins: &[Pin]) -> Option<u64> {
 /// The `module` of a module definition's type file.
 pub fn module(ifc_yaml: &Node) -> Option<String> {
     ifc_yaml.get("module").and_then(Node::as_str).map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use toa_core::manifest::parse;
+
+    /// A type not known here is not checked at all (codex-r7): not even for a draft name in its
+    /// type file, which its own field definition may let stand there.
+    #[test]
+    fn a_type_not_known_here_is_not_checked() {
+        let m = parse(b"toa: 1\ntype: xyz\ntitle: x\ndependencies:\n  toa: [ifc_draft-a]\n").unwrap();
+        let t = parse(b"uses: ifc_draft-a\n").unwrap();
+        let files = vec![("xyz.yaml".to_string(), b"uses: ifc_draft-a\n".to_vec())];
+        let o = Object { manifest: &m, type_file: Some(&t), files: &files };
+        for what in [Checked::Draft, Checked::Object] {
+            let ps = check("xyz", &o, &Nothing, what);
+            assert!(ps.is_empty(), "{what:?}: {ps:?}");
+        }
+    }
 }

@@ -14,6 +14,7 @@
 //!   are refused with [`GitError::NeedsGit`], never taken for "not found".
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -383,6 +384,9 @@ impl HttpSettings {
     /// with these settings.
     fn transport_options(&self, deadline: Instant) -> gix::protocol::transport::client::blocking_io::http::Options {
         use gix::protocol::transport::client::blocking_io::http;
+        // the TLS of the client: rustls with ring, set once for the process (another call, or
+        // another library, may have set it already, which is as good)
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let settings = self.clone();
         let configure =
             move |mut b: reqwest::blocking::ClientBuilder| -> gix::error::Result<reqwest::blocking::ClientBuilder> {
@@ -828,7 +832,7 @@ impl BuiltinGit {
                 if let Ok(err) = stderr.join() {
                     let err = String::from_utf8_lossy(&err);
                     if !err.trim().is_empty() {
-                        e.push_str(&format!(": {}", err.trim()));
+                        let _ = write!(e, ": {}", err.trim());
                     }
                 }
             }

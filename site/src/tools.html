@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The page of the reference tool, toa 0.2.1, and its eight type tools. Commands, options, and
+<!-- The page of the reference tool, toa 0.2.2, and its eight type tools. Commands, options, and
      exit codes match docs/toa-commands.md (fifth draft) and `toa --help`. Section numbers link to
      the TOA 0.2 standard. Keep ids #timestamps (linked from Gazettoa) and #options (linked from
      agents.html). The same conventions as index.html. -->
@@ -8,7 +8,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><en>toa CLI</en> · {{full_name}}</title>
-<meta name="description" content="<en>Download, build, and use toa 0.2.1 and its type tools, the reference CLI for TOA 0.2.</en>">
+<meta name="description" content="<en>Download, build, and use toa 0.2.2 and its type tools, the reference CLI for TOA 0.2.</en>">
 {{fonts}}
 <link rel="stylesheet" href="../assets/site.css">
 <script src="../assets/site.js"></script>
@@ -65,32 +65,32 @@
           <h1><en><code>toa</code> CLI</en></h1>
           <p><en>Core <code>toa</code> binary and eight type tools (<code>toa-ifc</code> … <code>toa-lib</code>) for Windows, Linux, and macOS implementing TOA 0.2. Organizes, verifies, seals, fetches, checks, and assembles objects without running simulations. MIT-licensed.</en></p>
           <div class="rev">
-            <span class="pill ok">v0.2.1</span>
-            <span class="mono">toa 0.2.1 (TOA 0.2)</span>
-            <a class="btn small primary" href="https://github.com/true-openaccess/toa/releases/tag/v0.2.1"><en>Download v0.2.1</en></a>
+            <span class="pill ok">v0.2.2</span>
+            <span class="mono">toa 0.2.2 (TOA 0.2)</span>
+            <a class="btn small primary" href="https://github.com/true-openaccess/toa/releases/tag/v0.2.2"><en>Download v0.2.2</en></a>
           </div>
         </div>
       </div>
 
       <article class="card prose">
         <h2 id="install"><span class="sec">1</span><en>Download and install</en></h2>
-        <p><en>Prebuilt archives are published on <a href="https://github.com/true-openaccess/toa/releases/tag/v0.2.1">GitHub Releases (<code>v0.2.1</code>)</a>. Each archive contains <code>toa</code>, all eight type tools (<code>toa-ifc</code>, <code>toa-ckt</code>, <code>toa-tbn</code>, <code>toa-tpl</code>, <code>toa-evd</code>, <code>toa-adp</code>, <code>toa-doc</code>, <code>toa-lib</code>), <code>LICENSE</code>, <code>README.md</code>, <code>CHANGELOG.md</code>, and <code>THIRD-PARTY-LICENSES.txt</code>.</en></p>
+        <p><en>Prebuilt archives are published on <a href="https://github.com/true-openaccess/toa/releases/tag/v0.2.2">GitHub Releases (<code>v0.2.2</code>)</a>. Each archive contains <code>toa</code>, all eight type tools (<code>toa-ifc</code>, <code>toa-ckt</code>, <code>toa-tbn</code>, <code>toa-tpl</code>, <code>toa-evd</code>, <code>toa-adp</code>, <code>toa-doc</code>, <code>toa-lib</code>), <code>LICENSE</code>, <code>README.md</code>, <code>CHANGELOG.md</code>, and <code>THIRD-PARTY-LICENSES.txt</code>.</en></p>
         <table>
           <thead><tr><th><en>Platform</en></th><th><en>Archive</en></th></tr></thead>
           <tbody>
-            <tr><td><en>Linux (x86_64, static musl)</en></td><td><code>toa-v0.2.1-x86_64-unknown-linux-musl.tar.gz</code></td></tr>
-            <tr><td><en>Linux (aarch64, static musl)</en></td><td><code>toa-v0.2.1-aarch64-unknown-linux-musl.tar.gz</code></td></tr>
-            <tr><td><en>Windows (x86_64, static MSVC)</en></td><td><code>toa-v0.2.1-x86_64-pc-windows-msvc.zip</code></td></tr>
-            <tr><td><en>macOS (Apple Silicon)</en></td><td><code>toa-v0.2.1-aarch64-apple-darwin.tar.gz</code></td></tr>
-            <tr><td><en>macOS (Intel)</en></td><td><code>toa-v0.2.1-x86_64-apple-darwin.tar.gz</code></td></tr>
+            <tr><td><en>Linux (x86_64, static musl)</en></td><td><code>toa-v0.2.2-x86_64-unknown-linux-musl.tar.gz</code></td></tr>
+            <tr><td><en>Linux (aarch64, static musl)</en></td><td><code>toa-v0.2.2-aarch64-unknown-linux-musl.tar.gz</code></td></tr>
+            <tr><td><en>Windows (x86_64, static MSVC)</en></td><td><code>toa-v0.2.2-x86_64-pc-windows-msvc.zip</code></td></tr>
+            <tr><td><en>macOS (Apple Silicon)</en></td><td><code>toa-v0.2.2-aarch64-apple-darwin.tar.gz</code></td></tr>
+            <tr><td><en>macOS (Intel)</en></td><td><code>toa-v0.2.2-x86_64-apple-darwin.tar.gz</code></td></tr>
           </tbody>
         </table>
         <p><en>Verify the download against <code>SHA256SUMS</code> on the release page, extract the archive, and keep <code>toa</code> and all <code>toa-&lt;prefix&gt;</code> binaries together in one directory on your <code>PATH</code> (<code>toa</code> locates type tools in its own directory and absolute <code>PATH</code> entries). Confirm with:</en></p>
 <pre><code>$ toa --version
-toa 0.2.1 (TOA 0.2)
+toa 0.2.2 (TOA 0.2)
 git: git version 2.50.0
-toa-adp 0.2.1 (TOA 0.2): /usr/local/bin/toa-adp
-toa-ckt 0.2.1 (TOA 0.2): /usr/local/bin/toa-ckt
+toa-adp 0.2.2 (TOA 0.2): /usr/local/bin/toa-adp
+toa-ckt 0.2.2 (TOA 0.2): /usr/local/bin/toa-ckt
 …</code></pre>
 
         <h2 id="build"><span class="sec">2</span><en>Build from source</en></h2>

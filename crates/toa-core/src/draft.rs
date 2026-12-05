@@ -186,7 +186,7 @@ pub fn without_base_line(bytes: &[u8], root: &Node, name: &str) -> Option<Vec<u8
 /// Write the top-level `base` of a manifest as `base: <name>`, or remove it with `None`: the
 /// lines of a `base` written are replaced; without one, the line is added right after the line
 /// of `toa` (at the end when there is none). Every other byte stays as it is. The result is read again, and must be the same manifest but for `base`.
-pub fn set_base(bytes: &[u8], root: &Node, name: Option<&str>) -> Result<Vec<u8>, String> {
+pub(crate) fn set_base(bytes: &[u8], root: &Node, name: Option<&str>) -> Result<Vec<u8>, String> {
     let entries = root.as_map().ok_or("toa.yaml: the manifest is not a mapping")?;
     let line = name.map(|n| format!("base: {n}\n")).unwrap_or_default();
     let out = match entries.iter().find(|(k, _)| k.text == "base") {

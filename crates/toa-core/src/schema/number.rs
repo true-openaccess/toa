@@ -39,7 +39,7 @@ impl Number {
                     if exp == 0 { (fraction, -1074) } else { ((1 << 52) | fraction, exp - 1075) };
                 let coefficient = BigUint::from(significand);
                 let (digits, exponent) = if shift >= 0 {
-                    ((coefficient << shift as usize).to_string(), 0)
+                    ((coefficient << shift.unsigned_abs()).to_string(), 0)
                 } else {
                     ((coefficient * BigUint::from(5u8).pow(shift.unsigned_abs())).to_string(), shift)
                 };

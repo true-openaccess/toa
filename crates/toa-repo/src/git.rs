@@ -34,15 +34,11 @@ pub const MIN_VERSION: (u32, u32) = (2, 24);
 /// The oldest git that downloads as this tool asks: `init --object-format` and
 /// `fetch --no-write-fetch-head` came with git 2.29. An older one only seals and freezes; with
 /// `--git=auto` the built-in git downloads then.
-pub const MIN_DOWNLOAD: (u32, u32) = (2, 29);
+pub(crate) const MIN_DOWNLOAD: (u32, u32) = (2, 29);
 
 /// The oldest git that says the object format of a repository (`rev-parse
 /// --show-object-format`, git 2.25), which the part of the library check on commits reads.
-pub const MIN_OBJECT_FORMAT: (u32, u32) = (2, 25);
-
-/// How long a commit that is signed may take: a signing program waiting for a passphrase that
-/// nobody types is ended then.
-pub const SIGNING_TIMEOUT: Duration = Duration::from_secs(120);
+pub(crate) const MIN_OBJECT_FORMAT: (u32, u32) = (2, 25);
 
 /// Why a call of git did not give a result.
 #[derive(Debug)]
@@ -128,6 +124,14 @@ pub struct DirTree {
     pub files: Vec<(String, String, String)>,
 }
 
+/// A file that would be in a directory: its path there, its bytes, whether it is executable;
+/// borrowed from the caller, never copied for git (codex-r6).
+pub type FileAt<'a> = (&'a str, &'a [u8], bool);
+
+/// A directory of a working directory, by its path from the root, and the files that would be in
+/// it ([`Git::trees_of_files`]).
+pub type FilesAt<'a> = (String, Vec<FileAt<'a>>);
+
 pub trait Git {
     /// The root of the working directory that holds `dir`, or `None` outside a repository.
     fn toplevel(&self, dir: &Path) -> Result<Option<PathBuf>>;
@@ -159,8 +163,18 @@ pub trait Git {
     /// bytes, executable) were written there, with the actual settings of that repository, as
     /// [`Git::tree_of_dir`]; nothing is written into the working directory or the repository
     /// (`seal -n`, 7.1 step 3.4).
-    fn tree_of_files(&self, _root: &Path, _rel: &str, _files: &[(String, Vec<u8>, bool)]) -> Result<DirTree> {
+    fn tree_of_files(&self, _root: &Path, _rel: &str, _files: &[FileAt<'_>]) -> Result<DirTree> {
         Err(GitError::NeedsGit("the tree the user's git would store for a directory (7.1, step 3.4)".into()))
+    }
+    /// [`Git::tree_of_dir`] of several directories of one working directory, in the order given:
+    /// what each would give alone.
+    fn trees_of_dirs(&self, root: &Path, rels: &[String]) -> Vec<Result<DirTree>> {
+        rels.iter().map(|r| self.tree_of_dir(root, r)).collect()
+    }
+    /// [`Git::tree_of_files`] of several directories of one working directory, in the order given:
+    /// what each would give alone.
+    fn trees_of_files(&self, root: &Path, dirs: &[FilesAt]) -> Vec<Result<DirTree>> {
+        dirs.iter().map(|(r, f)| self.tree_of_files(root, r, f)).collect()
     }
     /// Create a bare repository with the SHA-1 object format (6.1).
     fn init_bare(&self, dir: &Path) -> Result<()>;
@@ -204,17 +218,17 @@ impl Drop for TemporaryRepo<'_> {
 
 /// The ssh command for fetching when the user has set none of their own: it never asks (7.3,
 /// docs/toa-commands.md 2.5); the timeout of every call of git ends it when it cannot connect.
-pub const SSH_COMMAND: &str = "ssh -o BatchMode=yes";
+pub(crate) const SSH_COMMAND: &str = "ssh -o BatchMode=yes";
 
 /// Whether the user set an ssh command of their own in the environment; their git settings
 /// (`core.sshCommand`) are asked of each git.
-pub fn ssh_set_by_user() -> bool {
+pub(crate) fn ssh_set_by_user() -> bool {
     ["GIT_SSH_COMMAND", "GIT_SSH"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
 }
 
 /// Checks an argument for git that is not placed after `--`: not empty, not starting with a
 /// hyphen, no whitespace or control characters (chapter 11).
-pub fn safe_arg(s: &str) -> Result<&str> {
+pub(crate) fn safe_arg(s: &str) -> Result<&str> {
     if s.is_empty() || s.starts_with('-') || s.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(GitError::BadArgument(format!("{s:?}")));
     }
@@ -454,6 +468,240 @@ impl SystemGit {
             Err(e) => Err(e),
         }
     }
+
+    /// [`Git::trees_of_dirs`] with one temporary index: `None` for a directory to be done alone
+    /// (a path not handed to git, or no tree of it in the index); an error when any step fails,
+    /// and then all are done alone.
+    fn batch_trees_of_dirs(&self, root: &Path, rels: &[String]) -> Result<Vec<Option<DirTree>>> {
+        let ok: Vec<String> = rels.iter().filter(|r| plain_rel(r)).cloned().collect();
+        if ok.is_empty() {
+            return Ok(vec![None; rels.len()]);
+        }
+        let tmp = crate::tmp::TempDir::new_in(&std::env::temp_dir())?;
+        let index = tmp.path().join("index");
+        let objects = tmp.path().join("objects");
+        std::fs::create_dir(&objects)?;
+        let env: [(&str, &OsStr); 3] = [
+            ("GIT_INDEX_FILE", index.as_os_str()),
+            ("GIT_OBJECT_DIRECTORY", objects.as_os_str()),
+            ("GIT_LITERAL_PATHSPECS", OsStr::new("1")),
+        ];
+        for chunk in by_length(&ok) {
+            let mut add: Vec<&OsStr> = vec!["add".as_ref(), "--all".as_ref(), "--".as_ref()];
+            add.extend(chunk.iter().map(OsStr::new));
+            self.run(Some(root), &add, &env, self.timeout)?;
+        }
+        let trees = self.trees_in_index(root, &env, &ok)?;
+        drop(tmp);
+        Ok(rels.iter().map(|r| trees.get(r.as_str()).cloned()).collect())
+    }
+
+    /// [`Git::trees_of_files`] with one temporary index: as [`SystemGit::batch_trees_of_dirs`].
+    /// The files of one set of attributes are hashed by one `hash-object`, at the path of the
+    /// first of them: git chooses its built-in conversions by the attributes of the path only,
+    /// and the temporary index is empty while they are hashed, as it is for one directory alone.
+    /// A file with a filter driver is hashed at its own path: the driver is given the path
+    /// (`%f`) and may change the bytes by it (codex-r1, gemini-r1).
+    fn batch_trees_of_files(&self, root: &Path, dirs: &[FilesAt]) -> Result<Vec<Option<Result<DirTree>>>> {
+        let tmp = crate::tmp::TempDir::new_in(&std::env::temp_dir())?;
+        let index = tmp.path().join("index");
+        let objects = tmp.path().join("objects");
+        std::fs::create_dir(&objects)?;
+        let env: [(&str, &OsStr); 3] = [
+            ("GIT_INDEX_FILE", index.as_os_str()),
+            ("GIT_OBJECT_DIRECTORY", objects.as_os_str()),
+            ("GIT_LITERAL_PATHSPECS", OsStr::new("1")),
+        ];
+        let usable: Vec<bool> = dirs.iter().map(|(r, f)| plain_rel(r) && !f.is_empty()).collect();
+        let paths: Vec<Vec<String>> = dirs
+            .iter()
+            .zip(&usable)
+            .map(
+                |((rel, files), u)| {
+                    if *u {
+                        files.iter().map(|(f, _, _)| format!("{rel}/{f}")).collect()
+                    } else {
+                        Vec::new()
+                    }
+                },
+            )
+            .collect();
+        let all: Vec<String> = paths.iter().flatten().cloned().collect();
+        if all.is_empty() {
+            return Ok(dirs.iter().map(|_| None).collect());
+        }
+        let mut ignored: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for chunk in by_length(&all) {
+            let mut a: Vec<&OsStr> =
+                vec!["-c".as_ref(), "core.quotePath=false".as_ref(), "check-ignore".as_ref(), "--no-index".as_ref()];
+            a.push("--".as_ref());
+            a.extend(chunk.iter().map(OsStr::new));
+            match self.run(Some(root), &a, &env[..2], self.timeout) {
+                Ok(out) => ignored.extend(String::from_utf8_lossy(&out).lines().map(str::to_string)),
+                Err(GitError::Failed { code: Some(1), .. }) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let modes = self.run_maybe(Some(root), &["config", "--bool", "core.fileMode"])?.as_deref() != Some("false");
+        // whether a file with no `text` attribute is converted: then `-text` and `text=unset`,
+        // which `check-attr` writes alike, are hashed apart (codex-s3). Read as git reads it: a
+        // key without `=` is true, an empty value false (codex-t3). `input`, which converts too,
+        // is no boolean, and `--bool` refuses it: a value there that is not one is taken as
+        // converting, which only has more files hashed one by one
+        let autocrlf = match self.run_maybe(Some(root), &["config", "--bool", "core.autocrlf"])? {
+            Some(v) => v.trim() != "false",
+            None => self.run_maybe(Some(root), &["config", "core.autocrlf"])?.is_some(),
+        };
+        // the files to hash, by the attributes of their paths
+        let kept: Vec<String> = all.iter().filter(|p| !ignored.contains(*p)).cloned().collect();
+        let mut attrs: std::collections::HashMap<String, Vec<u8>> = std::collections::HashMap::new();
+        for chunk in by_length(&kept) {
+            let mut a: Vec<&OsStr> = vec!["check-attr".as_ref(), "-a".as_ref(), "-z".as_ref(), "--".as_ref()];
+            a.extend(chunk.iter().map(OsStr::new));
+            let out = self.run(Some(root), &a, &env, self.timeout)?;
+            let mut f = out.split(|b| *b == 0);
+            while let Some(path) = f.next() {
+                if path.is_empty() {
+                    break;
+                }
+                let (Some(name), Some(value)) = (f.next(), f.next()) else {
+                    return Err(GitError::Unreadable("check-attr".into()));
+                };
+                let e = attrs.entry(String::from_utf8_lossy(path).into_owned()).or_default();
+                e.extend_from_slice(name);
+                e.push(0);
+                e.extend_from_slice(value);
+                e.push(0);
+            }
+        }
+        // (dir, file) of each kept file, by the attributes of its path
+        let mut groups: std::collections::BTreeMap<Vec<u8>, Vec<(usize, usize)>> = std::collections::BTreeMap::new();
+        for (i, ps) in paths.iter().enumerate() {
+            for (j, p) in ps.iter().enumerate() {
+                if !ignored.contains(p) {
+                    let mut key = attrs.get(p).cloned().unwrap_or_default();
+                    if by_path(&key, autocrlf) {
+                        key.extend_from_slice(p.as_bytes());
+                        key.push(0);
+                    }
+                    groups.entry(key).or_default().push((i, j));
+                }
+            }
+        }
+        let mut ids: std::collections::HashMap<(usize, usize), String> = std::collections::HashMap::new();
+        let mut n = 0usize;
+        for members in groups.values() {
+            let at = format!("--path={}", paths[members[0].0][members[0].1]);
+            let mut srcs = Vec::new();
+            for &(i, j) in members {
+                let src = tmp.path().join(format!("f{n}"));
+                n += 1;
+                std::fs::write(&src, dirs[i].1[j].1)?;
+                srcs.push(
+                    src.into_os_string().into_string().map_err(|_| GitError::BadArgument("a temporary path".into()))?,
+                );
+            }
+            let mut k = 0;
+            for chunk in by_length(&srcs) {
+                let mut a: Vec<&OsStr> = vec!["hash-object".as_ref(), "-w".as_ref(), at.as_ref(), "--".as_ref()];
+                a.extend(chunk.iter().map(OsStr::new));
+                let out = self.run(Some(root), &a, &env, self.timeout)?;
+                let lines: Vec<String> = String::from_utf8_lossy(&out).lines().map(|l| l.trim().to_string()).collect();
+                if lines.len() != chunk.len() || !lines.iter().all(|l| is_hex_id(l)) {
+                    return Err(GitError::Unreadable("hash-object".into()));
+                }
+                for id in lines {
+                    ids.insert(members[k], id);
+                    k += 1;
+                }
+            }
+        }
+        let mut entries = Vec::new();
+        let mut result: Vec<Option<Result<DirTree>>> = dirs.iter().map(|_| None).collect();
+        let mut in_index = Vec::new();
+        for (i, ((rel, files), u)) in dirs.iter().zip(&usable).enumerate() {
+            if !u {
+                continue;
+            }
+            let before = entries.len();
+            for (j, (_, _, exe)) in files.iter().enumerate() {
+                let Some(id) = ids.get(&(i, j)) else { continue };
+                let mode = if *exe && modes { "100755" } else { "100644" };
+                entries.push(format!("{mode},{id},{}", paths[i][j]));
+            }
+            if entries.len() == before {
+                result[i] = Some(Err(GitError::Unreadable(
+                    "every file of it is ignored by the settings of the repository".into(),
+                )));
+            } else {
+                in_index.push(rel.clone());
+            }
+        }
+        for chunk in by_length(&entries) {
+            let mut a: Vec<&OsStr> = vec!["update-index".as_ref(), "--add".as_ref()];
+            for e in chunk {
+                a.push("--cacheinfo".as_ref());
+                a.push(e.as_ref());
+            }
+            self.run(Some(root), &a, &env, self.timeout)?;
+        }
+        if !in_index.is_empty() {
+            let trees = self.trees_in_index(root, &env, &in_index)?;
+            for (i, (rel, _)) in dirs.iter().enumerate() {
+                if result[i].is_none() && usable[i] {
+                    result[i] = trees.get(rel.as_str()).cloned().map(Ok);
+                }
+            }
+        }
+        drop(tmp);
+        Ok(result)
+    }
+
+    /// The trees of the directories `rels` in the temporary index of `env`, as
+    /// [`SystemGit::written_tree`] gives each: by one `write-tree` and one `ls-tree`. A directory
+    /// with no tree in the index is left out.
+    fn trees_in_index(
+        &self,
+        root: &Path,
+        env: &[(&str, &OsStr)],
+        rels: &[String],
+    ) -> Result<std::collections::HashMap<String, DirTree>> {
+        let wt: [&OsStr; 1] = ["write-tree".as_ref()];
+        let out = self.run(Some(root), &wt, env, self.timeout)?;
+        let id = String::from_utf8_lossy(&out).trim().to_string();
+        if !is_hex_id(&id) {
+            return Err(GitError::Unreadable(format!("write-tree printed {id:?}")));
+        }
+        let ls: [&OsStr; 6] =
+            ["ls-tree".as_ref(), "-r".as_ref(), "-t".as_ref(), "-z".as_ref(), "--end-of-options".as_ref(), id.as_ref()];
+        let listing = self.run(Some(root), &ls, env, self.timeout)?;
+        let wanted: std::collections::HashSet<&str> = rels.iter().map(String::as_str).collect();
+        let mut trees: std::collections::HashMap<String, DirTree> = std::collections::HashMap::new();
+        for rec in listing.split(|b| *b == 0).filter(|r| !r.is_empty()) {
+            let r = String::from_utf8_lossy(rec);
+            let Some((head, path)) = r.split_once('\t') else { continue };
+            let parts: Vec<&str> = head.split(' ').collect();
+            if parts.len() != 3 {
+                continue;
+            }
+            if parts[1] == "tree" {
+                if wanted.contains(path) {
+                    trees.insert(path.to_string(), DirTree { id: parts[2].to_string(), files: Vec::new() });
+                }
+                continue;
+            }
+            // the file belongs to each wanted directory above it, by its path from there
+            let mut at = 0;
+            while let Some(k) = path[at..].find('/') {
+                let dir = &path[..at + k];
+                if let Some(t) = trees.get_mut(dir) {
+                    t.files.push((path[at + k + 1..].to_string(), parts[0].to_string(), parts[2].to_string()));
+                }
+                at += k + 1;
+            }
+        }
+        Ok(trees)
+    }
 }
 
 /// How much history a fetch brings (7.3).
@@ -465,6 +713,64 @@ pub enum Depth {
     AsIs,
     /// The whole history, a shallow repository made whole: the fallback to the whole library.
     Whole,
+}
+
+/// Whether a file with the attributes of a path, as `check-attr -a -z` gives them (name and
+/// value, each ended by NUL), is hashed at its own path, never with another file of the same
+/// attributes (codex-r1, codex-s3):
+/// - a filter driver: git hands it the path (`%f`), so its bytes may depend on it. `unset` and
+///   `unspecified` may be the name of a driver: the output writes them as the states;
+/// - an attribute whose state and a string value are written alike, where git applies the two
+///   apart: `ident`, `text` or `crlf` set and the string `set`; `text` or `crlf` unset and the
+///   string `unset`, where a file with neither is converted (`core.autocrlf`, or an `eol` of
+///   `lf` or `crlf`); `text` unset where `crlf` is given too, which git reads for a `text` it
+///   does not know (codex-t2); `working-tree-encoding` set or unset and an encoding of that
+///   name.
+fn by_path(attrs: &[u8], autocrlf: bool) -> bool {
+    let pairs: Vec<(&[u8], &[u8])> = {
+        let mut f = attrs.split(|b| *b == 0);
+        let mut v = Vec::new();
+        while let (Some(name), Some(value)) = (f.next(), f.next()) {
+            v.push((name, value));
+        }
+        v
+    };
+    let eol = pairs.iter().any(|(n, v)| *n == b"eol" && matches!(*v, b"lf" | b"crlf"));
+    let crlf = pairs.iter().any(|(n, _)| *n == b"crlf");
+    pairs.iter().any(|&(name, value)| match name {
+        b"filter" => true,
+        b"ident" => value == b"set",
+        b"text" => value == b"set" || (value == b"unset" && (autocrlf || eol || crlf)),
+        b"crlf" => value == b"set" || (value == b"unset" && (autocrlf || eol)),
+        b"working-tree-encoding" => matches!(value, b"set" | b"unset"),
+        _ => false,
+    })
+}
+
+/// A path from the root of a working directory that is handed to git: not empty, no empty
+/// level, no `.` or `..`.
+fn plain_rel(rel: &str) -> bool {
+    !rel.is_empty() && !rel.split('/').any(|p| p.is_empty() || p == "." || p == "..")
+}
+
+/// `items` in runs whose lengths together stay well below the longest command line of every
+/// system (32,767 characters on Windows).
+fn by_length(items: &[String]) -> Vec<&[String]> {
+    const MAX: usize = 16 * 1024;
+    let mut out = Vec::new();
+    let (mut start, mut len) = (0, 0);
+    for (i, it) in items.iter().enumerate() {
+        if i > start && len + it.len() + 3 > MAX {
+            out.push(&items[start..i]);
+            start = i;
+            len = 0;
+        }
+        len += it.len() + 3;
+    }
+    if start < items.len() {
+        out.push(&items[start..]);
+    }
+    out
 }
 
 /// A command for messages: without the `-c` settings the tool always passes.
@@ -541,23 +847,36 @@ pub(crate) fn wait_with_timeout(
     timeout: Duration,
 ) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>, bool)> {
     let dog = Watchdog::start(&child, timeout);
+    // each reader says when it is done, so that the end of git is seen at once, not at the next
+    // look of a loop (gemini-11)
+    let (done, finished) = mpsc::channel::<()>();
     let mut stderr = child.stderr.take();
+    let said = done.clone();
     let err_thread = std::thread::spawn(move || {
-        let mut v = Vec::new();
-        if let Some(e) = stderr.as_mut() {
-            e.take(64 * 1024).read_to_end(&mut v)?;
-            std::io::copy(e, &mut std::io::sink())?;
-        }
-        std::io::Result::Ok(v)
+        let r = (|| {
+            let mut v = Vec::new();
+            if let Some(e) = stderr.as_mut() {
+                e.take(64 * 1024).read_to_end(&mut v)?;
+                std::io::copy(e, &mut std::io::sink())?;
+            }
+            std::io::Result::Ok(v)
+        })();
+        let _ = said.send(());
+        r
     });
     let stdout = child.stdout.take();
     let out_thread = std::thread::spawn(move || {
-        let mut v = Vec::new();
-        if let Some(mut o) = stdout {
-            o.read_to_end(&mut v)?;
-        }
-        std::io::Result::Ok(v)
+        let r = (|| {
+            let mut v = Vec::new();
+            if let Some(mut o) = stdout {
+                o.read_to_end(&mut v)?;
+            }
+            std::io::Result::Ok(v)
+        })();
+        let _ = done.send(());
+        r
     });
+    let mut readers_left = 2;
     loop {
         if dog.fired() {
             // A descendant might still hold a pipe. Its reader is no longer awaited.
@@ -565,16 +884,22 @@ pub(crate) fn wait_with_timeout(
             let _ = child.kill();
             return Ok((child.wait()?, Vec::new(), Vec::new(), true));
         }
-        if out_thread.is_finished() && err_thread.is_finished() {
-            if let Some(status) = child.try_wait()? {
-                let out = out_thread.join().map_err(|_| std::io::Error::other("stdout reader stopped"))??;
-                let err = err_thread.join().map_err(|_| std::io::Error::other("stderr reader stopped"))??;
-                let fired = dog.fired();
-                drop(dog);
-                return Ok((status, out, err, fired));
-            }
+        if readers_left == 0 {
+            // both pipes are closed: git has ended, or ends now; the watchdog still ends it
+            // when the time runs out
+            let status = child.wait()?;
+            let out = out_thread.join().map_err(|_| std::io::Error::other("stdout reader stopped"))??;
+            let err = err_thread.join().map_err(|_| std::io::Error::other("stderr reader stopped"))??;
+            let fired = dog.fired();
+            drop(dog);
+            return Ok((status, out, err, fired));
         }
-        std::thread::sleep(Duration::from_millis(10));
+        match finished.recv_timeout(Duration::from_millis(10)) {
+            Ok(()) => readers_left -= 1,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            // both readers are gone; each sent before it went
+            Err(mpsc::RecvTimeoutError::Disconnected) => readers_left = 0,
+        }
     }
 }
 
@@ -836,7 +1161,9 @@ impl Git for SystemGit {
                     GitError::TooLarge(format!("blob {id} has {size} bytes, more than {max}"))
                 });
             }
-            let mut buf = vec![0u8; size as usize];
+            let len = usize::try_from(size)
+                .map_err(|_| GitError::TooLarge(format!("blob {id} has {size} bytes, more than {max}")))?;
+            let mut buf = vec![0u8; len];
             let stdout = cat.stdout.as_mut().expect("cat-file stdout");
             stdout.read_exact(&mut buf)?;
             let mut lf = [0u8; 1];
@@ -875,7 +1202,7 @@ impl Git for SystemGit {
         t
     }
 
-    fn tree_of_files(&self, root: &Path, rel: &str, files: &[(String, Vec<u8>, bool)]) -> Result<DirTree> {
+    fn tree_of_files(&self, root: &Path, rel: &str, files: &[FileAt<'_>]) -> Result<DirTree> {
         if rel.is_empty() || rel.split('/').any(|p| p.is_empty() || p == "." || p == "..") {
             return Err(GitError::BadArgument(format!("{rel:?}")));
         }
@@ -939,6 +1266,39 @@ impl Git for SystemGit {
         let t = self.written_tree(root, rel, &env);
         drop(tmp);
         t
+    }
+
+    fn trees_of_dirs(&self, root: &Path, rels: &[String]) -> Vec<Result<DirTree>> {
+        // one temporary index for all (gemini-11): each directory's tree is what it would be
+        // alone, as only its own files are below it; anything unusual is done one by one, as
+        // before, so that what is said of it stays the same
+        let batch = if rels.len() > 1 { self.batch_trees_of_dirs(root, rels).ok() } else { None };
+        match batch {
+            Some(v) => v
+                .into_iter()
+                .zip(rels)
+                .map(|(t, r)| match t {
+                    Some(t) => Ok(t),
+                    None => self.tree_of_dir(root, r),
+                })
+                .collect(),
+            None => rels.iter().map(|r| self.tree_of_dir(root, r)).collect(),
+        }
+    }
+
+    fn trees_of_files(&self, root: &Path, dirs: &[FilesAt]) -> Vec<Result<DirTree>> {
+        let batch = if dirs.len() > 1 { self.batch_trees_of_files(root, dirs).ok() } else { None };
+        match batch {
+            Some(v) => v
+                .into_iter()
+                .zip(dirs)
+                .map(|(t, (r, f))| match t {
+                    Some(t) => t,
+                    None => self.tree_of_files(root, r, f),
+                })
+                .collect(),
+            None => dirs.iter().map(|(r, f)| self.tree_of_files(root, r, f)).collect(),
+        }
     }
 
     fn init_bare(&self, dir: &Path) -> Result<()> {
@@ -1095,6 +1455,37 @@ impl SystemGit {
 mod tests {
     use super::*;
 
+    /// Which attributes have a file hashed at its own path (codex-r1, codex-s3).
+    #[test]
+    fn attributes_asked_at_each_path() {
+        let a = |pairs: &[(&str, &str)]| -> Vec<u8> {
+            pairs.iter().flat_map(|(n, v)| [n.as_bytes(), b"\0", v.as_bytes(), b"\0"].concat()).collect()
+        };
+        for (pairs, autocrlf, want) in [
+            (vec![("filter", "lfs")], false, true),
+            (vec![("filter", "unset")], false, true),
+            (vec![("filter", "unspecified")], false, true),
+            (vec![("ident", "set")], false, true),
+            (vec![("ident", "unset")], false, false),
+            (vec![("text", "set")], false, true),
+            (vec![("crlf", "set")], false, true),
+            (vec![("text", "auto")], true, false),
+            (vec![("text", "unset")], false, false),
+            (vec![("text", "unset")], true, true),
+            (vec![("text", "unset"), ("eol", "lf")], false, true),
+            (vec![("text", "unset"), ("eol", "set")], false, false),
+            (vec![("text", "unset"), ("crlf", "input")], false, true),
+            (vec![("crlf", "unset"), ("text", "unset")], false, true),
+            (vec![("crlf", "input")], false, false),
+            (vec![("eol", "crlf")], false, false),
+            (vec![("working-tree-encoding", "set")], false, true),
+            (vec![("working-tree-encoding", "UTF-16")], false, false),
+            (vec![("diff", "set"), ("merge", "unset")], true, false),
+        ] {
+            assert_eq!(by_path(&a(&pairs), autocrlf), want, "{pairs:?}, autocrlf {autocrlf}");
+        }
+    }
+
     #[test]
     fn arguments_that_look_like_options_are_refused() {
         assert!(safe_arg("--upload-pack=x").is_err());
@@ -1198,7 +1589,8 @@ mod process_tests {
         let mut fd = libc::pollfd { fd: witness.get_ref().as_raw_fd(), events: 0, revents: 0 };
         let left = Duration::from_secs(5).saturating_sub(elapsed);
         // SAFETY: fd describes one live descriptor borrowed from witness.
-        let ready = unsafe { libc::poll(&mut fd, 1, left.as_millis() as libc::c_int) };
+        let ready =
+            unsafe { libc::poll(&raw mut fd, 1, libc::c_int::try_from(left.as_millis()).unwrap_or(libc::c_int::MAX)) };
         let ended = ready == 1 && fd.revents & libc::POLLHUP != 0;
         if !ended {
             crate::proc::kill_tree(pid);

@@ -18,6 +18,9 @@ pub struct Finder {
     deep: Vec<PathBuf>,
     index: Option<BTreeMap<String, Vec<PathBuf>>>,
     found: BTreeMap<String, Option<PathBuf>>,
+    /// Whether each copy looked at verified, by its path: kept when the order of looking changes
+    /// and `found` is made again (gemini-15).
+    verified: BTreeMap<PathBuf, bool>,
 }
 
 impl Finder {
@@ -90,7 +93,9 @@ impl Finder {
         let mut hit = None;
         for p in self.candidates(name) {
             if toa_core::name::is_draft_name(name)
-                || crate::fs::verify_dir(&p).is_ok_and(|v| !toa_core::problem::has_errors(&v.problems))
+                || *self.verified.entry(p.clone()).or_insert_with(|| {
+                    crate::fs::verify_dir(&p).is_ok_and(|v| !toa_core::problem::has_errors(&v.problems))
+                })
             {
                 hit = Some(p);
                 break;

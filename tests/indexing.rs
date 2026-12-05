@@ -290,9 +290,9 @@ fn a_library_not_read_this_time() {
 fn one_library_by_address_and_branch() {
     let home = temp("index2-home");
     let g = support::system_git(&home);
-    let pll = temp("index2-pll");
-    let risca = temp("index2-risca");
-    for (d, m) in [(&pll, "p"), (&risca, "r")] {
+    let alpha = temp("index2-alpha");
+    let beta = temp("index2-beta");
+    for (d, m) in [(&alpha, "p"), (&beta, "r")] {
         library(&home, d);
         write(
             &d.join(format!("doc/{m}/doc_draft-b/toa.yaml")),
@@ -301,7 +301,7 @@ fn one_library_by_address_and_branch() {
         write(&d.join(format!("doc/{m}/doc_draft-b/README.md")), b"# x\n");
         seal::seal(&g, &d.join(format!("doc/{m}")), &SealOptions::default()).unwrap();
     }
-    let only_r = dir_named(&risca.join("doc/r"), "doc_");
+    let only_r = dir_named(&beta.join("doc/r"), "doc_");
     let ws = temp("index2-ws");
     let line = |group: Option<&str>, branch: &str, dir: &Path, address: &str| {
         let g = group.map(|g| format!("\"group\": \"{g}\", ")).unwrap_or_default();
@@ -314,9 +314,9 @@ fn one_library_by_address_and_branch() {
         (r, read_json(&ws.join(out).join("index.json")))
     };
     let a = "https://example.org/two.git";
-    let list = line(Some("pll"), "pll", &pll, a)
-        + &line(Some("risca"), "risca", &risca, a)
-        + &line(Some("again"), "pll", &pll, "https://EXAMPLE.org/two.git/");
+    let list = line(Some("alpha"), "alpha", &alpha, a)
+        + &line(Some("beta"), "beta", &beta, a)
+        + &line(Some("again"), "alpha", &alpha, "https://EXAMPLE.org/two.git/");
     for _ in 0..2 {
         let (r, root) = run(list.clone(), "index");
         assert_eq!((r.libraries.len(), r.objects, r.valid), (2, 2, 2), "{root}");
@@ -326,16 +326,16 @@ fn one_library_by_address_and_branch() {
             .iter()
             .map(|l| (l["key"].as_str().unwrap(), l["branch"].as_str().unwrap()))
             .collect();
-        assert_eq!(libs, [("pll", "pll"), ("risca", "risca")]);
-        let p = read_json(&ws.join("index/libraries/pll.json"));
-        assert_eq!(p["groups"], json!(["pll", "again"]));
+        assert_eq!(libs, [("alpha", "alpha"), ("beta", "beta")]);
+        let p = read_json(&ws.join("index/libraries/alpha.json"));
+        assert_eq!(p["groups"], json!(["alpha", "again"]));
     }
     let o = object(&ws.join("index"), &only_r);
-    assert_eq!(o["locations"][0]["library"], "risca", "{o}");
-    let (r, root) = run(line(None, "pll", &pll, a) + &line(None, "risca", &risca, a), "index-keys");
+    assert_eq!(o["locations"][0]["library"], "beta", "{o}");
+    let (r, root) = run(line(None, "alpha", &alpha, a) + &line(None, "beta", &beta, a), "index-keys");
     assert_eq!(r.libraries.len(), 2);
     let keys: Vec<&str> = root["libraries"].as_array().unwrap().iter().map(|l| l["key"].as_str().unwrap()).collect();
-    assert_eq!(keys, ["example-org-two-git", "example-org-two-git-risca"]);
+    assert_eq!(keys, ["example-org-two-git", "example-org-two-git-beta"]);
 }
 
 /// Two copies of a name, the first broken: the index reads the copy that verifies (8.3).
@@ -454,4 +454,312 @@ fn an_index_put_in_place_half() {
     write(&state, (v.to_string() + "\n").as_bytes());
     index::build(&g, &options(&ws, &out, T2 + 3600), None).unwrap();
     assert_eq!(object(&out, &d)["first_seen"], first, "kept, though the state was another's");
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let (f, t) = (e.path(), to.join(e.file_name()));
+        if e.file_type().unwrap().is_dir() {
+            copy_tree(&f, &t);
+        } else {
+            std::fs::copy(&f, &t).unwrap();
+        }
+    }
+}
+
+/// A run killed while it put its new index in place, after the first of its entries (code review
+/// E2, codex-2): the next run finishes putting that index in place, whole, never its entries with
+/// the old `state.json`; so an object the killed run saw first keeps the time it saw it, and one
+/// seen before keeps its own. Killed before any entry was placed, the same.
+#[test]
+fn an_index_put_in_place_after_its_first_entries() {
+    let home = temp("placed-home");
+    let lib = temp("placed-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    let draft = |group: &str| {
+        write(
+            &lib.join(format!("doc/{group}/doc_draft-{group}/toa.yaml")),
+            b"toa: 1\ntype: doc\ntitle: D\nlicense: MIT\n",
+        );
+        write(&lib.join(format!("doc/{group}/doc_draft-{group}/README.md")), group.as_bytes());
+        seal::seal(&g, &lib.join(format!("doc/{group}")), &SealOptions::default()).unwrap();
+        dir_named(&lib.join(format!("doc/{group}")), "doc_")
+    };
+    let first = draft("a");
+    let ws = temp("placed-ws");
+    let list = format!(
+        "{{\"toa\": \"source/2\"}}\n{{\"include\": \"library.source.jsonl\", \"sources\": [{{\"local\": \"{}\"}}]}}\n",
+        lib.to_string_lossy().replace('\\', "/")
+    );
+    write(&ws.join("workspace.source.jsonl"), list.as_bytes());
+    let old = ws.join("index-old");
+    index::build(&g, &options(&ws, &old, T1), None).unwrap();
+    // the index of the run that is killed: one more object, seen first at T2
+    let second = draft("b");
+    let new = ws.join("index-new");
+    copy_tree(&old, &new);
+    index::build(&g, &options(&ws, &new, T2), None).unwrap();
+    assert_eq!(object(&new, &second)["first_seen"], at(T2));
+    let entries = ["index.json", "libraries", "objects", "problems.jsonl", "state.json"];
+    for placed in [0, 2, 4] {
+        let out = ws.join(format!("index-{placed}"));
+        copy_tree(&old, &out);
+        let from = ws.join(format!("index-new-{placed}"));
+        copy_tree(&new, &from);
+        // as the killed run left it: every old entry set aside, the first new ones in place, the
+        // others still in its temporary directory, which says its new index is whole there
+        let tmp = out.join(".toa-tmp-1-dead-0");
+        std::fs::create_dir_all(tmp.join(".old")).unwrap();
+        for (i, e) in entries.iter().enumerate() {
+            std::fs::rename(out.join(e), tmp.join(".old").join(e)).unwrap();
+            std::fs::rename(from.join(e), if i < placed { out.join(e) } else { tmp.join(e) }).unwrap();
+        }
+        write(&tmp.join(".ready"), b"");
+        index::build(&g, &options(&ws, &out, T3), None).unwrap();
+        assert_eq!(object(&out, &second)["first_seen"], at(T2), "{placed} placed: the new index finished");
+        assert_eq!(object(&out, &first)["first_seen"], at(T1), "{placed} placed");
+        let left: Vec<String> = std::fs::read_dir(&out)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with(".toa-tmp"))
+            .collect();
+        assert!(left.is_empty(), "{placed} placed: {left:?}");
+    }
+}
+
+/// Two copies of one name in one library, each with its own cross-check hash, read from its files
+/// every run (code review E3, codex-3): a hash the last run kept is never taken for the files of a
+/// place, which may have changed in place with their SHA-1 kept. Two different hashes cannot be
+/// made without a collision of SHA-1, so the hash of one copy is changed in the state the next run
+/// reads, as a run that read another file there would have kept it: the next run reads it again,
+/// and finds one hash. (The alarm of two hashes of one name, in one library as in two, is
+/// `index::tests::two_hashes_of_one_name_by_place`.)
+#[test]
+fn two_copies_in_one_library_hashed_each() {
+    let home = temp("copies-home");
+    let lib = temp("copies-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    write(&lib.join("doc/d/doc_draft-d/toa.yaml"), b"toa: 1\ntype: doc\ntitle: D\nlicense: MIT\n");
+    write(&lib.join("doc/d/doc_draft-d/README.md"), b"d\n");
+    seal::seal(&g, &lib.join("doc/d"), &SealOptions::default()).unwrap();
+    let d = dir_named(&lib.join("doc/d"), "doc_");
+    copy_tree(&lib.join(format!("doc/d/{d}")), &lib.join(format!("again/{d}")));
+    let ws = temp("copies-ws");
+    let list = format!(
+        "{{\"toa\": \"source/2\"}}\n{{\"include\": \"library.source.jsonl\", \"sources\": [{{\"local\": \"{}\"}}]}}\n",
+        lib.to_string_lossy().replace('\\', "/")
+    );
+    write(&ws.join("workspace.source.jsonl"), list.as_bytes());
+    let out = ws.join("index");
+    let alarms = |out: &Path| read_json(&out.join("index.json"))["alarms"].clone();
+    index::build(&g, &options(&ws, &out, T1), None).unwrap();
+    assert_eq!(alarms(&out), json!([]));
+    let sha = object(&out, &d)["sha256"].clone();
+    assert!(sha.is_string(), "{sha}");
+    // the copy under again/ hashed otherwise
+    let state = out.join("state.json");
+    let mut v = read_json(&state);
+    let mut changed = 0;
+    for l in v["libraries"].as_object_mut().unwrap().values_mut() {
+        for loc in l["locations"].as_array_mut().unwrap() {
+            if loc["path"].as_str().unwrap().starts_with("again/") {
+                loc["sha256"] = "0".repeat(64).into();
+                changed += 1;
+            }
+        }
+    }
+    assert_eq!(changed, 1, "{v}");
+    write(&state, (v.to_string() + "\n").as_bytes());
+    index::build(&g, &options(&ws, &out, T2), None).unwrap();
+    assert_eq!(alarms(&out), json!([]), "the hash kept is not taken: the files are read again");
+    let v = read_json(&state);
+    let hashes: Vec<&Value> = v["libraries"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|l| l["locations"].as_array().unwrap())
+        .map(|l| &l["sha256"])
+        .collect();
+    assert_eq!(hashes, vec![&sha, &sha], "each copy, read again");
+    assert_eq!(object(&out, &d)["valid"], true);
+}
+
+/// A `state.json` whose names are not object names (code review E9, codex-7): a library not read
+/// this time is kept from it, and a name that is no object name is left out of it and said, never
+/// a panic where the index is written.
+#[test]
+fn a_state_with_names_that_are_not_names() {
+    let home = temp("badstate-home");
+    let lib = temp("badstate-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    support::ifc_draft(&lib.join("ifc/a/ifc_draft-x"), "a");
+    seal::seal(&g, &lib.join("ifc/a"), &SealOptions::default()).unwrap();
+    let ws = temp("badstate-ws");
+    let list = format!(
+        "{{\"toa\": \"source/2\"}}\n{{\"include\": \"library.source.jsonl\", \"sources\": [{{\"local\": \"{}\"}}]}}\n",
+        lib.to_string_lossy().replace('\\', "/")
+    );
+    write(&ws.join("workspace.source.jsonl"), list.as_bytes());
+    let out = ws.join("index");
+    let r = index::build(&g, &options(&ws, &out, T1), None).unwrap();
+    assert_eq!(r.objects, 1);
+    let state = out.join("state.json");
+    let mut v = read_json(&state);
+    for l in v["libraries"].as_object_mut().unwrap().values_mut() {
+        let mut bad = l["locations"][0].clone();
+        bad["name"] = "ifc_".into();
+        l["locations"].as_array_mut().unwrap().push(bad);
+    }
+    v["seen"]["x"] = "2026-11-18T11:06:40Z".into();
+    write(&state, (v.to_string() + "\n").as_bytes());
+    // the library is not there this time: what was read of it last time is kept
+    let away = temp("badstate-away");
+    std::fs::rename(&lib, away.join("library")).unwrap();
+    let r = index::build(&g, &options(&ws, &out, T2), None).unwrap();
+    assert_eq!(r.objects, 1, "the good name kept, the bad one left out");
+    assert!(
+        r.dates_lost.as_deref().is_some_and(|w| w.contains("ifc_") && w.contains("state.json")),
+        "{:?}",
+        r.dates_lost
+    );
+}
+
+/// The git of [`a_listing_that_fails_once_is_not_read`]: fetching from the library's address goes
+/// to a repository on this machine, and the first listing of a tree fails.
+struct FirstListingFails {
+    inner: Box<dyn toa_repo::git::Git>,
+    to: String,
+    fail: std::cell::Cell<bool>,
+}
+
+impl toa_repo::git::Git for FirstListingFails {
+    fn toplevel(&self, dir: &Path) -> toa_repo::git::Result<Option<std::path::PathBuf>> {
+        self.inner.toplevel(dir)
+    }
+    fn git_dir(&self, dir: &Path) -> toa_repo::git::Result<std::path::PathBuf> {
+        self.inner.git_dir(dir)
+    }
+    fn object_format(&self, repo: &Path) -> toa_repo::git::Result<String> {
+        self.inner.object_format(repo)
+    }
+    fn resolve_commit(&self, repo: &Path, rev: &str) -> toa_repo::git::Result<Option<String>> {
+        self.inner.resolve_commit(repo, rev)
+    }
+    fn object_at(&self, repo: &Path, commit: &str, path: &str) -> toa_repo::git::Result<Option<String>> {
+        self.inner.object_at(repo, commit, path)
+    }
+    fn is_ancestor(&self, repo: &Path, ancestor: &str, descendant: &str) -> toa_repo::git::Result<bool> {
+        self.inner.is_ancestor(repo, ancestor, descendant)
+    }
+    fn list_tree(
+        &self,
+        repo: &Path,
+        tree_ish: &str,
+        max: usize,
+    ) -> toa_repo::git::Result<Vec<toa_repo::git::ListEntry>> {
+        if self.fail.replace(false) {
+            return Err(toa_repo::git::GitError::Unreadable("the listing, this once".into()));
+        }
+        self.inner.list_tree(repo, tree_ish, max)
+    }
+    fn object_size(&self, repo: &Path, id: &str) -> toa_repo::git::Result<Option<u64>> {
+        self.inner.object_size(repo, id)
+    }
+    fn read_blob(&self, repo: &Path, id: &str, max: u64) -> toa_repo::git::Result<Vec<u8>> {
+        self.inner.read_blob(repo, id, max)
+    }
+    fn close_repository(&self, repo: &Path) {
+        self.inner.close_repository(repo);
+    }
+    fn tree_of_dir(&self, root: &Path, rel: &str) -> toa_repo::git::Result<toa_repo::git::DirTree> {
+        self.inner.tree_of_dir(root, rel)
+    }
+    fn init_bare(&self, dir: &Path) -> toa_repo::git::Result<()> {
+        self.inner.init_bare(dir)
+    }
+    fn fetch(
+        &self,
+        repo: &Path,
+        address: &str,
+        wants: &[&str],
+        depth: toa_repo::git::Depth,
+    ) -> toa_repo::git::Result<()> {
+        assert_eq!(address, "https://example.org/lib.git");
+        self.inner.fetch(repo, &self.to, wants, depth)
+    }
+}
+
+/// A library given by address whose listing fails the first time it is read (codex-s1): it is
+/// not read this time, as when every listing fails, and never counted better than a run where
+/// the listing is read: an object whose files do not hash to its name is never valid.
+#[test]
+fn a_listing_that_fails_once_is_not_read() {
+    let home = temp("index9-home");
+    let lib = temp("index9-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    for m in ["p", "q"] {
+        support::ifc_draft(&lib.join(format!("ifc/{m}/ifc_draft-a")), m);
+        seal::seal(&g, &lib.join(format!("ifc/{m}")), &SealOptions::default()).unwrap();
+    }
+    let good = dir_named(&lib.join("ifc/p"), "ifc_");
+    let bad = dir_named(&lib.join("ifc/q"), "ifc_");
+    // its files changed after it was sealed: its name is not their hash
+    write(&lib.join(format!("ifc/q/{bad}/ifc.yaml")), b"module: q\npins:\n- {name: b}\n");
+    support::commit_all(&home, &lib, "lib");
+    let ws = temp("index9-ws");
+    write(
+        &ws.join("workspace.source.jsonl"),
+        b"{\"toa\": \"source/2\"}\n{\"include\": \"library.source.jsonl\", \"group\": \"lib\", \"sources\": [{\"git\": \"https://example.org/lib.git\"}]}\n",
+    );
+    let run = |fail: bool, out: &str| {
+        let git = FirstListingFails {
+            inner: support::reader(&home),
+            to: lib.to_string_lossy().replace('\\', "/"),
+            fail: std::cell::Cell::new(fail),
+        };
+        let mut o = options(&ws, &ws.join(out), T1);
+        o.offline = false;
+        o.allowed.insert("example.org".into());
+        index::build(&git, &o, None).unwrap()
+    };
+    let r = run(false, "read");
+    assert_eq!((r.objects, r.valid), (2, 1), "{:?}", r.problems);
+    assert_eq!(object(&ws.join("read"), &good)["valid"], true);
+    assert_eq!(object(&ws.join("read"), &bad)["valid"], false);
+    let r = run(true, "failed");
+    assert!(r.valid <= 1, "never better than a run that reads the listing: {} valid", r.valid);
+    let un: Vec<&str> = r.unreadable().iter().map(|l| l.key.as_str()).collect();
+    assert_eq!(un, ["lib"], "{:?}", r.problems);
+    assert_eq!((r.objects, r.valid), (0, 0), "nothing was read of it before");
+    let lj = read_json(&ws.join("failed/libraries/lib.json"));
+    assert_eq!(lj["readable"], false, "{lj}");
+    assert_eq!(lj["problems"][0]["code"], "E_LIB_LISTING", "{lj}");
+}
+
+/// The directory of the index cannot be read (codex-s9): a run killed while it put its index in
+/// place may have left an index there, so the run stops and says so, and leaves it. Root reads
+/// any directory, so where the directory can still be read the test has nothing to show.
+#[cfg(unix)]
+#[test]
+fn an_index_directory_that_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let ws = temp("index10-ws");
+    write(&ws.join("workspace.source.jsonl"), b"{\"toa\": \"source/2\"}\n");
+    let out = ws.join("index");
+    index::build(&support::system_git(&ws), &options(&ws, &out, T1), None).unwrap();
+    write(&out.join(".toa-tmp-1-dead-0/.old/state.json"), b"older\n");
+    std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let readable = std::fs::read_dir(&out).is_ok();
+    let r = (!readable).then(|| index::build(&support::system_git(&ws), &options(&ws, &out, T2), None));
+    std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let Some(r) = r else { return };
+    let said = r.expect_err("a directory not read is not one without leftovers");
+    assert!(said.contains("cannot be looked for"), "{said}");
+    assert_eq!(std::fs::read(out.join(".toa-tmp-1-dead-0/.old/state.json")).unwrap(), b"older\n");
 }

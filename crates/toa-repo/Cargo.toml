@@ -11,14 +11,16 @@ publish.workspace = true
 [features]
 default = ["builtin-git"]
 # gitoxide compiled in, used when the system git is missing or too old (docs/lines/tools.md 9)
-builtin-git = ["dep:gix", "dep:reqwest"]
+builtin-git = ["dep:gix", "dep:reqwest", "dep:rustls"]
 
 [dependencies]
 toa-core.workspace = true
 toa-types.workspace = true
-gix = { version = "0.91", default-features = false, features = ["sha1", "blocking-http-transport-reqwest-rust-tls"], optional = true }
-# the HTTP client gitoxide uses, to give it the user's proxy and certificates
-reqwest = { version = "0.13", default-features = false, features = ["blocking"], optional = true }
+gix = { version = "0.91", default-features = false, features = ["sha1", "blocking-http-transport-reqwest"], optional = true }
+# the HTTP client gitoxide uses, to give it the user's proxy and certificates; its TLS is rustls
+# with the ring provider, which builds without CMake or NASM (code review A3)
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
 serde_json.workspace = true
 serde.workspace = true
 regex.workspace = true
@@ -30,3 +32,6 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
+
+[lints]
+workspace = true

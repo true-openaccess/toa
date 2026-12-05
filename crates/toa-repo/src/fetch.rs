@@ -249,13 +249,13 @@ fn write_new(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
     r
 }
 
-pub fn copy_dir(from: &Path, name: &str, parent: &Path) -> Result<PathBuf, Vec<Problem>> {
+pub(crate) fn copy_dir(from: &Path, name: &str, parent: &Path) -> Result<PathBuf, Vec<Problem>> {
     let c = crate::fs::read_dir(from).map_err(|e| vec![Problem::error("E_FETCH_WRITE", "7.3", name, e.to_string())])?;
     copy_contents(&c, name, parent)
 }
 
 /// Write a previously verified snapshot of a local object.
-pub fn copy_contents(c: &crate::fs::DirContents, name: &str, parent: &Path) -> Result<PathBuf, Vec<Problem>> {
+pub(crate) fn copy_contents(c: &crate::fs::DirContents, name: &str, parent: &Path) -> Result<PathBuf, Vec<Problem>> {
     let p = |m: String| vec![Problem::error("E_FETCH_WRITE", "7.3", name, m)];
     std::fs::create_dir_all(parent).map_err(|e| p(e.to_string()))?;
     let tmp = crate::tmp::name_in(parent).map_err(|e| p(e.to_string()))?;
@@ -299,8 +299,8 @@ pub struct Workspace {
 
 /// The libraries of a workspace list that others can reach: include lines with a `git` address
 /// and a local checkout. For each, the directory, the address and the publication branch.
-pub fn reachable_libraries(w: &Workspace) -> Vec<(PathBuf, String, String)> {
-    let base = w.file.parent().map(Path::to_path_buf).unwrap_or_default();
+pub(crate) fn reachable_libraries(w: &Workspace) -> Vec<(PathBuf, String, String)> {
+    let base = list_base(&w.file);
     let mut out = Vec::new();
     for l in &w.lines {
         let Line::Include(i) = l else { continue };
@@ -325,7 +325,7 @@ pub fn reachable_libraries(w: &Workspace) -> Vec<(PathBuf, String, String)> {
 /// local checkout: a `git` source with the address and the path of the object in the checkout,
 /// without a commit (5.3, step 2). Only the directory is read, never git: whether an object is
 /// published there is for the user and git to say (6.3).
-pub fn places_in_checkouts(w: &Workspace) -> BTreeMap<String, Vec<Source>> {
+pub(crate) fn places_in_checkouts(w: &Workspace) -> BTreeMap<String, Vec<Source>> {
     let mut out: BTreeMap<String, Vec<Source>> = BTreeMap::new();
     for (dir, address, _) in reachable_libraries(w) {
         let Ok(scan) = crate::seal::scan(&dir) else { continue };
@@ -355,7 +355,7 @@ pub fn find_workspace(start: &Path) -> (Option<PathBuf>, Vec<PathBuf>) {
 
 /// Whether a file is in a library: its directory, or one above it, holds `library.source.jsonl`
 /// (6.1). A list in a library is the library's, whatever its name.
-pub fn in_library(file: &Path) -> bool {
+pub(crate) fn in_library(file: &Path) -> bool {
     let abs = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
     abs.ancestors().skip(1).any(|d| d.join(source::LIBRARY_LIST).is_file())
 }
@@ -389,7 +389,7 @@ impl WorkspaceFile {
 }
 
 /// A path made absolute without the verbatim prefix `\\?\` of Windows, which users never write.
-pub fn plain_absolute(p: &Path) -> PathBuf {
+pub(crate) fn plain_absolute(p: &Path) -> PathBuf {
     let a = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
     match a.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
         Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
@@ -401,7 +401,7 @@ pub fn plain_absolute(p: &Path) -> PathBuf {
 /// lines (library checkouts and directories of lists) and the directories holding the objects its
 /// object lines give by `local` sources. Where objects are looked for first (7.3).
 pub fn local_dirs(w: &Workspace) -> Vec<PathBuf> {
-    let base = w.file.parent().map(Path::to_path_buf).unwrap_or_default();
+    let base = list_base(&w.file);
     let at = |p: &str| if source::is_absolute_local(p) { PathBuf::from(p) } else { base.join(p) };
     let mut out: Vec<PathBuf> = Vec::new();
     for l in &w.lines {
@@ -433,9 +433,43 @@ pub fn local_dirs(w: &Workspace) -> Vec<PathBuf> {
     out
 }
 
+/// The directory the `include` and `local` paths of a list on this machine are relative to (5.1):
+/// for a list in a library (the library list, its volumes, the list beside an object, any other
+/// list in it) the root of the library, the nearest directory at or above the list that holds
+/// `library.source.jsonl`; for any other list, the directory of the list. A volume or a list
+/// beside an object not yet in a library with a library list: the directory above `library.source/`,
+/// or the nearest one holding what a library's root holds (6.1), else its own (code review E1).
+pub(crate) fn list_base(file: &Path) -> PathBuf {
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    if !is_others_list(file) {
+        return dir;
+    }
+    // the path as written first, so that what is shown keeps the form the user gave
+    let holds = |d: &Path, f: &str| {
+        let at = if d.as_os_str().is_empty() { Path::new(".") } else { d };
+        at.join(f).is_file()
+    };
+    if let Some(root) = file.ancestors().skip(1).find(|d| holds(d, source::LIBRARY_LIST)) {
+        return root.to_path_buf();
+    }
+    let abs = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
+    if let Some(root) = abs.ancestors().skip(1).find(|d| d.join(source::LIBRARY_LIST).is_file()) {
+        return root.to_path_buf();
+    }
+    let in_volumes =
+        dir.file_name().and_then(|d| d.to_str()).is_some_and(|d| d.eq_ignore_ascii_case(source::LIBRARY_VOLUMES));
+    if in_volumes {
+        return dir.parent().map(Path::to_path_buf).unwrap_or_default();
+    }
+    abs.ancestors()
+        .skip(1)
+        .find(|d| d.join(".gitattributes").is_file() || d.join(".git").exists())
+        .map_or(dir, Path::to_path_buf)
+}
+
 /// Whether a list is a library's, by its name: a library list, one of its volumes, or the list
 /// beside an object (5.1, 5.2). None of them holds file lines.
-pub fn is_library_list(file: &Path) -> bool {
+pub(crate) fn is_library_list(file: &Path) -> bool {
     // without regard to case: Windows and macOS open `Library.source.jsonl` as the same file
     let leaf = file.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
     let in_volumes = file
@@ -499,7 +533,7 @@ fn local_files(
             return;
         }
     };
-    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    let dir = list_base(file);
     let r = source::read(&bytes, false, Kind::Local, source::MAX_VOLUME, &file.display().to_string());
     if !library {
         for l in &r.lines {
@@ -567,7 +601,7 @@ pub fn local_objects(file: &Path) -> (Vec<(source::ObjectLine, PathBuf)>, Vec<St
                 return;
             }
         };
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = list_base(file);
         // a library's list on this machine is read as one: its `removed` lines are read (5.2)
         let (kind, limit) = list_kind_of(file);
         let r = source::read(&bytes, false, kind, limit, &file.display().to_string());
@@ -648,6 +682,9 @@ struct GitPlace {
 /// Asks the user whether to connect to a host.
 pub type Ask<'a> = Box<dyn FnMut(&str) -> bool + 'a>;
 
+/// The objects of a library's list fetched, with their places: shared between the lookups.
+type ListRead = std::sync::Arc<BTreeMap<String, Vec<GitPlace>>>;
+
 /// Fetches objects by name (7.3), keeping nothing of its own on the machine
 /// (docs/toa-commands.md 1.2): git fetches into a bare repository made in a temporary directory,
 /// in the directory the objects are written to (or the system's temporary directory when only
@@ -656,8 +693,10 @@ pub struct Fetcher<'a> {
     git: &'a dyn Git,
     /// Where objects already on the machine are found (2.4).
     pub finder: crate::find::Finder,
-    /// The workspace lists: the default one and those given.
-    pub lists: Vec<Workspace>,
+    /// The workspace lists: the default one and those given. Shared, so that looking through
+    /// them while fetching copies none of them (codex-13, gemini-18). Set only by
+    /// [`Fetcher::set_lists`], which drops the index made of them (codex-r4).
+    lists: std::sync::Arc<Vec<Workspace>>,
     /// Libraries given by address (`-w ADDRESS`): taken as included by the workspace list.
     pub addresses: Vec<String>,
     /// Where the temporary repository goes.
@@ -674,22 +713,55 @@ pub struct Fetcher<'a> {
     /// fetched, as `address\nbranch`.
     failed: BTreeSet<String>,
     /// Lists of libraries read in this run: (address, branch:list) -> objects with their places.
-    lists_read: BTreeMap<(String, String), BTreeMap<String, Vec<GitPlace>>>,
+    /// Shared, so that looking a name up in one copies only that name's places (codex-13).
+    lists_read: BTreeMap<(String, String), ListRead>,
     /// Places the source lists beside fetched objects give (7.3: looking further down).
     hints: BTreeMap<String, Vec<GitPlace>>,
     tried: Vec<String>,
     /// What the user should hear of, though nothing failed: file lines left out of lists fetched
     /// from an address (5.1).
     pub warnings: Vec<String>,
-    /// The `dependencies` the lines read cache for objects (5.1).
-    cached: BTreeMap<String, Vec<String>>,
+    /// The `dependencies` the lines of the workspace lists cache for objects (5.1): they go
+    /// when the lists are set anew (codex-s4).
+    cached_listed: BTreeMap<String, Vec<String>>,
+    /// Those the lists of libraries given by address and the lists beside objects fetched
+    /// cache, kept apart from the workspace's, which are taken first (codex-t4).
+    cached_more: BTreeMap<String, Vec<String>>,
     /// The `latest` marks of the library lists read: object, and the library (its address).
     marked: Vec<(String, String)>,
+    /// Where the marks of each object are in `marked`, to add each once without a search
+    /// through all of them.
+    marked_at: std::collections::HashMap<String, Vec<usize>>,
+    /// The lines of each list of `lists` by object name, made once, the first time they are
+    /// needed after the lists are set.
+    line_index: Option<std::sync::Arc<Vec<LineIndex>>>,
     /// The latest commits of branches fetched in this run: (address, branch) -> commit. A head is
     /// fetched once (Gemini R8-33).
     heads: BTreeMap<(String, String), String>,
     /// What the user should hear of what was done, such as a whole library fetched (Fable R8-16).
     pub notes: Vec<String>,
+}
+
+/// The lines of one list by what they are: the object lines of each name, and the include lines,
+/// each in the order of the list.
+#[derive(Default)]
+struct LineIndex {
+    objects: std::collections::HashMap<String, Vec<usize>>,
+    includes: Vec<usize>,
+}
+
+impl LineIndex {
+    fn of(lines: &[Line]) -> LineIndex {
+        let mut ix = LineIndex::default();
+        for (k, l) in lines.iter().enumerate() {
+            match l {
+                Line::Object(o) => ix.objects.entry(o.object.clone()).or_default().push(k),
+                Line::Include(_) => ix.includes.push(k),
+                _ => {}
+            }
+        }
+        ix
+    }
 }
 
 impl Drop for Fetcher<'_> {
@@ -705,7 +777,7 @@ impl<'a> Fetcher<'a> {
         Fetcher {
             git,
             finder,
-            lists: Vec::new(),
+            lists: Default::default(),
             addresses: Vec::new(),
             store_in,
             store: None,
@@ -718,11 +790,29 @@ impl<'a> Fetcher<'a> {
             hints: BTreeMap::new(),
             tried: Vec::new(),
             warnings: Vec::new(),
-            cached: BTreeMap::new(),
+            cached_listed: BTreeMap::new(),
+            cached_more: BTreeMap::new(),
             marked: Vec::new(),
+            marked_at: std::collections::HashMap::new(),
+            line_index: None,
             heads: BTreeMap::new(),
             notes: Vec::new(),
         }
+    }
+
+    /// The workspace lists to look through: the default one and those given. What was made of
+    /// the lists before is dropped (codex-r4): whatever they are now is what is looked through.
+    pub fn set_lists(&mut self, lists: Vec<Workspace>) {
+        self.lists = std::sync::Arc::new(lists);
+        self.line_index = None;
+        // the dependencies the lines of the lists before gave, too (codex-s4); those of the
+        // lists of libraries and of the lists beside objects stay, apart (codex-t4)
+        self.cached_listed.clear();
+    }
+
+    /// The workspace lists looked through.
+    pub fn lists(&self) -> &[Workspace] {
+        &self.lists
     }
 
     /// Inspect catalogues even when every requested object was found locally.
@@ -773,8 +863,8 @@ impl<'a> Fetcher<'a> {
     /// from its address, connecting as fetching does). Each name once, in order.
     pub fn list_objects(&mut self, w: &Workspace) -> Vec<String> {
         let mut out = Vec::new();
-        let base = w.file.parent().map(Path::to_path_buf).unwrap_or_default();
-        self.objects_of(&w.lines, &base, 0, &mut BTreeSet::new(), &mut out);
+        let base = list_base(&w.file);
+        self.objects_of(&w.lines, &base, 0, &mut BTreeSet::new(), &mut out, &mut Default::default());
         out
     }
 
@@ -785,9 +875,10 @@ impl<'a> Fetcher<'a> {
         depth: usize,
         seen: &mut BTreeSet<PathBuf>,
         out: &mut Vec<String>,
+        named: &mut std::collections::HashSet<String>,
     ) {
-        let add = |n: &str, out: &mut Vec<String>| {
-            if !out.iter().any(|x| x == n) {
+        let add = |n: &str, out: &mut Vec<String>, named: &mut std::collections::HashSet<String>| {
+            if named.insert(n.to_string()) {
                 out.push(n.to_string());
             }
         };
@@ -795,9 +886,9 @@ impl<'a> Fetcher<'a> {
             match l {
                 Line::Object(o) if !o.removed => {
                     if let Some(d) = &o.dependencies {
-                        self.cached.entry(o.object.clone()).or_insert_with(|| d.clone());
+                        self.cached_listed.entry(o.object.clone()).or_insert_with(|| d.clone());
                     }
-                    add(&o.object, out)
+                    add(&o.object, out, named)
                 }
                 Line::Include(i) if depth < source::MAX_INCLUDE_DEPTH => {
                     let mut files: Vec<PathBuf> = Vec::new();
@@ -816,7 +907,7 @@ impl<'a> Fetcher<'a> {
                                 if let Some(found) = self.list_of(git, &b, &i.include, depth + 1) {
                                     fetched = true;
                                     for n in found.keys() {
-                                        add(n, out);
+                                        add(n, out, named);
                                     }
                                 }
                             }
@@ -838,18 +929,12 @@ impl<'a> Fetcher<'a> {
                         let (kind, limit) = list_kind_of(&f);
                         let kind = if kind == Kind::Local { Kind::Other } else { kind };
                         let r = source::read(&bytes, false, kind, limit, &f.display().to_string());
-                        let dir = f.parent().map(Path::to_path_buf).unwrap_or_default();
-                        self.objects_of(&r.lines, &dir, depth + 1, seen, out);
+                        self.objects_of(&r.lines, &list_base(&f), depth + 1, seen, out, named);
                     }
                 }
                 _ => {}
             }
         }
-    }
-
-    /// The `dependencies` a list read caches for an object (5.1), when one does.
-    pub fn cached_dependencies(&self, name: &str) -> Option<Vec<String>> {
-        self.cached.get(name).cloned()
     }
 
     /// Where an object is, without fetching it (`toa source`): on this machine (2.4), else the
@@ -867,7 +952,12 @@ impl<'a> Fetcher<'a> {
         self.tried.extend(rejected);
         if let Some(p) = self.places(name).into_iter().next() {
             let source = Source::Git { git: p.address.clone(), commit: p.commit.clone(), path: p.path.clone() };
-            return Ok(Located::There { from: p.address, source, dependencies: self.cached.get(name).cloned() });
+            return Ok(Located::There {
+                from: p.address,
+                source,
+                // the workspace lists first, as a new `Fetcher` reads them first (codex-t4)
+                dependencies: self.cached_listed.get(name).or_else(|| self.cached_more.get(name)).cloned(),
+            });
         }
         Err(FetchError::NotFound { tried: self.tried.clone(), denied: self.denied() })
     }
@@ -939,9 +1029,17 @@ impl<'a> Fetcher<'a> {
     /// beside the objects fetched so far say (7.3, 8.1).
     fn places(&mut self, name: &str) -> Vec<GitPlace> {
         let mut out = Vec::new();
-        let lists: Vec<Workspace> = self.lists.clone();
-        for ws in &lists {
-            self.places_in(ws, name, &mut out);
+        let lists = self.lists.clone();
+        let index = match &self.line_index {
+            Some(i) => i.clone(),
+            None => {
+                let i = std::sync::Arc::new(lists.iter().map(|w| LineIndex::of(&w.lines)).collect::<Vec<_>>());
+                self.line_index = Some(i.clone());
+                i
+            }
+        };
+        for (ws, ix) in lists.iter().zip(index.iter()) {
+            self.places_in(ws, ix, name, &mut out);
         }
         for a in self.addresses.clone() {
             if let Some(found) = self.list_of(&a, crate::library::DEFAULT_BRANCH, source::LIBRARY_LIST, 0) {
@@ -962,41 +1060,52 @@ impl<'a> Fetcher<'a> {
         out
     }
 
-    fn places_in(&mut self, ws: &Workspace, name: &str, out: &mut Vec<GitPlace>) {
+    /// Mark `object` latest in `library`, unless a mark of it says that library already, as
+    /// `same` compares them.
+    fn mark(&mut self, object: &str, library: &str, same: impl Fn(&str, &str) -> bool) {
+        let at = self.marked_at.entry(object.to_string()).or_default();
+        if at.iter().any(|&k| same(&self.marked[k].1, library)) {
+            return;
+        }
+        at.push(self.marked.len());
+        self.marked.push((object.to_string(), library.to_string()));
+    }
+
+    fn places_in(&mut self, ws: &Workspace, index: &LineIndex, name: &str, out: &mut Vec<GitPlace>) {
         let mut seen = BTreeSet::new();
         if let Ok(k) = std::fs::canonicalize(&ws.file) {
             seen.insert(k);
         }
-        self.places_of(&ws.lines, &ws.file, 0, &mut seen, name, out);
+        self.places_of(&ws.lines, Some(index), &ws.file, 0, &mut seen, name, out);
     }
 
     /// The git places of `name` in these lines of a list on this machine, and in the lists they
     /// include: on this machine, by an include line without sources or by `local` sources, read
     /// here; a library's list fetched from its address (5.1).
+    /// `index`, when given, is the index of `lines`: only the lines of `name`, and the include
+    /// lines, are looked at.
+    #[allow(clippy::too_many_arguments)]
     fn places_of(
         &mut self,
         lines: &[Line],
+        index: Option<&LineIndex>,
         file: &Path,
         depth: usize,
         seen: &mut BTreeSet<PathBuf>,
         name: &str,
         out: &mut Vec<GitPlace>,
     ) {
-        let base = file.parent().unwrap_or(Path::new("."));
-        let local_label = if name.is_empty() && is_library_list(file) {
-            let library = if base.ends_with(source::LIBRARY_VOLUMES) { base.parent().unwrap_or(base) } else { base };
-            Some(crate::seal::shown(library))
-        } else {
-            None
+        let base = &list_base(file);
+        let local_label = if name.is_empty() && is_library_list(file) { Some(crate::seal::shown(base)) } else { None };
+        let of_name: Box<dyn Iterator<Item = &Line>> = match index {
+            Some(ix) if !name.is_empty() => Box::new(ix.objects.get(name).into_iter().flatten().map(|&k| &lines[k])),
+            _ => Box::new(lines.iter()),
         };
-        for l in lines {
+        for l in of_name {
             if let Line::Object(o) = l {
                 if let Some(library) = &local_label {
                     if o.latest && !o.removed {
-                        let mark = (o.object.clone(), library.clone());
-                        if !self.marked.contains(&mark) {
-                            self.marked.push(mark);
-                        }
+                        self.mark(&o.object, library, |a, b| a == b);
                     }
                 }
                 // an object a library's list marks removed is not looked for there (5.2)
@@ -1004,7 +1113,7 @@ impl<'a> Fetcher<'a> {
                     continue;
                 }
                 if let Some(d) = &o.dependencies {
-                    self.cached.entry(o.object.clone()).or_insert_with(|| d.clone());
+                    self.cached_listed.entry(o.object.clone()).or_insert_with(|| d.clone());
                 }
                 for s in &o.sources {
                     if let Source::Git { git, commit, path } = s {
@@ -1018,7 +1127,11 @@ impl<'a> Fetcher<'a> {
                 }
             }
         }
-        for l in lines {
+        let includes: Box<dyn Iterator<Item = &Line>> = match index {
+            Some(ix) => Box::new(ix.includes.iter().map(|&k| &lines[k])),
+            None => Box::new(lines.iter()),
+        };
+        for l in includes {
             let Line::Include(inc) = l else { continue };
             let branch = inc.branch.clone().unwrap_or_else(|| crate::library::DEFAULT_BRANCH.into());
             let mut files: Vec<PathBuf> = Vec::new();
@@ -1053,7 +1166,7 @@ impl<'a> Fetcher<'a> {
                 let (kind, limit) = list_kind_of(&f);
                 let kind = if kind == Kind::Local { Kind::Other } else { kind };
                 let r = source::read(&bytes, false, kind, limit, &f.display().to_string());
-                self.places_of(&r.lines, &f, depth + 1, seen, name, out);
+                self.places_of(&r.lines, None, &f, depth + 1, seen, name, out);
             }
         }
     }
@@ -1121,13 +1234,7 @@ impl<'a> Fetcher<'a> {
     /// The objects of a library's list fetched from an address: the latest commit of the
     /// branch is fetched, and only the list (and the lists it includes from the same library)
     /// read, its size looked at first (7.3).
-    fn list_of(
-        &mut self,
-        address: &str,
-        branch: &str,
-        include: &str,
-        depth: usize,
-    ) -> Option<BTreeMap<String, Vec<GitPlace>>> {
+    fn list_of(&mut self, address: &str, branch: &str, include: &str, depth: usize) -> Option<ListRead> {
         let key = (address.to_string(), format!("{branch}:{include}"));
         if let Some(l) = self.lists_read.get(&key) {
             return Some(l.clone());
@@ -1161,6 +1268,7 @@ impl<'a> Fetcher<'a> {
         self.heads.insert((address.to_string(), branch.to_string()), commit.clone());
         let mut out: BTreeMap<String, Vec<GitPlace>> = BTreeMap::new();
         self.read_list(&store, address, branch, &commit, include, depth, &mut out, &mut BTreeSet::new());
+        let out = std::sync::Arc::new(out);
         self.lists_read.insert(key, out.clone());
         Some(out)
     }
@@ -1195,11 +1303,10 @@ impl<'a> Fetcher<'a> {
                 Line::File(_) => {}
                 Line::Object(o) if !o.removed => {
                     if let Some(d) = &o.dependencies {
-                        self.cached.entry(o.object.clone()).or_insert_with(|| d.clone());
+                        self.cached_more.entry(o.object.clone()).or_insert_with(|| d.clone());
                     }
-                    if o.latest && !self.marked.iter().any(|(n, a)| *n == o.object && source::same_address(a, address))
-                    {
-                        self.marked.push((o.object.clone(), address.to_string()));
+                    if o.latest {
+                        self.mark(&o.object, address, source::same_address);
                     }
                     for s in o.sources.iter().take(source::MAX_SOURCES) {
                         let place = match s {
@@ -1231,8 +1338,8 @@ impl<'a> Fetcher<'a> {
                     for s in i.sources.iter().take(source::MAX_SOURCES) {
                         if let Source::Git { git, .. } = s {
                             if let Some(more) = self.list_of(git, &b, &i.include, depth + 1) {
-                                for (k, v) in more {
-                                    out.entry(k).or_default().extend(v);
+                                for (k, v) in more.iter() {
+                                    out.entry(k.clone()).or_default().extend(v.iter().cloned());
                                 }
                             }
                         }
@@ -1274,7 +1381,7 @@ impl<'a> Fetcher<'a> {
         }
         for o in source::merged_objects(&r.lines) {
             if let Some(d) = &o.dependencies {
-                self.cached.entry(o.object.clone()).or_insert_with(|| d.clone());
+                self.cached_more.entry(o.object.clone()).or_insert_with(|| d.clone());
             }
             for s in o.sources.iter().take(source::MAX_SOURCES) {
                 if let Source::Git { git, commit, path } = s {
@@ -1589,6 +1696,52 @@ mod tests {
             assert!(is_library_list(Path::new(f)), "{f}");
         }
         assert!(!is_library_list(Path::new("w/workspace.source.jsonl")));
+    }
+
+    /// Lists set anew are looked through as they are now, never by what was made of the lists
+    /// before (codex-r4, codex-s4, gemini-s2): the index of their lines, which went by where
+    /// the lists were in memory, and the dependencies their lines cache. Between one list and
+    /// the next the line of the name moves, its address and dependencies change, its
+    /// dependencies go, and the name itself goes.
+    #[test]
+    fn lists_set_anew_are_looked_through() {
+        let d = std::env::temp_dir().join(format!("toa-fetch-lists-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let n = format!("doc_{}", "1".repeat(40));
+        let m = format!("doc_{}", "3".repeat(40));
+        let line = |name: &str, host: &str, deps: Option<&str>| {
+            let deps = deps.map(|x| format!(", \"dependencies\": [\"doc_{}\"]", x.repeat(40))).unwrap_or_default();
+            format!(
+                "{{\"object\": \"{name}\", \"sources\": [{{\"git\": \"https://{host}/x.git\", \"commit\": \"{}\"}}]{deps}}}\n",
+                "2".repeat(40)
+            )
+        };
+        let list = |k: usize, lines: &[String]| {
+            let f = d.join(format!("{k}.source.jsonl"));
+            std::fs::write(&f, format!("{{\"toa\": \"source/2\"}}\n{}", lines.concat())).unwrap();
+            read_workspace(&f).unwrap()
+        };
+        let g = crate::git::SystemGit::new();
+        let mut f = Fetcher::new(&g, crate::find::Finder::new(Vec::new(), Vec::new()), d.clone());
+        let at = |f: &mut Fetcher, name: &str| match f.locate(name) {
+            Ok(Located::There { from, dependencies, .. }) => Some((from, dependencies)),
+            _ => None,
+        };
+        let deps = |x: &str| Some(vec![format!("doc_{}", x.repeat(40))]);
+        let a = |h: &str| format!("https://{h}/x.git");
+        // the name on the first line, then on the second, then without dependencies, then gone
+        f.set_lists(vec![list(0, &[line(&n, "a.example", Some("4"))])]);
+        assert_eq!(at(&mut f, &n), Some((a("a.example"), deps("4"))));
+        f.set_lists(vec![list(1, &[line(&m, "c.example", None), line(&n, "b.example", Some("5"))])]);
+        assert_eq!(at(&mut f, &n), Some((a("b.example"), deps("5"))));
+        f.set_lists(vec![list(2, &[line(&n, "a.example", None)])]);
+        assert_eq!(at(&mut f, &n), Some((a("a.example"), None)));
+        f.set_lists(vec![list(3, &[line(&m, "c.example", Some("6"))])]);
+        assert_eq!(at(&mut f, &n), None);
+        assert_eq!(at(&mut f, &m), Some((a("c.example"), deps("6"))));
+        drop(f);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

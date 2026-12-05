@@ -1,6 +1,6 @@
 {
   "toa CLI": "toa 工具",
-  "Download, build, and use toa 0.2.1 and its type tools, the reference CLI for TOA 0.2.": "下载、编译与使用 TOA 0.2 参考工具 toa 0.2.1 及各类型工具。",
+  "Download, build, and use toa 0.2.2 and its type tools, the reference CLI for TOA 0.2.": "下载、编译与使用 TOA 0.2 参考工具 toa 0.2.2 及各类型工具。",
   "TOA home": "TOA 首页",
   "Pages": "页面",
   "Download and install": "下载与安装",
@@ -14,8 +14,8 @@
   "Reference tool": "参考工具",
   "<code>toa</code> CLI": "参考工具 <code>toa</code>",
   "Core <code>toa</code> binary and eight type tools (<code>toa-ifc</code> … <code>toa-lib</code>) for Windows, Linux, and macOS implementing TOA 0.2. Organizes, verifies, seals, fetches, checks, and assembles objects without running simulations. MIT-licensed.": "核心工具 <code>toa</code> 与八个类型工具（<code>toa-ifc</code> … <code>toa-lib</code>），支持 Windows / Linux / macOS，实现 TOA 0.2 的组织、核对、定稿、取对象、检查与组装，不运行仿真（MIT 许可）。",
-  "Download v0.2.1": "下载 v0.2.1",
-  "Prebuilt archives are published on <a href=\"https://github.com/true-openaccess/toa/releases/tag/v0.2.1\">GitHub Releases (<code>v0.2.1</code>)</a>. Each archive contains <code>toa</code>, all eight type tools (<code>toa-ifc</code>, <code>toa-ckt</code>, <code>toa-tbn</code>, <code>toa-tpl</code>, <code>toa-evd</code>, <code>toa-adp</code>, <code>toa-doc</code>, <code>toa-lib</code>), <code>LICENSE</code>, <code>README.md</code>, <code>CHANGELOG.md</code>, and <code>THIRD-PARTY-LICENSES.txt</code>.": "预编译压缩包发布在 <a href=\"https://github.com/true-openaccess/toa/releases/tag/v0.2.1\">GitHub Releases（<code>v0.2.1</code>）</a>。每个包内含 <code>toa</code>、全部八个类型工具（<code>toa-ifc</code>、<code>toa-ckt</code>、<code>toa-tbn</code>、<code>toa-tpl</code>、<code>toa-evd</code>、<code>toa-adp</code>、<code>toa-doc</code>、<code>toa-lib</code>）及 <code>LICENSE</code>、<code>README.md</code>、<code>CHANGELOG.md</code>、<code>THIRD-PARTY-LICENSES.txt</code>。",
+  "Download v0.2.2": "下载 v0.2.2",
+  "Prebuilt archives are published on <a href=\"https://github.com/true-openaccess/toa/releases/tag/v0.2.2\">GitHub Releases (<code>v0.2.2</code>)</a>. Each archive contains <code>toa</code>, all eight type tools (<code>toa-ifc</code>, <code>toa-ckt</code>, <code>toa-tbn</code>, <code>toa-tpl</code>, <code>toa-evd</code>, <code>toa-adp</code>, <code>toa-doc</code>, <code>toa-lib</code>), <code>LICENSE</code>, <code>README.md</code>, <code>CHANGELOG.md</code>, and <code>THIRD-PARTY-LICENSES.txt</code>.": "预编译压缩包发布在 <a href=\"https://github.com/true-openaccess/toa/releases/tag/v0.2.2\">GitHub Releases（<code>v0.2.2</code>）</a>。每个包内含 <code>toa</code>、全部八个类型工具（<code>toa-ifc</code>、<code>toa-ckt</code>、<code>toa-tbn</code>、<code>toa-tpl</code>、<code>toa-evd</code>、<code>toa-adp</code>、<code>toa-doc</code>、<code>toa-lib</code>）及 <code>LICENSE</code>、<code>README.md</code>、<code>CHANGELOG.md</code>、<code>THIRD-PARTY-LICENSES.txt</code>。",
   "Platform": "平台",
   "Archive": "发布包",
   "Linux (x86_64, static musl)": "Linux（x86_64，静态 musl）",

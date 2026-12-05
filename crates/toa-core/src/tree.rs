@@ -127,7 +127,7 @@ pub fn check(entries: &[Entry], source: Source) -> Vec<Problem> {
 
 /// As [`check`], and with the object's prefix its type file `<prefix>.yaml` is a plain file too
 /// (3.1 item 2).
-pub fn check_object(entries: &[Entry], source: Source, prefix: Option<&str>) -> Vec<Problem> {
+pub(crate) fn check_object(entries: &[Entry], source: Source, prefix: Option<&str>) -> Vec<Problem> {
     let type_file = prefix.map(type_file);
     let mut problems = Vec::new();
     let mut err = |code, path: &str, msg: String| problems.push(Problem::error(code, "3.1", path, msg));
@@ -229,8 +229,8 @@ pub fn check_object(entries: &[Entry], source: Source, prefix: Option<&str>) -> 
 mod tests {
     use super::*;
 
-    fn codes(entries: &[Entry], source: Source) -> Vec<&'static str> {
-        check(entries, source).into_iter().map(|p| p.code).collect()
+    fn codes(entries: &[Entry], source: Source) -> Vec<String> {
+        check(entries, source).into_iter().map(|p| p.code.to_string()).collect()
     }
 
     /// A message says what is wrong with the file it names, then the rule: never the rule alone,

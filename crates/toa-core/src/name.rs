@@ -3,11 +3,9 @@
 //! Every test is on the whole string: nothing may come before or after the name, not even a line end.
 
 /// Number of hexadecimal digits of the hash in an object name (2.1).
-pub const HASH_LEN: usize = 40;
+pub(crate) const HASH_LEN: usize = 40;
 /// Number of hexadecimal digits of the form reserved for a later hash algorithm.
-pub const RESERVED_HASH_LEN: usize = 64;
-/// Longest object name: a prefix of 8, the underscore and 40 digits.
-pub const MAX_NAME_LEN: usize = 8 + 1 + HASH_LEN;
+pub(crate) const RESERVED_HASH_LEN: usize = 64;
 
 /// What form a string has. At most one form applies to any string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

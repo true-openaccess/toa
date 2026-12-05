@@ -14,8 +14,9 @@ fn same(dir: &Path) {
     let a = verify_dir(dir).unwrap();
     let b = verify_dir_in_memory(dir).unwrap();
     assert_eq!(a.hash, b.hash, "{}", dir.display());
-    let codes =
-        |v: &toa_core::object::Verified| v.problems.iter().map(|p| (p.code, p.path.clone())).collect::<Vec<_>>();
+    let codes = |v: &toa_core::object::Verified| {
+        v.problems.iter().map(|p| (p.code.clone(), p.path.clone())).collect::<Vec<_>>()
+    };
     assert_eq!(codes(&a), codes(&b), "{}", dir.display());
     assert_eq!(a.manifest, b.manifest);
 }
@@ -38,7 +39,7 @@ fn trees_made_for_the_test() {
     write(&o.join("toa.yaml"), b"toa: 1\ntype: ckt\ntitle: x\n");
     write(&o.join("ckt.yaml"), b"ifc: ifc_0123456789abcdef0123456789abcdef01234567\n");
     // larger than one piece read, with bytes of every value
-    let big: Vec<u8> = (0..(3u32 << 20) + 17).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+    let big: Vec<u8> = (0..(3u32 << 20) + 17).map(|i| (i.wrapping_mul(2654435761) >> 13).to_le_bytes()[0]).collect();
     write(&o.join("data/big.bin"), &big);
     write(&o.join("data/crlf.scs"), b"a\r\nb\r\n");
     write(&o.join("empty.txt"), b"");

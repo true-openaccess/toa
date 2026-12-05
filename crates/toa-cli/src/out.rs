@@ -80,27 +80,31 @@ pub fn guarded(run: impl FnOnce() -> ExitCode) -> ExitCode {
     }
 }
 
-/// `println!` through [`emit`].
-#[macro_export]
+/// `println!` through `out::emit`. For this crate only: `out` is private, so the macro could not
+/// be used outside it, and is not exported (codex-r8).
 macro_rules! outln {
     ($($t:tt)*) => {
         $crate::out::emit(&format!($($t)*))
     };
 }
 
-/// `print!` through [`emit_raw`].
-#[macro_export]
+/// `print!` through `out::emit_raw`; for this crate only, as [`outln!`].
 macro_rules! out_raw {
     ($($t:tt)*) => {
         $crate::out::emit_raw(&format!($($t)*))
     };
 }
 
-/// Whether two problems say the same thing at the same place: the same code, file and key or
-/// line. The core and a type tool check by the same field definition: what both find is said once,
-/// however each words it.
-pub fn same_problem(a: &toa_core::problem::Problem, b: &toa_core::problem::Problem) -> bool {
-    let place = |p: &toa_core::problem::Problem| {
+pub(crate) use {out_raw, outln};
+
+/// The problems of a check with `--types` of one batch of objects: those of the field definition,
+/// as the core found them, then those of the type tools. What both say is said once (a type tool
+/// checks by the field definition too), and an error of the field definition at a field where a
+/// type tool found an error is left out: the tool's names the type's section (code review E11, as
+/// `toa-<prefix> check` does). Two problems say the same when they have the same code, file and key
+/// or line, however each words it.
+pub fn type_checked(mut defined: Vec<Problem>, typed: Vec<Problem>) -> Vec<Problem> {
+    let place = |p: &Problem| {
         let mut s = p.path.replace('\\', "/");
         if let Some(k) = &p.more.key {
             s = format!("{s}:{k}");
@@ -108,9 +112,13 @@ pub fn same_problem(a: &toa_core::problem::Problem, b: &toa_core::problem::Probl
         if let Some(l) = p.more.line {
             s = format!("{s}:{l}");
         }
-        s
+        (p.code.clone(), s)
     };
-    a.code == b.code && place(a) == place(b)
+    let mut said: std::collections::HashSet<_> = defined.iter().map(place).collect();
+    let typed: Vec<Problem> = typed.into_iter().filter(|x| said.insert(place(x))).collect();
+    toa_types::definitions::once_per_field(&typed, &mut defined);
+    defined.extend(typed);
+    defined
 }
 
 /// Note that this run writes for machines.
@@ -146,7 +154,7 @@ pub fn one_for_statistics(ps: &mut Vec<Problem>) {
         .filter_map(|p| Some((p.more.object.clone(), place(p)?)))
         .collect();
     ps.retain(|p| {
-        !(matches!(p.code, "E_FIELD" | "E_TYPE_FIELD" | "E_MC_METRIC")
+        !(matches!(&*p.code, "E_FIELD" | "E_TYPE_FIELD" | "E_MC_METRIC")
             && place(p).is_some_and(|k| {
                 given.iter().any(|(o, g)| *o == p.more.object && (k == *g || k.starts_with(&format!("{g}/"))))
             }))
@@ -237,9 +245,15 @@ pub struct Out {
     held: Vec<Problem>,
     /// Notes said once for all the tests they are about: the text, and the tests.
     held_notes: Vec<(String, Vec<String>)>,
-    /// Problems found where only `&Out` is at hand, such as what reading a list leaves out: said
-    /// as problems before the last line.
-    later: std::cell::RefCell<Vec<Problem>>,
+    /// Where each text is in `held_notes`.
+    notes_at: std::collections::HashMap<String, usize>,
+    /// The pairs in `unchecked`, to say each once without a search.
+    unchecked_said: std::collections::HashSet<(String, String)>,
+    /// The problems in `later`, as `said` has them.
+    later_said: std::collections::HashSet<String>,
+    /// Problems found before the command says its own, such as what reading a list leaves out:
+    /// said as problems before the last line.
+    later: Vec<Problem>,
     /// The problems said, each once: the same one found twice, as when a list is read twice, is
     /// said once (2.6, Fable R7-25).
     said: std::collections::BTreeSet<String>,
@@ -258,7 +272,10 @@ impl Out {
             tool: None,
             held: Vec::new(),
             held_notes: Vec::new(),
-            later: std::cell::RefCell::default(),
+            notes_at: std::collections::HashMap::new(),
+            unchecked_said: std::collections::HashSet::new(),
+            later_said: std::collections::HashSet::new(),
+            later: Vec::new(),
             said: std::collections::BTreeSet::new(),
         }
     }
@@ -302,13 +319,17 @@ impl Out {
     /// A note about one test, said once at the end for every test it is about.
     pub fn note_of(&mut self, test: &str, text: impl Into<String>) {
         let text = text.into();
-        match self.held_notes.iter_mut().find(|(t, _)| *t == text) {
-            Some((_, w)) => w.push(test.to_string()),
-            None => self.held_notes.push((text, vec![test.to_string()])),
+        match self.notes_at.get(&text) {
+            Some(&i) => self.held_notes[i].1.push(test.to_string()),
+            None => {
+                self.notes_at.insert(text.clone(), self.held_notes.len());
+                self.held_notes.push((text, vec![test.to_string()]));
+            }
         }
     }
 
     fn say_notes(&mut self) {
+        self.notes_at.clear();
         for (text, whom) in std::mem::take(&mut self.held_notes) {
             let names: Vec<&str> = whom.iter().map(String::as_str).take(3).collect();
             let more = if whom.len() > 3 { ", …" } else { "" };
@@ -322,11 +343,10 @@ impl Out {
     }
 
     /// One problem.
-    /// A problem said before the last line, where only `&Out` is at hand.
-    pub fn problem_later(&self, p: Problem) {
-        let mut l = self.later.borrow_mut();
-        if !l.contains(&p) {
-            l.push(p);
+    /// A problem said before the last line, after the command's own.
+    pub fn problem_later(&mut self, p: Problem) {
+        if self.later_said.insert(format!("{p:?}")) {
+            self.later.push(p);
         }
     }
 
@@ -398,20 +418,35 @@ impl Out {
     fn say_problems(&mut self) -> (usize, usize) {
         let held = std::mem::take(&mut self.held);
         let mut groups: Vec<(Problem, Vec<String>)> = Vec::new();
+        // the problems the same but for the test or object: where each is in `groups`, and the
+        // tests and objects of each so far (gemini-12)
+        type Same = (String, toa_core::problem::Text, String, Option<String>, Option<u64>, String);
+        let mut at: std::collections::HashMap<Same, (usize, std::collections::HashSet<String>)> =
+            std::collections::HashMap::new();
         for p in held {
             let whom = p.more.test.clone().map(|t| format!("test {t}")).or_else(|| p.more.object.clone());
-            let same = |q: &Problem| {
-                q.level == p.level
-                    && q.code == p.code
-                    && q.path == p.path
-                    && q.more.key == p.more.key
-                    && q.more.line == p.more.line
-                    && q.message == p.message
-            };
-            match groups.iter_mut().find(|(q, _)| same(q)) {
+            let same: Same = (
+                format!("{:?}", p.level),
+                p.code.clone(),
+                p.path.clone(),
+                p.more.key.clone(),
+                p.more.line,
+                p.message.clone(),
+            );
+            match at.get_mut(&same) {
                 // each object or test once (Gemini R8-47)
-                Some((_, w)) => w.extend(whom.filter(|x| !w.contains(x))),
-                None => groups.push((p, whom.into_iter().collect())),
+                Some((i, seen)) => {
+                    if let Some(x) = whom {
+                        if seen.insert(x.clone()) {
+                            groups[*i].1.push(x);
+                        }
+                    }
+                }
+                None => {
+                    let seen: std::collections::HashSet<String> = whom.iter().cloned().collect();
+                    at.insert(same, (groups.len(), seen));
+                    groups.push((p, whom.into_iter().collect()));
+                }
             }
         }
         let lines = |l: Level| groups.iter().filter(|(p, _)| p.level == l).count();
@@ -445,7 +480,7 @@ impl Out {
     /// Something not checked this time, and why.
     pub fn unchecked(&mut self, what: impl Into<String>, why: impl Into<String>) {
         let (what, why) = (what.into(), why.into());
-        if !self.unchecked.iter().any(|(a, b)| *a == what && *b == why) {
+        if self.unchecked_said.insert((what.clone(), why.clone())) {
             self.unchecked.push((what, why));
         }
     }
@@ -468,16 +503,9 @@ impl Out {
         self.errors
     }
 
-    /// The last line, as [`Out::finish`]; for the commands of the second draft that gave an exit
-    /// code of their own when something was missing: now `incomplete`.
-    pub fn finish_as(&mut self, _code: u8) -> ExitCode {
-        self.incomplete.push("not everything could be done".into());
-        self.finish()
-    }
-
     /// The last line, and the exit code.
     pub fn finish(&mut self) -> ExitCode {
-        let later = std::mem::take(&mut *self.later.borrow_mut());
+        let later = std::mem::take(&mut self.later);
         for p in &later {
             self.problem(p);
         }

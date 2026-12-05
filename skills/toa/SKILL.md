@@ -2,9 +2,9 @@
 name: toa
 description: Read, write, verify, fetch, draft, seal, check, index, and publish TOA (True-OpenAccess) 0.2 circuit design objects and libraries, assemble circuit netlists and simulation handoffs (`toa-run.json`), and create, reproduce, fix, or compare evidence records (`evd`). Use when working with `toa.yaml`, `<prefix>.yaml` (`ifc`, `ckt`, `tbn`, `tpl`, `evd`, `adp`, `lib`), `*.source.jsonl`, `toa-run.json`, hash-named TOA directories, or the `toa` CLI and its eight type tools (`toa-ifc` to `toa-lib`).
 license: See LICENSE.md (MIT, CC-BY-4.0 and CC0-1.0, by file)
-compatibility: Prebuilt skill archives bundle toa 0.2.1 and all eight type tools (toa-ifc to toa-lib) under bin/ for Linux (x86_64/aarch64 musl), Windows (x86_64 MSVC), or macOS (arm64/x86_64); matching toa 0.2.1 on PATH also works. System git 2.24+ is needed only to verify the second-pass hash when sealing inside a git repo (2.29+ for system-git fetch; built-in git fetches otherwise). rnl 0.6.5+ is optional for RNL symbol and netlist checks.
+compatibility: Prebuilt skill archives bundle toa 0.2.2 and all eight type tools (toa-ifc to toa-lib) under bin/ for Linux (x86_64/aarch64 musl), Windows (x86_64 MSVC), or macOS (arm64/x86_64); matching toa 0.2.2 on PATH also works. System git 2.24+ is needed only to verify the second-pass hash when sealing inside a git repo (2.29+ for system-git fetch; built-in git fetches otherwise). rnl 0.6.5+ is optional for RNL symbol and netlist checks.
 metadata:
-  version: "0.2.1"
+  version: "0.2.2"
   standard: "0.2"
 ---
 
@@ -21,14 +21,14 @@ A TOA library is a git repository with a root `.gitattributes` containing `* -te
 Prebuilt skill packages include `toa` and all eight type tools (`toa-adp`, `toa-ckt`, `toa-doc`, `toa-evd`, `toa-ifc`, `toa-lib`, `toa-tbn`, `toa-tpl`) under `bin/` inside this skill folder.
 
 1. **Prefer `bin/toa`** (`bin/toa.exe` on Windows) from this skill folder. `toa` automatically locates its eight `toa-<prefix>` type tools in its own directory (and absolute `PATH` entries), so `toa ckt check ...` and `bin/toa-ckt check ...` use the bundled version together.
-2. **`PATH` alternative:** you may use `toa` already on `PATH` only if its version matches `0.2.1` (`TOA 0.2`).
+2. **`PATH` alternative:** you may use `toa` already on `PATH` only if its version matches `0.2.2` (`TOA 0.2`).
 3. **Verify the runtime before starting:**
 
 ```sh
 bin/toa --version --json
 ```
 
-Confirm the `version` record reports `"version":"0.2.1"`, `"toa":"0.2"`, and all eight prefixes (`adp`, `ckt`, `doc`, `evd`, `ifc`, `lib`, `tbn`, `tpl`) in `tools` with matching versions and no errors.
+Confirm the `version` record reports `"version":"0.2.2"`, `"toa":"0.2"`, and all eight prefixes (`adp`, `ckt`, `doc`, `evd`, `ifc`, `lib`, `tbn`, `tpl`) in `tools` with matching versions and no errors.
 
 - **Git:** local hashing and verification need no git. Sealing or freezing inside a git repository verifies a second-pass hash with installed git `2.24+` (outside a git repo, `seal` still succeeds and records the skipped git pass in `unchecked`). Fetching and indexing remote repos use system git `2.29+` when available, else fall back to built-in gitoxide (`--git=auto|system|builtin`). Committing and pushing are always done directly with `git` by a human.
 - **Optional `rnl` (not bundled):** `toa-ifc check` and `toa-ckt check` optionally invoke `rnl` 0.6.5+ (from `PATH` or `toa`'s directory) to validate `symbol.rnl` and `@RNL` schematic records in netlists. When `rnl` is absent or older than 0.6.5, RNL checks are reported in `unchecked` rather than silently skipped. Download `rnl` or its companion Agent Skill from <https://github.com/rich-netlist/rnl> and <https://rich-netlist.github.io/rnl/en/agents.html>.

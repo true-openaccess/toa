@@ -21,7 +21,7 @@ mod number;
 mod pattern;
 
 use number::Number;
-pub use pattern::{field_pattern, FieldPattern};
+pub(crate) use pattern::{field_pattern, FieldPattern};
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as J;
@@ -169,17 +169,17 @@ struct Obj {
     additional: Option<S>,
     required: Vec<String>,
     property_names: Option<S>,
-    min_properties: Option<usize>,
-    max_properties: Option<usize>,
+    min_properties: Option<u64>,
+    max_properties: Option<u64>,
     dependent_required: Vec<(String, Vec<String>)>,
     prefix_items: Vec<S>,
     items: Option<S>,
     contains: Option<S>,
-    min_items: Option<usize>,
-    max_items: Option<usize>,
+    min_items: Option<u64>,
+    max_items: Option<u64>,
     unique_items: bool,
-    min_length: Option<usize>,
-    max_length: Option<usize>,
+    min_length: Option<u64>,
+    max_length: Option<u64>,
     pattern: Option<(String, FieldPattern)>,
     minimum: Option<Number>,
     maximum: Option<Number>,
@@ -228,8 +228,15 @@ const IGNORED: &[&str] = &[
     "contentEncoding",
 ];
 
-fn count(v: &J, k: &str) -> Result<usize, String> {
-    v.as_u64().map(|n| n as usize).ok_or_else(|| format!("{k} is not a count"))
+/// A bound on a length or a number of items or entries, kept as written: never narrowed to
+/// `usize`, so that a target of 32 bits judges as one of 64 does (code review E5).
+fn count(v: &J, k: &str) -> Result<u64, String> {
+    v.as_u64().ok_or_else(|| format!("{k} is not a count"))
+}
+
+/// A length or a number of items, to compare with a bound: `usize` is never wider than 64 bits.
+fn size(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
 }
 
 fn num(v: &J, k: &str) -> Result<Number, String> {
@@ -472,10 +479,10 @@ impl Eval<'_> {
         match &n.value {
             Value::Str(st) => {
                 let len = st.chars().count();
-                if o.min_length.is_some_and(|m| len < m) {
+                if o.min_length.is_some_and(|m| size(len) < m) {
                     bad(out, if o.min_length == Some(1) { "must not be empty".into() } else { "is too short".into() });
                 }
-                if o.max_length.is_some_and(|m| len > m) {
+                if o.max_length.is_some_and(|m| size(len) > m) {
                     bad(out, "is too long".into());
                 }
                 if let Some((source, pattern)) = &o.pattern {
@@ -510,10 +517,10 @@ impl Eval<'_> {
                         bad(out, format!("must have '{r}'"));
                     }
                 }
-                if o.min_properties.is_some_and(|m| entries.len() < m) {
+                if o.min_properties.is_some_and(|m| size(entries.len()) < m) {
                     bad(out, "has too few entries".into());
                 }
-                if o.max_properties.is_some_and(|m| entries.len() > m) {
+                if o.max_properties.is_some_and(|m| size(entries.len()) > m) {
                     bad(out, "has too many entries".into());
                 }
                 for (k, names) in &o.dependent_required {
@@ -567,13 +574,13 @@ impl Eval<'_> {
                 }
             }
             Value::Seq(items) => {
-                if o.min_items.is_some_and(|m| items.len() < m) {
+                if o.min_items.is_some_and(|m| size(items.len()) < m) {
                     bad(
                         out,
                         if o.min_items == Some(1) { "must not be empty".into() } else { "has too few items".into() },
                     );
                 }
-                if o.max_items.is_some_and(|m| items.len() > m) {
+                if o.max_items.is_some_and(|m| size(items.len()) > m) {
                     bad(out, "has too many items".into());
                 }
                 if o.unique_items {
@@ -835,6 +842,36 @@ mod tests {
 
     fn schema(j: J) -> Schema {
         Schema::parse(&j).unwrap()
+    }
+
+    /// Bounds beyond 32 bits are kept as written (code review E5, codex-5): on a target of 32 bits
+    /// `as usize` made `maxLength: 4294967297` a bound of 1 and `minItems: 4294967296` one of 0.
+    /// The same judgement on every target; a run on 64 bits checks the values kept.
+    #[test]
+    fn bounds_wider_than_32_bits() {
+        let big = (1u64 << 32) + 1;
+        let s = schema(serde_json::json!({"type": "object", "properties": {
+            "s": {"type": "string", "maxLength": big},
+            "t": {"type": "string", "minLength": big},
+            "a": {"type": "array", "minItems": 1u64 << 32},
+            "m": {"type": "object", "maxProperties": big, "minProperties": u64::MAX}
+        }}));
+        let codes = |y: &str| -> Vec<String> {
+            let n = crate::manifest::parse(y.as_bytes()).unwrap();
+            s.validate(&n).iter().map(|p| format!("{}:{}", p.pointer, p.message)).collect()
+        };
+        let p = codes(
+            "s: ab
+t: ab
+a: [1]
+m: {k: 1}
+",
+        );
+        assert!(!p.iter().any(|x| x.starts_with("/s:")), "{p:?}");
+        assert!(p.iter().any(|x| x.starts_with("/t:") && x.contains("too short")), "{p:?}");
+        assert!(p.iter().any(|x| x.starts_with("/a:") && x.contains("too few")), "{p:?}");
+        assert!(p.iter().any(|x| x.starts_with("/m:") && x.contains("too few")), "{p:?}");
+        assert_eq!(size(usize::MAX), usize::MAX as u64);
     }
 
     #[test]

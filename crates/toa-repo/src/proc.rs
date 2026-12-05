@@ -109,7 +109,7 @@ fn started(pid: u32) -> Option<u64> {
 fn started(pid: u32) -> Option<u64> {
     let pid = libc::pid_t::try_from(pid).ok()?;
     let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
-    let len = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    let len = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
     // SAFETY: on success exactly len bytes of the structure were initialized.
     let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), len) };
     if read != len {
@@ -156,13 +156,16 @@ fn children(pid: u32) -> Vec<u32> {
         if snap == INVALID_HANDLE_VALUE {
             return found;
         }
-        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-        if Process32FirstW(snap, &mut e) != 0 {
+        let mut e = PROCESSENTRY32W {
+            dwSize: u32::try_from(std::mem::size_of::<PROCESSENTRY32W>()).expect("a small struct"),
+            ..Default::default()
+        };
+        if Process32FirstW(snap, &raw mut e) != 0 {
             loop {
                 if e.th32ParentProcessID == pid && e.th32ProcessID != pid {
                     found.push(e.th32ProcessID);
                 }
-                if Process32NextW(snap, &mut e) == 0 {
+                if Process32NextW(snap, &raw mut e) == 0 {
                     break;
                 }
             }
@@ -186,7 +189,7 @@ fn started(pid: u32) -> Option<u64> {
         }
         let z = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
         let (mut created, mut exited, mut kernel, mut user) = (z, z, z, z);
-        let ok = GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+        let ok = GetProcessTimes(h, &raw mut created, &raw mut exited, &raw mut kernel, &raw mut user) != 0;
         CloseHandle(h);
         ok.then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
     }
@@ -282,15 +285,27 @@ fn children(pid: u32) -> Vec<u32> {
 #[cfg(target_os = "macos")]
 fn children(pid: u32) -> Vec<u32> {
     let Ok(id) = libc::pid_t::try_from(pid) else { return Vec::new() };
+    // SAFETY: with no buffer the call only says how many children there are
     let count = unsafe { libc::proc_listchildpids(id, std::ptr::null_mut(), 0) };
-    if count <= 0 {
+    let Ok(mut room) = usize::try_from(count) else { return Vec::new() };
+    if room == 0 {
         return Vec::new();
     }
-    let mut buf = vec![0 as libc::pid_t; count as usize];
-    let Ok(bytes) = libc::c_int::try_from(std::mem::size_of_val(buf.as_slice())) else { return Vec::new() };
-    let found = unsafe { libc::proc_listchildpids(id, buf.as_mut_ptr().cast(), bytes) };
-    buf.truncate(found.max(0) as usize);
-    buf.into_iter().filter(|p| *p > 1).filter_map(|p| u32::try_from(p).ok()).collect()
+    // Children started between the calls would not fit: a buffer the list fills is made twice as
+    // large and asked again, until the list leaves room to spare (code review gemini-5).
+    loop {
+        room = room.saturating_add(16);
+        let mut buf = vec![0 as libc::pid_t; room];
+        let Ok(bytes) = libc::c_int::try_from(std::mem::size_of_val(buf.as_slice())) else { return Vec::new() };
+        // SAFETY: the buffer holds `bytes` bytes, which is what the call may write
+        let found = unsafe { libc::proc_listchildpids(id, buf.as_mut_ptr().cast(), bytes) };
+        let Ok(found) = usize::try_from(found) else { return Vec::new() };
+        if found < room || room >= 1 << 20 {
+            buf.truncate(found);
+            return buf.into_iter().filter(|p| *p > 1).filter_map(|p| u32::try_from(p).ok()).collect();
+        }
+        room *= 2;
+    }
 }
 
 /// Other systems: no interface this tool reads; only what leads a process group is ended, by
@@ -355,7 +370,7 @@ mod tests {
                         return false;
                     }
                     let mut code = 0u32;
-                    let ok = GetExitCodeProcess(h, &mut code) != 0;
+                    let ok = GetExitCodeProcess(h, &raw mut code) != 0;
                     CloseHandle(h);
                     ok && code == 259
                 }

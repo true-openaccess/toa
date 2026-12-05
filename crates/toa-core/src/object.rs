@@ -13,11 +13,8 @@ use crate::tree::{self, Entry, Source};
 pub const FORMAT: i64 = 1;
 
 /// The ten fields of a manifest (3.2.1).
-pub const FIELDS: [&str; 10] =
+pub(crate) const FIELDS: [&str; 10] =
     ["toa", "type", "title", "description", "tags", "author", "license", "base", "dependencies", "references"];
-
-/// The columns of `dependencies` and `references` that 0.2 defines (3.3.1).
-pub const COLUMNS: [&str; 2] = ["toa", "file"];
 
 /// An item of the column `toa`: an object.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -483,7 +480,7 @@ fn check_relations(field: &str, n: &Node, sealing: bool, out: &mut Vec<Problem>)
 }
 
 /// 64 lowercase hexadecimal digits.
-pub fn is_sha256(s: &str) -> bool {
+pub(crate) fn is_sha256(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
@@ -609,9 +606,9 @@ mod tests {
     const I: &str = "ifc_945cdda7d9b4c0f6a2e1d3b5c7a9e0f1d2c3b4a5";
     const C: &str = "ckt_f1ede73af6ba50ae0621e34b2b6f6b946dbf1ff1";
 
-    fn codes(prefix: &str, text: &str, how: Strictness) -> Vec<&'static str> {
+    fn codes(prefix: &str, text: &str, how: Strictness) -> Vec<String> {
         let root = manifest::parse(text.as_bytes()).unwrap();
-        check_manifest(prefix, &root, &["toa.yaml"], how).into_iter().map(|p| p.code).collect()
+        check_manifest(prefix, &root, &["toa.yaml"], how).into_iter().map(|p| p.code.to_string()).collect()
     }
 
     #[test]

@@ -255,7 +255,7 @@ pub fn read(file: &str, bytes: &[u8]) -> Result<Table, String> {
 
 /// Whether a path matches a pattern (6.2.1): `*` any characters within one level, `**` any
 /// levels, none too, `?` one character; case counts.
-pub fn path_matches(pattern: &str, path: &str) -> bool {
+pub(crate) fn path_matches(pattern: &str, path: &str) -> bool {
     // by tables, not by backtracking: time in proportion to the size of the pattern times that of
     // the path, whatever the pattern (6.2.4: a rules table cannot make the check slow)
     fn seg(p: &[char], s: &[char]) -> bool {
@@ -615,10 +615,11 @@ pub fn apply(t: &Table, lib: &Library) -> (Vec<Problem>, Vec<(String, String)>) 
     // in: library
     let rules: Vec<&Screen> = t.screens.iter().filter(|r| r.within == In::Library).collect();
     if !rules.is_empty() {
+        let paths = library::ObjectPaths::of(&found);
         let files: Vec<(String, &Listed, bool)> = lib
             .listing
             .iter()
-            .filter(|e| e.is_blob() && !library::inside_object(&e.path, &found))
+            .filter(|e| e.is_blob() && !paths.inside(&e.path))
             .map(|e| (e.path.clone(), e, lib.changed.is_none_or(|c| c.contains(&e.path))))
             .collect();
         for r in rules {

@@ -128,13 +128,25 @@ fn code_of(text: &str, from: usize, to: usize, lang: Lang, in_block: &mut bool) 
 
 /// The words of a part of a line from byte `from` to `to`, separated by white space (and by
 /// parentheses, `;` and `,` in Spectre and Verilog-A, which are words of their own except `;` and
-/// `,`). Quoted text is one word.
+/// `,`). Quoted text is one word. Verilog quotes only with `"`, a backslash escaping the character
+/// after it; a `'` there is part of a number (`'h1`, `4'b0`), never a quote (codex-t5).
 fn words_of(text: &str, from: usize, to: usize, lang: Lang, out: &mut Vec<Word>) {
     let b = text.as_bytes();
     let mut i = from;
     let seps: &[u8] = match lang {
         Lang::Spice => b"",
         _ => b"();,",
+    };
+    let verilog = matches!(lang, Lang::VerilogA | Lang::Verilog);
+    // from the byte after an opening `q` to the byte after its closing one, or `to`
+    let past_quote = |mut i: usize, q: u8| {
+        while i < to && b[i] != q {
+            if verilog && b[i] == b'\\' {
+                i += 1;
+            }
+            i += 1;
+        }
+        (i + 1).min(to)
     };
     while i < to {
         let c = b[i];
@@ -150,20 +162,14 @@ fn words_of(text: &str, from: usize, to: usize, lang: Lang, out: &mut Vec<Word>)
             continue;
         }
         let start = i;
-        if c == b'"' || c == b'\'' {
-            i += 1;
-            while i < to && b[i] != c {
-                i += 1;
-            }
-            i = (i + 1).min(to);
+        if c == b'"' || (c == b'\'' && !verilog) {
+            i = past_quote(i + 1, c);
         } else {
             while i < to && !b[i].is_ascii_whitespace() && !seps.contains(&b[i]) {
                 if b[i] == b'"' {
                     // a quoted part inside a word, such as dut="x y"
-                    i += 1;
-                    while i < to && b[i] != b'"' {
-                        i += 1;
-                    }
+                    i = past_quote(i + 1, b'"');
+                    continue;
                 }
                 i += 1;
             }
@@ -195,12 +201,16 @@ fn join_onto(out: &mut Vec<Word>, words: Vec<Word>) {
     }
 }
 
-/// How many parentheses a text leaves open, outside quotes.
+/// How many parentheses a text of Verilog-A leaves open, outside quotes: a backslash in a
+/// string escapes the character after it (codex-t5).
 fn open_parens(s: &str) -> i64 {
     let mut n = 0i64;
     let mut quote = false;
+    let mut escaped = false;
     for c in s.chars() {
         match c {
+            _ if escaped => escaped = false,
+            '\\' if quote => escaped = true,
             '"' => quote = !quote,
             '(' if !quote => n += 1,
             ')' if !quote => n -= 1,
@@ -573,9 +583,10 @@ pub fn instance(s: &Stmt) -> Option<(usize, usize, Vec<usize>)> {
             }
             Some((0, k - 1, (1..k - 1).collect()))
         }
-        // inside a module: `master [#(…)] name (connections);`
+        // inside a module: `[(* attributes *)] master [#(…)] name (connections);`
         Lang::VerilogA | Lang::Verilog => {
-            let master = s.word(0).trim_end_matches('#');
+            let at = after_attributes(s)?;
+            let master = s.word(at).trim_end_matches('#');
             if s.depth == 0
                 || !is_identifier(master)
                 || VERILOG_KEYWORDS.contains(&master.to_ascii_lowercase().as_str())
@@ -583,8 +594,8 @@ pub fn instance(s: &Stmt) -> Option<(usize, usize, Vec<usize>)> {
                 return None;
             }
             // the parameters `#( … )`, the `#` alone or at the end of the master
-            let hashed = s.word(0).ends_with('#') || s.word(1) == "#";
-            let mut i = if s.word(1) == "#" { 2 } else { 1 };
+            let hashed = s.word(at).ends_with('#') || s.word(at + 1) == "#";
+            let mut i = if s.word(at + 1) == "#" { at + 2 } else { at + 1 };
             if hashed {
                 if s.word(i) != "(" {
                     return None;
@@ -608,9 +619,35 @@ pub fn instance(s: &Stmt) -> Option<(usize, usize, Vec<usize>)> {
                     _ => {}
                 }
             }
-            Some((i, 0, nodes))
+            Some((i, at, nodes))
         }
     }
+}
+
+/// The name of the master of an instance [`instance`] found at word `m`: the word without the
+/// `#` that begins its parameters when they are written right after it (`stage#(.k(1))`).
+/// Every caller of [`instance`] compares names by this (codex-t1); a place to rename keeps its
+/// own bytes ([`places`] ends the name where `(` or `#` begins).
+pub fn master_name(s: &Stmt, m: usize) -> &str {
+    s.word(m).trim_end_matches('#')
+}
+
+/// The first word after the attributes a Verilog statement starts with, `(* … *)` each
+/// (Verilog-AMS 2.9; codex-s8): 0 without any. `None` for an attribute never closed.
+fn after_attributes(s: &Stmt) -> Option<usize> {
+    let mut at = 0;
+    while s.word(at) == "(" && s.word(at + 1).starts_with('*') {
+        // the word that ends with `*` before a `)`: `(*keep*)`, `(* keep *)`
+        let mut k = at + 1;
+        while !(s.word(k).ends_with('*') && s.word(k + 1) == ")") {
+            if k + 1 >= s.words.len() {
+                return None;
+            }
+            k += 1;
+        }
+        at = k + 2;
+    }
+    Some(at)
 }
 
 /// The nodes of a SPICE element other than a subcircuit instance, by its letter, when they can
@@ -915,7 +952,7 @@ pub fn bodies(path: &str, text: &str) -> Vec<Body> {
         match instance(&s) {
             Some((n, m, nodes)) => {
                 let name = s.word(n).to_string();
-                let master = s.word(m).to_string();
+                let master = master_name(&s, m).to_string();
                 let nodes = nodes.iter().map(|i| s.word(*i).to_string()).collect();
                 out[b].instances.push(Inst { name, master, nodes });
             }
@@ -948,6 +985,25 @@ pub struct Written {
     pub fold: bool,
 }
 
+/// The line of a byte of a text, counted from 1: the number of line ends before it, plus one. The
+/// line ends are found once, when a line is first asked for (codex-15, gemini-13).
+pub struct Lines<'a> {
+    text: &'a str,
+    ends: std::cell::OnceCell<Vec<usize>>,
+}
+
+impl<'a> Lines<'a> {
+    pub fn new(text: &'a str) -> Lines<'a> {
+        Lines { text, ends: std::cell::OnceCell::new() }
+    }
+
+    /// As `text[..pos].matches('\n').count() + 1`.
+    pub fn at(&self, pos: usize) -> usize {
+        let ends = self.ends.get_or_init(|| self.text.match_indices('\n').map(|(k, _)| k).collect());
+        ends.partition_point(|&k| k < pos) + 1
+    }
+}
+
 fn probe_name_matches(written: &str, declared: &str, fold: bool) -> bool {
     if fold {
         written.eq_ignore_ascii_case(declared)
@@ -970,6 +1026,18 @@ pub fn probes_written(path: &str, text: &str, instances: &[String]) -> Vec<Writt
     let is_name = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     let b = text.as_bytes();
     let mut out = Vec::new();
+    // the instances by name, and by name without regard to case: no look at each for every name
+    // written before a dot (codex-15, gemini-13); as `probe_name_matches`
+    let exact: std::collections::HashSet<&str> = instances.iter().map(String::as_str).collect();
+    let folded: std::collections::HashSet<String> = instances.iter().map(|x| x.to_ascii_lowercase()).collect();
+    let known = |inst: &str, fold: bool| {
+        if fold {
+            folded.contains(&inst.to_ascii_lowercase())
+        } else {
+            exact.contains(inst)
+        }
+    };
+    let lines = Lines::new(text);
     for s in stmts(path, text) {
         if include_keyword(&s).is_some() {
             continue;
@@ -981,7 +1049,13 @@ pub fn probes_written(path: &str, text: &str, instances: &[String]) -> Vec<Writt
                 // a string in quotes, as a file name of an include, holds no probe
                 if b[i] == b'"' || (fold && b[i] == b'\'') {
                     let quote = b[i];
-                    i = (i + 1..to).find(|&k| b[k] == quote).map_or(to, |k| k + 1);
+                    // a backslash escapes the character after it outside SPICE, as comments are
+                    // read (codex-t5)
+                    let mut k = i + 1;
+                    while k < to && b[k] != quote {
+                        k += if !fold && b[k] == b'\\' { 2 } else { 1 };
+                    }
+                    i = (k + 1).min(to);
                     continue;
                 }
                 if !is_name(b[i]) || (i > from && (is_name(b[i - 1]) || b[i - 1] == b'.')) {
@@ -999,11 +1073,11 @@ pub fn probes_written(path: &str, text: &str, instances: &[String]) -> Vec<Writt
                     }
                     let inst = &text[i..j];
                     let probe = &text[j + 1..k];
-                    if !probe.is_empty() && instances.iter().any(|x| probe_name_matches(inst, x, fold)) {
+                    if !probe.is_empty() && known(inst, fold) {
                         out.push(Written {
                             start: i,
                             end: k,
-                            line: text[..i].matches('\n').count() + 1,
+                            line: lines.at(i),
                             instance: inst.to_string(),
                             probe: probe.to_string(),
                             fold,
@@ -1160,7 +1234,15 @@ mod tests {
         assert_eq!(b[0].without_default, ["w"]);
         assert_eq!(b[0].instances[0].nodes, ["x", "y", "q"]);
         assert_eq!(b[0].instances[1].master, "resistor");
-        let spice = "* x\n.SUBCKT dac d0 d1\n+ out vdd params: w=1\nX1 a b\n+ mid INV\nR1 out vdd 1k\nM1 d g s b nch\n.ENDS dac\n";
+        // the master of a Verilog-A instance without the `#` of its parameters (codex-t1); the
+        // place to rename it, the name alone
+        let va = "module w(a, b);\nelectrical a, b;\n(* keep *) stage#(.k(1)) x0(a, b);\nendmodule\n";
+        let b = bodies("w.va", va);
+        assert_eq!((b[0].instances[0].name.as_str(), b[0].instances[0].master.as_str()), ("x0", "stage"));
+        let p: Vec<&str> =
+            places("w.va", va).iter().filter(|x| x.kind == Kind::Master).map(|x| &va[x.start..x.end]).collect();
+        assert_eq!(p, ["stage"]);
+        let spice ="* x\n.SUBCKT dac d0 d1\n+ out vdd params: w=1\nX1 a b\n+ mid INV\nR1 out vdd 1k\nM1 d g s b nch\n.ENDS dac\n";
         let p = places("dac.sp", spice);
         let got: Vec<&str> = p.iter().map(|x| &spice[x.start..x.end]).collect();
         assert_eq!(got, ["dac", "INV", "dac"]);
@@ -1211,6 +1293,7 @@ fn an_analysis_with_its_nodes() {
 #[cfg(test)]
 mod the_rest {
     use super::*;
+    use std::fmt::Write as _;
 
     /// Reading netlists, the rest (review 8, S17 and S19): a long continued statement in linear
     /// time; a macro named like `include is no include; a range before a port of a module header
@@ -1220,7 +1303,7 @@ mod the_rest {
         // 20000 lines of `+`: joined onto the statement, never again from its start (Fable R8-20)
         let mut long = String::from("v1 (a 0) pwl wave=[0 0\n");
         for k in 0..20000 {
-            long.push_str(&format!("+ {k}n {k}m\n"));
+            let _ = writeln!(long, "+ {k}n {k}m");
         }
         long.push_str("+ ]\n");
         let start = std::time::Instant::now();
@@ -1246,5 +1329,11 @@ mod the_rest {
         let w = probes_written("tb.scs", "include \"I0.scs\"\nsave I0.mid\n", &["I0".to_string()]);
         assert_eq!(w.len(), 1, "only the probe outside quotes: {w:?}");
         assert_eq!(w[0].probe, "mid");
+        // a quote escaped inside a string does not end it (codex-t5)
+        let w = probes_written("tb.scs", "x1 (a b) r title=\"a\\\" I0.no\"\nsave I0.mid\n", &["I0".to_string()]);
+        assert_eq!(w.iter().map(|x| x.probe.as_str()).collect::<Vec<_>>(), ["mid"], "{w:?}");
+        // the parentheses in a string of Verilog-A, an escaped quote in it, are no parentheses
+        assert_eq!(open_parens("(* s = \"a\\\"*)\" *) x"), 0);
+        assert_eq!(open_parens("f(\"(\\\")\""), 1);
     }
 }

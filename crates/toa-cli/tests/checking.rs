@@ -7,6 +7,15 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
+/// A standard output whose reader is gone before the command starts: every write to it fails
+/// (EPIPE; on Windows 232 or 109), however soon the command writes, so it must end with 141.
+/// (A pipe whose reading end is dropped after the start may take what was written before.)
+fn reader_gone() -> std::process::Stdio {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    writer.into()
+}
+
 #[path = "../../../tests/scratch.rs"]
 mod scratch;
 
@@ -674,14 +683,13 @@ fn an_index_of_the_workspace() {
     assert_eq!(o.status.code(), Some(2));
     // a reader that goes before the first library is said (review 8, S18; 2.7): the index is
     // still written whole, and the command ends with 141
-    let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_toa"))
+    let c = std::process::Command::new(env!("CARGO_BIN_EXE_toa"))
         .args(["index", "-o", "piped", "--json"])
         .current_dir(&ws)
-        .stdout(std::process::Stdio::piped())
+        .stdout(reader_gone())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    drop(c.stdout.take());
     let o = c.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(141), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(ws.join("piped/index.json").is_file() && ws.join("piped/objects").is_dir());
@@ -741,4 +749,137 @@ fn a_git_that_seals_and_does_not_download() {
     assert!(text(&o).contains("too old: downloading needs git 2.29"), "{}", text(&o));
     let o = run(&root, &["--no-workspace", "fetch", &n, "-w", "ws.source.jsonl", "-o", "out"]);
     assert!(text(&o).contains("using the built-in git"), "{}", text(&o));
+}
+
+/// What representative commands say keeps the table of codes (code review A7, codex-17): each code
+/// is in the table, with a section, at the table's level, except an error a user forced or that
+/// `check --types` gives as a warning (its `forceable` says so), and a code a rules table raised
+/// (its `rule` says so, and the table marks the code raisable).
+#[test]
+fn what_commands_say_keeps_the_table() {
+    let lib = temp("table");
+    library(&lib);
+    let files: Vec<(&str, &[u8])> = vec![
+        ("ifc.yaml", b"module: z\npins:\n- {name: a}\n- {name: a}\n"),
+        ("notes.txt", b"x\n"),
+        ("toa.yaml", b"toa: 1\ntype: ifc\ntitle: Z\nlicense: MIT\n"),
+    ];
+    let h = toa_core::hash::hash_files(toa_core::hash::Algorithm::Sha1, &files).unwrap();
+    for (p, b) in &files {
+        write(&lib.join(format!("ifc_{h}")).join(p), std::str::from_utf8(b).unwrap());
+    }
+    let rules_dir = temp("table-rules");
+    let rules = rules_dir.join("p.rules.jsonl");
+    write(
+        &rules,
+        "{\"toa\": \"rules/1\", \"title\": \"T\", \"version\": \"1\"}\n\
+         {\"rule\": \"no-extra\", \"raise\": \"E_FILES_EXTRA\", \"level\": \"error\", \"message\": \"no extra files\"}\n\
+         {\"rule\": \"apache\", \"message\": \"Apache only\", \"file\": \"toa.yaml\", \"key\": \"license\", \"match\": \"^Apache-2\\\\.0$\"}\n",
+    );
+    let r = rules.to_string_lossy().to_string();
+    let drafts = temp("table-drafts");
+    write(&drafts.join("ifc_draft-a/toa.yaml"), "toa: 1\ntype: ifc\ntitle: A\nlicense: MIT\n");
+    write(&drafts.join("ifc_draft-a/ifc.yaml"), "module: \"a b\"\npins:\n- {name: a, dir: sideways}\n");
+    write(&drafts.join("tbn_draft-a/toa.yaml"), "toa: 1\ntype: tbn\ntitle: A\nlicense: MIT\n");
+    write(&drafts.join("tbn_draft-a/tbn.yaml"), "tolerance: 1\n");
+    let mut said: Vec<Value> = Vec::new();
+    for (dir, args) in [
+        (&lib, vec!["--json", "check", ".", "--types"]),
+        (&lib, vec!["--json", "check", ".", "--types", "--rules", &r]),
+        (&drafts, vec!["--no-workspace", "--json", "verify", "--types", "ifc_draft-a", "tbn_draft-a"]),
+    ] {
+        let (lines, _) = records(&toa(dir, &args));
+        said.extend(lines.into_iter().filter(|l| l["kind"] == "diag"));
+    }
+    for (exe, draft) in [(env!("CARGO_BIN_EXE_toa-ifc"), "ifc_draft-a"), (env!("CARGO_BIN_EXE_toa-tbn"), "tbn_draft-a")]
+    {
+        let o = Command::new(exe).args(["--json", "check", draft]).current_dir(&*drafts).output().unwrap();
+        let (lines, _) = records(&o);
+        said.extend(lines.into_iter().filter(|l| l["kind"] == "diag"));
+    }
+    assert!(said.len() > 20, "{said:?}");
+    assert!(said.iter().any(|d| d["rule"] == "no-extra") && said.iter().any(|d| d["rule"] == "apache"), "{said:?}");
+    assert!(said.iter().any(|d| d["forceable"] == true && d["level"] == "warning"), "{said:?}");
+    // what these samples say, each code with the section it is said under, by who says it (codex-17):
+    // the core says a field it does not know by 3.2.4, a type tool by its own chapter
+    let expected: &[(&str, &str, &str)] = &[
+        ("E_PIN_TWICE", "toa-ifc", "12.4"),
+        ("E_FILES_EXTRA", "toa-ifc", "12.4"),
+        ("E_RULE", "toa", "6"),
+        ("E_FIELD_UNKNOWN", "toa", "3.2.4"),
+        ("E_FIELD", "toa-ifc", "12.2"),
+        ("E_FIELD_UNKNOWN", "toa-ifc", "12.2"),
+        ("E_FIELD_MISSING", "toa-tbn", "14.2"),
+        ("E_FIELD_UNKNOWN", "toa-tbn", "14.2"),
+    ];
+    let by = |d: &Value| d["tool"].as_str().unwrap_or("toa").to_string();
+    for d in &said {
+        let (code, who) = (d["code"].as_str().unwrap(), by(d));
+        let want =
+            expected.iter().find(|(c, t, _)| *c == code && *t == who).unwrap_or_else(|| panic!("not expected: {d}"));
+        assert_eq!(d["spec"], want.2, "{code} by {who}: {d}");
+    }
+    for (c, t, _) in expected {
+        assert!(said.iter().any(|d| d["code"] == *c && by(d) == *t), "{c} by {t} is said");
+    }
+    let section = regex_free_section;
+    for d in &said {
+        let code = d["code"].as_str().unwrap();
+        let c = toa_core::codes::get(code).unwrap_or_else(|| panic!("{code} is not in the table: {d}"));
+        let level = d["level"].as_str().unwrap();
+        if d.get("rule").is_some() {
+            // a screening rule's own code, at the rule's level; or a code of the table raised
+            assert!(code.ends_with("_RULE") || c.raise, "raised, so raisable: {d}");
+            continue;
+        }
+        assert!(section(d["spec"].as_str().unwrap_or("")), "a section: {d}");
+        if level != c.level {
+            assert!(
+                c.level == "error" && d["forceable"] == true && level != "error",
+                "{code} at {level}, the table says {}: {d}",
+                c.level
+            );
+        }
+    }
+}
+
+/// A section of the standard as the codes give it: numbers separated by dots, as `3.2.4` or `9`.
+fn regex_free_section(s: &str) -> bool {
+    !s.is_empty() && s.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `toa-tbn check` of a testbench whose first netlist includes a Verilog-A module that
+/// instantiates the socket, with attributes before it and its parameters written right after its
+/// name or after a space (codex-t1): not at the top level of the first netlist, an error.
+#[test]
+fn a_socket_in_an_included_module_with_attributes() {
+    let drafts = temp("socket-attributes");
+    write(&drafts.join("ifc_draft-s/toa.yaml"), "toa: 1\ntype: ifc\ntitle: S\nlicense: MIT\n");
+    write(&drafts.join("ifc_draft-s/ifc.yaml"), "module: stage\npins:\n- {name: a}\n- {name: b}\n");
+    let t = drafts.join("tbn_draft-t");
+    write(&t.join("toa.yaml"), "toa: 1\ntype: tbn\ntitle: T\nlicense: MIT\ndependencies:\n  toa: [ifc_draft-s]\n");
+    write(
+        &t.join("tbn.yaml"),
+        "ifc: ifc_draft-s\nsocket: stage\nfiles:\n  netlist: [tb.scs, wrap.va]\n\
+         analyze: {entry: analyze.py, python: '>=3.6', results: psfascii}\n\
+         metrics:\n- {id: gain, unit: '1', better: higher, tolerance: {rel: 1.0e-2}}\n",
+    );
+    write(&t.join("tb.scs"), "simulator lang=spectre\nahdl_include \"wrap.va\"\nI0 (a b) stage\n");
+    write(&t.join("analyze.py"), "print(1)\n");
+    for inst in ["(* keep *) stage#(.k(1)) x0(a,b);", "(* keep *) stage #(.k(1)) x0(a,b);"] {
+        write(
+            &t.join("wrap.va"),
+            &format!("`include \"disciplines.vams\"\nmodule wrap(a, b);\nelectrical a, b;\n{inst}\nendmodule\n"),
+        );
+        let o = Command::new(env!("CARGO_BIN_EXE_toa-tbn"))
+            .args(["--json", "check", "tbn_draft-t"])
+            .current_dir(&*drafts)
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(1), "{inst}: {}", text(&o));
+        let (lines, _) = records(&o);
+        let socket: Vec<&Value> = lines.iter().filter(|l| l["code"] == "E_SOCKET").collect();
+        assert_eq!(socket.len(), 1, "{inst}: {lines:?}");
+        assert!(socket[0]["message"].as_str().unwrap().contains("the instance x0 of stage"), "{inst}: {lines:?}");
+    }
 }

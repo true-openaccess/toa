@@ -35,27 +35,25 @@
 //!     they do not make a file common. The same algorithm as gazetteer's `authorship.py`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use toa_core::library::{self as lib, Listed};
 use toa_core::problem::Problem;
-use toa_core::source::{Line, Source};
 use toa_core::{history, manifest, object, tree};
 
 /// The code of the hint (8.3 gives none).
-pub const CODE: &str = "I_SAME_FILES";
+pub(crate) const CODE: &str = "I_SAME_FILES";
 /// Files smaller than this are left out: they match by chance.
-pub const MIN_SIZE: u64 = 256;
+pub(crate) const MIN_SIZE: u64 = 256;
 /// A file held by objects of more groups than this (objects related to each other are one
 /// group) is a common file and left out.
-pub const COMMON_GROUPS: usize = 5;
+pub(crate) const COMMON_GROUPS: usize = 5;
 /// A file held by objects of more authors than this is a common file.
-pub const COMMON_AUTHORS: usize = 5;
+pub(crate) const COMMON_AUTHORS: usize = 5;
 /// A file held by this many objects or more is a common file, without grouping them.
-pub const COMMON_CAP: usize = 200;
+pub(crate) const COMMON_CAP: usize = 200;
 /// The earlier and the later objects written into the index per object, each way.
-pub const LISTED: usize = 50;
+pub(crate) const LISTED: usize = 50;
 
 /// Where an object was found: a library (an index into [`Found::libraries`]), its path there, the
 /// position along first parents of the commit that first held it, and that commit's date.
@@ -102,7 +100,7 @@ impl Found {
     }
 
     /// The index of an object found, by its name.
-    pub fn index_of(&self, name: &str) -> Option<usize> {
+    pub(crate) fn index_of(&self, name: &str) -> Option<usize> {
         self.by_name.get(name).copied()
     }
 
@@ -184,40 +182,6 @@ pub fn read_listing(
             places: vec![Place { library: idx, path: f.path.clone(), order: order_of(&f.name), date: None }],
         });
     }
-}
-
-/// The libraries of a workspace list that are on this machine (its include lines with `local`
-/// sources), with a label and their publication branch. A library is a checkout and a branch
-/// (5.1): the same pair written twice is one library, under the first label; two branches of one
-/// checkout are two, and their labels differ.
-pub fn local_libraries(workspace: &Path) -> Vec<(PathBuf, String, String)> {
-    let Ok(w) = crate::fetch::read_workspace(workspace) else { return Vec::new() };
-    let base = workspace.parent().map(Path::to_path_buf).unwrap_or_default();
-    let mut out: Vec<(PathBuf, String, String)> = Vec::new();
-    let mut seen: Vec<(PathBuf, String)> = Vec::new();
-    for l in &w.lines {
-        let Line::Include(i) = l else { continue };
-        for s in &i.sources {
-            if let Source::Local(p) = s {
-                let d = if toa_core::source::is_absolute_local(p) { PathBuf::from(p) } else { base.join(p) };
-                let branch = i.branch.clone().unwrap_or_else(|| crate::library::DEFAULT_BRANCH.to_string());
-                let real = std::fs::canonicalize(&d).unwrap_or_else(|_| d.clone());
-                if seen.iter().any(|(r, b)| *r == real && *b == branch) {
-                    continue;
-                }
-                seen.push((real, branch.clone()));
-                let mut label = i.group.clone().unwrap_or_else(|| p.clone());
-                if out.iter().any(|(_, l, _)| *l == label) {
-                    label = format!("{label} ({branch})");
-                }
-                while out.iter().any(|(_, l, _)| *l == label) {
-                    label.push('\'');
-                }
-                out.push((d, label, branch));
-            }
-        }
-    }
-    out
 }
 
 /// Whether a file of an object is compared (8.3): not a licence text, not `history.json`, and at
@@ -464,7 +428,12 @@ mod tests {
             named: BTreeSet::new(),
             lineage: BTreeSet::new(),
             files: files.iter().map(|(p, b, s)| (p.to_string(), b.to_string(), *s)).collect(),
-            places: vec![Place { library, path: format!("x/{name}"), order: Some(order), date: Some(order as i64) }],
+            places: vec![Place {
+                library,
+                path: format!("x/{name}"),
+                order: Some(order),
+                date: Some(i64::try_from(order).unwrap()),
+            }],
         }
     }
 
@@ -493,7 +462,7 @@ mod tests {
         // B earlier, another author, not declared: one hint on A, naming B
         let r = hints(&two(cand(A, 0, Some("Bob"), 2, &[net]), cand(B, 0, Some("Alice"), 1, &[net])));
         assert_eq!(r.len(), 1, "{r:?}");
-        assert_eq!((r[0].code, r[0].path.as_str()), (CODE, format!("x/{A}").as_str()));
+        assert_eq!((&*r[0].code, r[0].path.as_str()), (CODE, format!("x/{A}").as_str()));
         assert!(r[0].message.contains(B) && r[0].message.contains("n.scs"), "{}", r[0].message);
         assert_eq!(r[0].level, toa_core::problem::Level::Info);
         // the credit dropped counts as another author

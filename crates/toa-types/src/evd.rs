@@ -1,6 +1,7 @@
 //! `evd`, the evidence record (chapter 16): `evd.yaml` with its kind and, for `sim` and `mc`, the
 //! whole input of one run, the environment and the metrics.
 
+use std::fmt::Write as _;
 use toa_core::manifest::{Node, Value};
 use toa_core::{name, Problem};
 
@@ -454,7 +455,7 @@ fn check_mc(o: &Object, t: &Node, tbn_yaml: Option<&Node>, out: &mut Vec<Problem
     let points = int("points").unwrap_or(1);
     let first = int("first").unwrap_or(1);
     let last = int("last").unwrap_or(points);
-    let count = (last - first + 1).max(0) as u64;
+    let count = u64::try_from(last - first + 1).unwrap_or(0);
     let err = |code, at: String, m: String| Problem::error(code, "16.6", at, m);
     for (id, m) in t.get("metrics").and_then(Node::as_map).unwrap_or(&[]) {
         let at = format!("evd.yaml:metrics/{}", id.text);
@@ -591,9 +592,9 @@ pub fn fix_statistics(text: &[u8], samples: &[u8], ids: Option<&[String]>) -> Re
         .and_then(|c| c.get("statistics"))
         .filter(|n| n.as_map().is_some())
         .ok_or("evd.yaml must have a conditions/statistics mapping")?;
-    let integer = |k: &str, default: Option<i64>| match st.get(k).map(|n| &n.value) {
-        Some(Value::Int(i)) if *i > 0 => Ok(*i),
-        None if default.is_some() => Ok(default.unwrap()),
+    let integer = |k: &str, default: Option<i64>| match (st.get(k).map(|n| &n.value), default) {
+        (Some(Value::Int(i)), _) if *i > 0 => Ok(*i),
+        (None, Some(d)) => Ok(d),
         _ => Err(format!("conditions/statistics/{k} must be a positive integer")),
     };
     let points = integer("points", None)?;
@@ -710,7 +711,9 @@ pub fn fix_statistics(text: &[u8], samples: &[u8], ids: Option<&[String]>) -> Re
             }
             if !added.is_empty() {
                 let sep = if removed.iter().all(|r| *r) { "" } else { ", " };
-                insertions.entry(n.span.end - 1).or_default().push_str(&format!("{sep}{}", added.join(", ")));
+                let insertion = insertions.entry(n.span.end - 1).or_default();
+                insertion.push_str(sep);
+                insertion.push_str(&added.join(", "));
             }
         } else {
             let (k0, _) = &fields[0];
@@ -731,20 +734,22 @@ pub fn fix_statistics(text: &[u8], samples: &[u8], ids: Option<&[String]>) -> Re
             let at = after(node_end(src, n));
             let insertion = insertions.entry(at).or_default();
             for field in added {
-                insertion.push_str(&format!("{indent}{field}\n"));
+                let _ = writeln!(insertion, "{indent}{field}");
             }
         }
     }
     if !missing.is_empty() {
         if flow_of(metrics) {
             let sep = if entries.is_empty() { "" } else { ", " };
-            insertions.entry(metrics.span.end - 1).or_default().push_str(&format!("{sep}{}", missing.join(", ")));
+            let insertion = insertions.entry(metrics.span.end - 1).or_default();
+            insertion.push_str(sep);
+            insertion.push_str(&missing.join(", "));
         } else {
             let (k0, _) = &entries[0];
             let indent = &src[before(k0.span.start)..k0.span.start];
             let insertion = insertions.entry(after(node_end(src, metrics))).or_default();
             for metric in missing {
-                insertion.push_str(&format!("{indent}{metric}\n"));
+                let _ = writeln!(insertion, "{indent}{metric}");
             }
         }
     }
@@ -789,7 +794,12 @@ impl Expected {
             (Expected::Number(None), None) => true,
             (Expected::Number(Some(w)), Some(Value::Float(f))) => f.to_bits() == w.to_bits() || f == w,
             (Expected::Number(Some(w)), Some(Value::Int(i))) => {
-                w.is_finite() && w.fract() == 0.0 && w.abs() < 1.7e38 && *w as i128 == i128::from(*i)
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "within ±2^127 a float that is whole converts exactly"
+                )]
+                let whole = (w.is_finite() && w.fract() == 0.0 && w.abs() < 1.7e38).then_some(*w as i128);
+                whole == Some(i128::from(*i))
             }
             _ => false,
         }
@@ -807,13 +817,13 @@ impl Expected {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{check as type_check, Nothing, Object};
+    use crate::{check_type as type_check, Nothing, Object};
     use toa_core::manifest::parse;
 
     const D: &str = "ckt_1ec6249c0d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a";
     const T: &str = "tbn_ad96a1470e2d4c6b8a9f1e3d5c7b9a0e2f4d6c8b";
 
-    fn errors(tf: &str, deps: &str, files: &[(&str, &str)]) -> Vec<&'static str> {
+    fn errors(tf: &str, deps: &str, files: &[(&str, &str)]) -> Vec<String> {
         let m = parse(format!("toa: 1\ntype: evd\ntitle: x\ndependencies:\n{deps}").as_bytes()).unwrap();
         let t = parse(tf.as_bytes()).unwrap();
         let mut fs: Vec<(String, Vec<u8>)> =
@@ -823,7 +833,7 @@ mod tests {
         type_check(EVD, &Object { manifest: &m, type_file: Some(&t), files: &fs }, &Nothing)
             .into_iter()
             .filter(|p| p.is_error())
-            .map(|p| p.code)
+            .map(|p| p.code.to_string())
             .collect()
     }
 
@@ -934,7 +944,7 @@ mod tests {
         let other = right.replace("mean: 0.20000000000000004", "mean: 0.19999999999999998");
         let ps = problems(&record(&other, 3), csv);
         assert_eq!(ps.len(), 1, "{ps:?}");
-        assert_eq!((ps[0].code, ps[0].path.as_str()), ("E_MC_SAMPLES", "evd.yaml:metrics/offset"));
+        assert_eq!((&*ps[0].code, ps[0].path.as_str()), ("E_MC_SAMPLES", "evd.yaml:metrics/offset"));
         assert_eq!(ps[0].more.statistics.as_ref(), Some(&want));
         assert!(ps[0].message.starts_with("mean is not as samples.csv gives"), "{}", ps[0].message);
         let line =
@@ -1075,7 +1085,7 @@ mod tests {
                  environment:\n  simulator: {{name: spectre, version: '23.1', command: spectre input.scs}}\nmetrics:\n  offset: 1.0e-3\n"
             )
         };
-        let codes = |tf: &str| -> Vec<&'static str> {
+        let codes = |tf: &str| -> Vec<String> {
             let m = parse(
                 format!("toa: 1\ntype: evd\ntitle: x\ndependencies:\n  toa: [{D}, {T}]\nreferences:\n  toa: [{P}]\n")
                     .as_bytes(),
@@ -1086,7 +1096,7 @@ mod tests {
             type_check(EVD, &Object { manifest: &m, type_file: Some(&t), files: &fs }, &Plan)
                 .into_iter()
                 .filter(|p| p.code == "E_EVD_TEST")
-                .map(|p| p.code)
+                .map(|p| p.code.to_string())
                 .collect()
         };
         assert!(codes(&record("a/hot", "125")).is_empty(), "{:?}", codes(&record("a/hot", "125")));

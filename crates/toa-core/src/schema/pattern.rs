@@ -2,8 +2,11 @@
 //!
 //! Normal patterns compile with `regex::Regex` for fast linear-time matching. Valid chapter 9
 //! patterns whose bounded repetition counts exceed `regex`'s default compiled NFA size limit
-//! (for example `^(a{500000}|b)$`) fall back to an exact length-clamped AST matcher that needs
-//! no arbitrary size limit and never unrolls counts larger than the string being checked.
+//! (for example `^(a{500000}|b)$`), or whose groups nest deeper than `regex` takes, fall back to
+//! an exact length-clamped AST matcher that needs no arbitrary size limit and never unrolls counts
+//! larger than the string being checked. The AST is a flat list of nodes, each after its
+//! children, and is read, clamped, evaluated and dropped without a call per level: nesting never
+//! exhausts the stack (code review E10).
 
 use std::cmp::Ordering;
 
@@ -22,7 +25,7 @@ pub struct FieldPattern {
 #[derive(Debug)]
 enum Compiled {
     Regex(Regex),
-    Ast(Expr),
+    Ast(Ast),
 }
 
 impl FieldPattern {
@@ -30,7 +33,7 @@ impl FieldPattern {
     pub fn is_match(&self, text: &str) -> bool {
         match &self.inner {
             Compiled::Regex(re) => re.is_match(text),
-            Compiled::Ast(expr) => ast_is_match(expr, text),
+            Compiled::Ast(ast) => ast_is_match(ast, text),
         }
     }
 }
@@ -42,15 +45,30 @@ enum Bound {
     Overflow,
 }
 
+/// A node of the AST; its children are the indices of nodes before it in [`Ast::nodes`].
 #[derive(Debug, Clone)]
 enum Expr {
     Empty,
     Dead,
     Lit(char),
     Class { negated: bool, ranges: Vec<(char, char)> },
-    Seq(Vec<Expr>),
-    Alt(Vec<Expr>),
-    Repeat { body: Box<Expr>, min: Bound, max: Option<Bound> },
+    Seq(Vec<usize>),
+    Alt(Vec<usize>),
+    Repeat { body: usize, min: Bound, max: Option<Bound> },
+}
+
+/// A pattern as a flat list of nodes, each after its children; `root` is the whole pattern.
+#[derive(Debug, Clone, Default)]
+struct Ast {
+    nodes: Vec<Expr>,
+    root: usize,
+}
+
+impl Ast {
+    fn push(&mut self, e: Expr) -> usize {
+        self.nodes.push(e);
+        self.nodes.len() - 1
+    }
 }
 
 fn compare_decimal(a: &str, b: &str) -> Ordering {
@@ -153,27 +171,28 @@ fn pattern_count(chars: &mut PatternChars<'_>) -> Result<(Bound, Option<Bound>),
     Ok((min, max))
 }
 
-fn finish_seq(mut seq: Vec<Expr>) -> Expr {
+fn finish_seq(ast: &mut Ast, mut seq: Vec<usize>) -> usize {
     match seq.len() {
-        0 => Expr::Empty,
+        0 => ast.push(Expr::Empty),
         1 => seq.pop().expect("one item"),
-        _ => Expr::Seq(seq),
+        _ => ast.push(Expr::Seq(seq)),
     }
 }
 
-fn finish_alt(mut alts: Vec<Expr>, seq: Vec<Expr>) -> Expr {
-    let last = finish_seq(seq);
+fn finish_alt(ast: &mut Ast, mut alts: Vec<usize>, seq: Vec<usize>) -> usize {
+    let last = finish_seq(ast, seq);
     if alts.is_empty() {
         return last;
     }
     alts.push(last);
-    Expr::Alt(alts)
+    ast.push(Expr::Alt(alts))
 }
 
-fn parse_pattern(s: &str) -> Result<Expr, String> {
+fn parse_pattern(s: &str) -> Result<Ast, String> {
     let body = s.strip_prefix('^').and_then(|body| body.strip_suffix('$')).ok_or("write a pattern from ^ to $")?;
     let mut chars = body.chars().peekable();
-    let mut stack: Vec<(Vec<Expr>, Vec<Expr>)> = vec![(Vec::new(), Vec::new())];
+    let mut ast = Ast::default();
+    let mut stack: Vec<(Vec<usize>, Vec<usize>)> = vec![(Vec::new(), Vec::new())];
     let mut can_repeat = false;
     while let Some(c) = chars.next() {
         match c {
@@ -183,23 +202,27 @@ fn parse_pattern(s: &str) -> Result<Expr, String> {
             }
             ')' if stack.len() > 1 => {
                 let (alts, seq) = stack.pop().expect("group frame");
-                stack.last_mut().expect("parent frame").1.push(finish_alt(alts, seq));
+                let group = finish_alt(&mut ast, alts, seq);
+                stack.last_mut().expect("parent frame").1.push(group);
                 can_repeat = true;
             }
             '|' if stack.len() > 1 => {
                 let frame = stack.last_mut().expect("group frame");
                 let seq = std::mem::take(&mut frame.1);
-                frame.0.push(finish_seq(seq));
+                let one = finish_seq(&mut ast, seq);
+                stack.last_mut().expect("group frame").0.push(one);
                 can_repeat = false;
             }
             '[' => {
                 let cls = pattern_class(&mut chars)?;
-                stack.last_mut().expect("frame").1.push(cls);
+                let at = ast.push(cls);
+                stack.last_mut().expect("frame").1.push(at);
                 can_repeat = true;
             }
             '\\' => {
                 let ch = pattern_escape(&mut chars, false)?;
-                stack.last_mut().expect("frame").1.push(Expr::Lit(ch));
+                let at = ast.push(Expr::Lit(ch));
+                stack.last_mut().expect("frame").1.push(at);
                 can_repeat = true;
             }
             '*' | '+' | '?' | '{' if can_repeat => {
@@ -210,13 +233,14 @@ fn parse_pattern(s: &str) -> Result<Expr, String> {
                     '{' => pattern_count(&mut chars)?,
                     _ => unreachable!(),
                 };
-                let seq = &mut stack.last_mut().expect("frame").1;
-                let atom = seq.pop().expect("repeatable atom");
-                seq.push(Expr::Repeat { body: Box::new(atom), min, max });
+                let atom = stack.last_mut().expect("frame").1.pop().expect("repeatable atom");
+                let at = ast.push(Expr::Repeat { body: atom, min, max });
+                stack.last_mut().expect("frame").1.push(at);
                 can_repeat = false;
             }
             c if !PATTERN_SPECIAL.contains(c) => {
-                stack.last_mut().expect("frame").1.push(Expr::Lit(c));
+                let at = ast.push(Expr::Lit(c));
+                stack.last_mut().expect("frame").1.push(at);
                 can_repeat = true;
             }
             _ => return Err(format!("{c:?} is outside the portable subset in this position")),
@@ -226,11 +250,12 @@ fn parse_pattern(s: &str) -> Result<Expr, String> {
         return Err("unclosed group".into());
     }
     let (_, seq) = stack.pop().expect("root frame");
-    Ok(finish_seq(seq))
+    ast.root = finish_seq(&mut ast, seq);
+    Ok(ast)
 }
 
 /// A whole-string pattern in the portable subset of chapter 9.
-pub fn field_pattern(s: &str) -> Result<FieldPattern, String> {
+pub(crate) fn field_pattern(s: &str) -> Result<FieldPattern, String> {
     let ast = parse_pattern(s)?;
     // Use `regex::Regex` when it compiles within its default limit; otherwise keep the validated
     // AST and evaluate it directly on demand without arbitrary compilation bounds.
@@ -243,123 +268,148 @@ pub fn field_pattern(s: &str) -> Result<FieldPattern, String> {
 
 // --- exact length-clamped AST matcher (fallback for large bounded repetitions) ---
 
+/// What clamping gives for one node: the node of the clamped AST, whether it matches the empty
+/// string, and the shortest length it matches (`None`: nothing).
+#[derive(Clone, Copy)]
 struct Clamped {
-    expr: Expr,
+    node: usize,
     nullable: bool,
     min_len: Option<usize>,
 }
 
-impl Clamped {
-    fn empty() -> Self {
-        Self { expr: Expr::Empty, nullable: true, min_len: Some(0) }
-    }
+/// In every clamped AST: the empty pattern, and the one that matches nothing.
+const EMPTY: usize = 0;
+const DEAD: usize = 1;
 
-    fn dead() -> Self {
-        Self { expr: Expr::Dead, nullable: false, min_len: None }
-    }
-}
+const CLAMPED_EMPTY: Clamped = Clamped { node: EMPTY, nullable: true, min_len: Some(0) };
+const CLAMPED_DEAD: Clamped = Clamped { node: DEAD, nullable: false, min_len: None };
 
-/// Simplify `expr` to an exact equivalent for all substrings of length `<= limit`.
-fn clamp(expr: &Expr, limit: usize) -> Clamped {
-    match expr {
-        Expr::Empty => Clamped::empty(),
-        Expr::Dead => Clamped::dead(),
-        Expr::Lit(c) => {
-            if limit == 0 {
-                Clamped::dead()
-            } else {
-                Clamped { expr: Expr::Lit(*c), nullable: false, min_len: Some(1) }
-            }
-        }
-        Expr::Class { negated, ranges } => {
-            if limit == 0 {
-                Clamped::dead()
-            } else {
-                Clamped {
-                    expr: Expr::Class { negated: *negated, ranges: ranges.clone() },
-                    nullable: false,
-                    min_len: Some(1),
+/// Simplify `ast` to an exact equivalent for all substrings of length `<= limit`. Each node is
+/// clamped once, after its children, in the order of the list: no call per level.
+fn clamp(ast: &Ast, limit: usize) -> Ast {
+    let mut out = Ast { nodes: vec![Expr::Empty, Expr::Dead], root: EMPTY };
+    let mut done: Vec<Clamped> = Vec::with_capacity(ast.nodes.len());
+    for expr in &ast.nodes {
+        let c = match expr {
+            Expr::Empty => CLAMPED_EMPTY,
+            Expr::Dead => CLAMPED_DEAD,
+            Expr::Lit(_) | Expr::Class { .. } => {
+                if limit == 0 {
+                    CLAMPED_DEAD
+                } else {
+                    Clamped { node: out.push(expr.clone()), nullable: false, min_len: Some(1) }
                 }
             }
-        }
-        Expr::Seq(items) => {
-            let mut out = Vec::with_capacity(items.len());
-            let mut total = 0usize;
-            let mut nullable = true;
-            for item in items {
-                let c = clamp(item, limit);
-                let Some(m) = c.min_len else { return Clamped::dead() };
-                let Some(next) = total.checked_add(m).filter(|&n| n <= limit) else { return Clamped::dead() };
-                total = next;
-                nullable &= c.nullable;
-                if !matches!(c.expr, Expr::Empty) {
-                    out.push(c.expr);
+            Expr::Seq(items) => 'seq: {
+                let mut kept = Vec::with_capacity(items.len());
+                let mut total = 0usize;
+                let mut nullable = true;
+                for &item in items {
+                    let c = done[item];
+                    let Some(m) = c.min_len else { break 'seq CLAMPED_DEAD };
+                    let Some(next) = total.checked_add(m).filter(|&n| n <= limit) else { break 'seq CLAMPED_DEAD };
+                    total = next;
+                    nullable &= c.nullable;
+                    if c.node != EMPTY {
+                        kept.push(c.node);
+                    }
+                }
+                let node = match kept.len() {
+                    0 => EMPTY,
+                    1 => kept[0],
+                    _ => out.push(Expr::Seq(kept)),
+                };
+                Clamped { node, nullable, min_len: Some(total) }
+            }
+            Expr::Alt(branches) => {
+                let mut kept = Vec::with_capacity(branches.len());
+                let mut min_len: Option<usize> = None;
+                let mut nullable = false;
+                for &b in branches {
+                    let c = done[b];
+                    let Some(m) = c.min_len else { continue };
+                    min_len = Some(min_len.map_or(m, |cur| cur.min(m)));
+                    nullable |= c.nullable;
+                    kept.push(c.node);
+                }
+                match kept.len() {
+                    0 => CLAMPED_DEAD,
+                    1 => Clamped { node: kept[0], nullable, min_len },
+                    _ => Clamped { node: out.push(Expr::Alt(kept)), nullable, min_len },
                 }
             }
-            Clamped { expr: finish_seq(out), nullable, min_len: Some(total) }
-        }
-        Expr::Alt(branches) => {
-            let mut out = Vec::with_capacity(branches.len());
-            let mut min_len: Option<usize> = None;
-            let mut nullable = false;
-            for b in branches {
-                let c = clamp(b, limit);
-                let Some(m) = c.min_len else { continue };
-                min_len = Some(min_len.map_or(m, |cur| cur.min(m)));
-                nullable |= c.nullable;
-                out.push(c.expr);
-            }
-            match out.len() {
-                0 => Clamped::dead(),
-                1 => Clamped { expr: out.pop().expect("one"), nullable, min_len },
-                _ => Clamped { expr: Expr::Alt(out), nullable, min_len },
-            }
-        }
-        Expr::Repeat { body, min, max } => {
-            if *min == Bound::Exact(0) && *max == Some(Bound::Exact(0)) {
-                return Clamped::empty();
-            }
-            let inner = clamp(body, limit);
-            if matches!(inner.expr, Expr::Empty) {
-                return Clamped::empty();
-            }
-            let Some(body_min) = inner.min_len else {
-                return if *min == Bound::Exact(0) { Clamped::empty() } else { Clamped::dead() };
-            };
-            if inner.nullable {
-                // When ε ∈ L(A), L(A{min,max}) = L(A{0,max}), and for strings of length <= limit,
-                // L(A{0,max}) equals L(A*) whenever max >= limit.
-                let clamped_max = match max {
-                    Some(Bound::Exact(hi)) if *hi < limit => Some(Bound::Exact(*hi)),
+            Expr::Repeat { body, min, max } => 'rep: {
+                if *min == Bound::Exact(0) && *max == Some(Bound::Exact(0)) {
+                    break 'rep CLAMPED_EMPTY;
+                }
+                let inner = done[*body];
+                if inner.node == EMPTY {
+                    break 'rep CLAMPED_EMPTY;
+                }
+                let Some(body_min) = inner.min_len else {
+                    break 'rep if *min == Bound::Exact(0) { CLAMPED_EMPTY } else { CLAMPED_DEAD };
+                };
+                // the repetition the body is, when it is one: (body, min, max)
+                let nested = match &out.nodes[inner.node] {
+                    Expr::Repeat { body: b, min: Bound::Exact(m), max } => Some((*b, *m, *max)),
                     _ => None,
                 };
-                return Clamped {
-                    expr: Expr::Repeat { body: Box::new(inner.expr), min: Bound::Exact(0), max: clamped_max },
-                    nullable: true,
-                    min_len: Some(0),
+                if inner.nullable {
+                    // When ε ∈ L(A), L(A{min,max}) = L(A{0,max}), and for strings of length <= limit,
+                    // L(A{0,max}) equals L(A*) whenever max >= limit.
+                    let clamped_max = match max {
+                        Some(Bound::Exact(hi)) if *hi < limit => Some(Bound::Exact(*hi)),
+                        _ => None,
+                    };
+                    // a repetition of a repetition, read once (a stars-in-stars pattern no longer
+                    // takes time as the square of its depth): with at least one repeat allowed,
+                    // (B*){0,max} is B*, and (B?)* is B*
+                    if clamped_max.as_ref().is_none_or(|m| *m != Bound::Exact(0)) {
+                        match nested {
+                            Some((_, 0, None)) => break 'rep inner,
+                            Some((b, 0, Some(Bound::Exact(1)))) if clamped_max.is_none() => {
+                                let node = out.push(Expr::Repeat { body: b, min: Bound::Exact(0), max: None });
+                                break 'rep Clamped { node, nullable: true, min_len: Some(0) };
+                            }
+                            _ => {}
+                        }
+                    }
+                    let node = out.push(Expr::Repeat { body: inner.node, min: Bound::Exact(0), max: clamped_max });
+                    break 'rep Clamped { node, nullable: true, min_len: Some(0) };
+                }
+                let Bound::Exact(lo) = *min else {
+                    break 'rep CLAMPED_DEAD;
                 };
+                let Some(total_min) = lo.checked_mul(body_min).filter(|&n| n <= limit) else {
+                    break 'rep CLAMPED_DEAD;
+                };
+                let max_reps = limit / body_min;
+                let clamped_max = match max {
+                    Some(Bound::Exact(hi)) if *hi < max_reps => Some(Bound::Exact(*hi)),
+                    _ => None,
+                };
+                if lo == 1 && clamped_max == Some(Bound::Exact(1)) {
+                    break 'rep inner;
+                }
+                // (B+)* is B*, and (B+)+ is B+: one repetition of B, read once
+                if let (Some((b, 1, None)), None) = (&nested, &clamped_max) {
+                    match lo {
+                        0 => {
+                            let node = out.push(Expr::Repeat { body: *b, min: Bound::Exact(0), max: None });
+                            break 'rep Clamped { node, nullable: true, min_len: Some(0) };
+                        }
+                        1 => break 'rep inner,
+                        _ => {}
+                    }
+                }
+                let node = out.push(Expr::Repeat { body: inner.node, min: Bound::Exact(lo), max: clamped_max });
+                Clamped { node, nullable: lo == 0, min_len: Some(total_min) }
             }
-            let Bound::Exact(lo) = *min else {
-                return Clamped::dead();
-            };
-            let Some(total_min) = lo.checked_mul(body_min).filter(|&n| n <= limit) else {
-                return Clamped::dead();
-            };
-            let max_reps = limit / body_min;
-            let clamped_max = match max {
-                Some(Bound::Exact(hi)) if *hi < max_reps => Some(Bound::Exact(*hi)),
-                _ => None,
-            };
-            if lo == 1 && clamped_max == Some(Bound::Exact(1)) {
-                return inner;
-            }
-            Clamped {
-                expr: Expr::Repeat { body: Box::new(inner.expr), min: Bound::Exact(lo), max: clamped_max },
-                nullable: lo == 0,
-                min_len: Some(total_min),
-            }
-        }
+        };
+        done.push(c);
     }
+    out.root = done.get(ast.root).map_or(EMPTY, |c| c.node);
+    out
 }
 
 #[derive(Clone)]
@@ -409,81 +459,143 @@ impl BitSet {
     }
 }
 
-fn is_single_char(expr: &Expr) -> bool {
-    match expr {
-        Expr::Lit(_) | Expr::Class { .. } => true,
-        Expr::Alt(branches) => !branches.is_empty() && branches.iter().all(is_single_char),
-        _ => false,
+/// For each node, whether it matches exactly one character: a literal, a class, or an
+/// alternation of such; found after the children, in the order of the list.
+fn single_chars(ast: &Ast) -> Vec<bool> {
+    let mut out: Vec<bool> = Vec::with_capacity(ast.nodes.len());
+    for e in &ast.nodes {
+        let one = match e {
+            Expr::Lit(_) | Expr::Class { .. } => true,
+            Expr::Alt(branches) => !branches.is_empty() && branches.iter().all(|&b| out[b]),
+            _ => false,
+        };
+        out.push(one);
     }
+    out
 }
 
-fn matches_single_char(expr: &Expr, c: char) -> bool {
-    match expr {
-        Expr::Lit(want) => c == *want,
-        Expr::Class { negated, ranges } => {
-            let hit = ranges.iter().any(|&(lo, hi)| lo <= c && c <= hi);
-            if *negated {
-                !hit
-            } else {
-                hit
+/// Whether the single-character node `n` matches `c`: a literal or a class compared at once, an
+/// alternation walked with `todo`, a stack the caller keeps for the whole evaluation (codex-r5).
+fn matches_single_char(ast: &Ast, n: usize, c: char, todo: &mut Vec<usize>) -> bool {
+    match &ast.nodes[n] {
+        Expr::Lit(want) => return c == *want,
+        Expr::Class { negated, ranges } => return ranges.iter().any(|&(lo, hi)| lo <= c && c <= hi) != *negated,
+        _ => {}
+    }
+    todo.clear();
+    todo.push(n);
+    while let Some(i) = todo.pop() {
+        match &ast.nodes[i] {
+            Expr::Lit(want) => {
+                if c == *want {
+                    return true;
+                }
             }
+            Expr::Class { negated, ranges } => {
+                if ranges.iter().any(|&(lo, hi)| lo <= c && c <= hi) != *negated {
+                    return true;
+                }
+            }
+            Expr::Alt(branches) => todo.extend(branches.iter().copied()),
+            _ => unreachable!("checked by single_chars"),
         }
-        Expr::Alt(branches) => branches.iter().any(|b| matches_single_char(b, c)),
-        _ => unreachable!("checked by is_single_char"),
     }
+    false
 }
 
-fn eval(expr: &Expr, chars: &[char], starts: &BitSet) -> BitSet {
-    let len = chars.len();
-    if starts.is_empty() {
-        return BitSet::empty(len);
+/// Where a node waits for what one of its children gave.
+enum Frame {
+    /// The items of a sequence; `next` is the item to evaluate on what the last one gave.
+    Seq { node: usize, next: usize },
+    /// The branches of an alternation from the same starts; what they gave so far.
+    Alt { node: usize, next: usize, starts: BitSet, out: BitSet },
+    /// The repetitions of a body its minimum needs: `done` of them given.
+    RepMin { node: usize, done: usize },
+    /// The repetitions beyond the minimum: what they gave so far, and how many.
+    RepMore { node: usize, out: BitSet, steps: usize },
+}
+
+/// What a node does next: evaluate a child from a set of starts, or give its end positions.
+enum Step {
+    Call(usize, BitSet),
+    Give(BitSet),
+}
+
+/// The body of a repetition, its minimum (`None`: larger than any string), its maximum.
+fn bounds(ast: &Ast, node: usize) -> (usize, Option<usize>, Option<usize>) {
+    let Expr::Repeat { body, min, max } = &ast.nodes[node] else { unreachable!("a repetition") };
+    let lo = match min {
+        Bound::Exact(lo) => Some(*lo),
+        Bound::Overflow => None,
+    };
+    let hi = match max {
+        Some(Bound::Exact(m)) => Some(*m),
+        Some(Bound::Overflow) | None => None,
+    };
+    (*body, lo, hi)
+}
+
+/// How many repetitions beyond the minimum are allowed (`None`: any).
+fn extra(lo: Option<usize>, hi: Option<usize>) -> Option<usize> {
+    hi.map(|m| m.saturating_sub(lo.unwrap_or(0)))
+}
+
+/// The repetitions beyond the minimum, from `cur`.
+fn more(ast: &Ast, stack: &mut Vec<Frame>, node: usize, cur: BitSet) -> Step {
+    let (body, lo, hi) = bounds(ast, node);
+    if cur.is_empty() || extra(lo, hi) == Some(0) {
+        return Step::Give(cur);
     }
-    match expr {
-        Expr::Empty => starts.clone(),
-        Expr::Dead => BitSet::empty(len),
+    stack.push(Frame::RepMore { node, out: cur.clone(), steps: 0 });
+    Step::Call(body, cur)
+}
+
+/// A node evaluated from `set`: what it gives at once, or a frame and the call of a child.
+fn start(
+    ast: &Ast,
+    single: &[bool],
+    chars: &[char],
+    stack: &mut Vec<Frame>,
+    todo: &mut Vec<usize>,
+    node: usize,
+    set: BitSet,
+) -> Step {
+    let len = chars.len();
+    if set.is_empty() {
+        return Step::Give(BitSet::empty(len));
+    }
+    match &ast.nodes[node] {
+        Expr::Empty => Step::Give(set),
+        Expr::Dead => Step::Give(BitSet::empty(len)),
         Expr::Lit(_) | Expr::Class { .. } => {
             let mut out = BitSet::empty(len);
-            starts.for_each(|i| {
-                if i < len && matches_single_char(expr, chars[i]) {
+            set.for_each(|i| {
+                if i < len && matches_single_char(ast, node, chars[i], todo) {
                     out.insert(i + 1);
                 }
             });
-            out
+            Step::Give(out)
         }
         Expr::Seq(items) => {
-            let mut cur = starts.clone();
-            for item in items {
-                cur = eval(item, chars, &cur);
-                if cur.is_empty() {
-                    break;
-                }
-            }
-            cur
+            stack.push(Frame::Seq { node, next: 1 });
+            Step::Call(items[0], set)
         }
         Expr::Alt(branches) => {
-            let mut out = BitSet::empty(len);
-            for b in branches {
-                out.union_with(&eval(b, chars, starts));
-            }
-            out
+            stack.push(Frame::Alt { node, next: 1, starts: set.clone(), out: BitSet::empty(len) });
+            Step::Call(branches[0], set)
         }
-        Expr::Repeat { body, min, max } => {
-            let Bound::Exact(lo) = *min else {
-                return BitSet::empty(len);
-            };
-            let hi = match max {
-                Some(Bound::Exact(m)) => Some(*m),
-                Some(Bound::Overflow) | None => None,
-            };
-            if is_single_char(body) {
+        Expr::Repeat { .. } => {
+            let (body, lo, hi) = bounds(ast, node);
+            let Some(lo) = lo else { return Step::Give(BitSet::empty(len)) };
+            if single[body] {
                 let mut run = vec![0usize; len + 1];
                 for i in (0..len).rev() {
-                    if matches_single_char(body, chars[i]) {
+                    if matches_single_char(ast, body, chars[i], todo) {
                         run[i] = run[i + 1] + 1;
                     }
                 }
                 let mut diff = vec![0i64; len + 2];
-                starts.for_each(|i| {
+                set.for_each(|i| {
                     let cap = hi.map_or(run[i], |m| m.min(run[i]));
                     if lo <= cap {
                         diff[i + lo] += 1;
@@ -498,43 +610,97 @@ fn eval(expr: &Expr, chars: &[char], starts: &BitSet) -> BitSet {
                         out.insert(pos);
                     }
                 }
-                return out;
+                return Step::Give(out);
             }
-            let mut cur = starts.clone();
-            for _ in 0..lo {
-                cur = eval(body, chars, &cur);
-                if cur.is_empty() {
-                    return BitSet::empty(len);
-                }
+            if lo == 0 {
+                return more(ast, stack, node, set);
             }
-            let mut out = cur.clone();
-            let mut frontier = cur;
-            let extra = hi.map(|m| m.saturating_sub(lo));
-            let mut steps = 0usize;
-            while !frontier.is_empty() && extra.is_none_or(|limit| steps < limit) {
-                let mut next = eval(body, chars, &frontier);
-                next.subtract(&out);
-                if next.is_empty() {
-                    break;
-                }
-                out.union_with(&next);
-                frontier = next;
-                steps += 1;
-            }
-            out
+            stack.push(Frame::RepMin { node, done: 1 });
+            Step::Call(body, set)
         }
     }
 }
 
-fn ast_is_match(expr: &Expr, text: &str) -> bool {
+/// What a child gave, to the node that waits for it.
+fn deliver(ast: &Ast, stack: &mut Vec<Frame>, frame: Frame, r: BitSet) -> Step {
+    match frame {
+        Frame::Seq { node, next } => {
+            let Expr::Seq(items) = &ast.nodes[node] else { unreachable!("a sequence") };
+            if next < items.len() && !r.is_empty() {
+                stack.push(Frame::Seq { node, next: next + 1 });
+                Step::Call(items[next], r)
+            } else {
+                Step::Give(r)
+            }
+        }
+        Frame::Alt { node, next, starts, mut out } => {
+            let Expr::Alt(branches) = &ast.nodes[node] else { unreachable!("an alternation") };
+            out.union_with(&r);
+            if next < branches.len() {
+                let again = starts.clone();
+                stack.push(Frame::Alt { node, next: next + 1, starts, out });
+                Step::Call(branches[next], again)
+            } else {
+                Step::Give(out)
+            }
+        }
+        Frame::RepMin { node, done } => {
+            let (body, lo, _) = bounds(ast, node);
+            if r.is_empty() {
+                Step::Give(r)
+            } else if done < lo.unwrap_or(0) {
+                stack.push(Frame::RepMin { node, done: done + 1 });
+                Step::Call(body, r)
+            } else {
+                more(ast, stack, node, r)
+            }
+        }
+        Frame::RepMore { node, mut out, steps } => {
+            let (body, lo, hi) = bounds(ast, node);
+            let mut next = r;
+            next.subtract(&out);
+            if next.is_empty() {
+                return Step::Give(out);
+            }
+            out.union_with(&next);
+            let steps = steps + 1;
+            if extra(lo, hi).is_none_or(|limit| steps < limit) {
+                stack.push(Frame::RepMore { node, out, steps });
+                Step::Call(body, next)
+            } else {
+                Step::Give(out)
+            }
+        }
+    }
+}
+
+/// The end positions of `root` matched from each of `starts`: a stack of frames in place of a
+/// call per level of the pattern.
+fn eval(ast: &Ast, single: &[bool], chars: &[char], root: usize, starts: BitSet) -> BitSet {
+    let mut stack: Vec<Frame> = Vec::new();
+    let mut todo: Vec<usize> = Vec::new();
+    let mut step = start(ast, single, chars, &mut stack, &mut todo, root, starts);
+    loop {
+        step = match step {
+            Step::Call(node, set) => start(ast, single, chars, &mut stack, &mut todo, node, set),
+            Step::Give(r) => match stack.pop() {
+                None => return r,
+                Some(frame) => deliver(ast, &mut stack, frame, r),
+            },
+        };
+    }
+}
+
+fn ast_is_match(ast: &Ast, text: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
-    let clamped = clamp(expr, chars.len());
-    if matches!(clamped.expr, Expr::Dead) {
+    let clamped = clamp(ast, chars.len());
+    if clamped.root == DEAD {
         return false;
     }
+    let single = single_chars(&clamped);
     let mut starts = BitSet::empty(chars.len());
     starts.insert(0);
-    eval(&clamped.expr, &chars, &starts).contains(chars.len())
+    eval(&clamped, &single, &chars, clamped.root, starts).contains(chars.len())
 }
 
 #[cfg(test)]
@@ -569,6 +735,37 @@ mod tests {
         assert!(!nullable.is_match("c"));
     }
 
+    /// Groups nested deeper than `regex` takes fall back to the AST matcher; it reads, clamps,
+    /// evaluates and drops them without a call per level, so nesting never exhausts the stack
+    /// (code review E10, codex-8, gemini-4). Run on a thread with a small stack, as a test thread
+    /// of 64 KiB, to fail at once where a call per level is left.
+    #[test]
+    fn groups_nested_deeply() {
+        let deep = 5_000;
+        let run = move || {
+            let seq = format!("^{}{}$", "(a".repeat(deep), ")".repeat(deep));
+            let p = field_pattern(&seq).unwrap();
+            assert!(matches!(p.inner, Compiled::Ast(_)), "deeper than regex takes");
+            assert!(p.is_match(&"a".repeat(deep)));
+            assert!(!p.is_match(&"a".repeat(deep - 1)));
+            let alt = format!("^{}a{}$", "(b|".repeat(deep), ")".repeat(deep));
+            let p = field_pattern(&alt).unwrap();
+            assert!(p.is_match("a") && p.is_match("b") && !p.is_match("c") && !p.is_match("ab"));
+            // stars in stars, pluses in stars, optionals in stars: each folds into the one below
+            // it, so the whole depth is read once
+            for (open, close) in [("(", ")*"), ("(", ")+"), ("((", ")+)*"), ("((", ")?)*")] {
+                let rep = format!("^{}a{}$", open.repeat(deep), close.repeat(deep));
+                let p = field_pattern(&rep).unwrap();
+                assert_eq!(p.is_match(""), close != ")+", "{open}{close}");
+                assert!(p.is_match("aaa") && !p.is_match("ab"), "{open}{close}");
+            }
+            let mixed = format!("^{}{}$", "(a|bc)(".repeat(deep), ")?".repeat(deep));
+            let p = field_pattern(&mixed).unwrap();
+            assert!(p.is_match("abca") && !p.is_match("abcb"));
+        };
+        std::thread::Builder::new().stack_size(64 * 1024).spawn(run).unwrap().join().unwrap();
+    }
+
     #[test]
     fn ast_matcher_agrees_with_regex() {
         let patterns = [
@@ -584,6 +781,17 @@ mod tests {
             "^[\u{0000}-\u{10FFFF}]$",
             "^a{0}b{0,0}c{1,3}d{2,}$",
             "^((ab|a){2}|(bc|c)+)$",
+            "^(a(b|c)*)+d?$",
+            "^((a|b)c?){1,3}$",
+            "^(((a)*)*b?)+$",
+            "^((a*)*b)*$",
+            "^((a+)*)+$",
+            "^((a+)+b)+$",
+            "^((a?)*)?b$",
+            "^((ab)*){0,1}c$",
+            "^((a*){2,3})*$",
+            "^((a+){0,2})+b$",
+            "^(a|(b|(c|(d))))(a?(b(c)?)?)?$",
             r"^(\u0041|😀|\u000D)$",
         ];
         let inputs = [

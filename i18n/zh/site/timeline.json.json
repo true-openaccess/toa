@@ -21,5 +21,8 @@
   "Release v0.2.0": "v0.2.0 发布页",
   "<code>toa</code> 0.2.1 and the agent skill": "<code>toa</code> 0.2.1 和 agent skill 包",
   "The reference tool <code>toa</code> 0.2.1 checks RNL netlists with a read-only request to <code>rnl</code> 0.6.5 or later, so large circuits no longer stall. Each release now also ships an agent skill package for every platform, with <code>toa</code> and its type tools inside.": "参考工具 <code>toa</code> 0.2.1 改用只读请求调 <code>rnl</code> 0.6.5 及以上检查 RNL 网表，大电路不再卡住。从这一版起，每次发布还为每个平台出一个 agent skill 包，里面带着 <code>toa</code> 和它的类型工具。",
-  "Release v0.2.1": "v0.2.1 发布页"
+  "Release v0.2.1": "v0.2.1 发布页",
+  "<code>toa</code> 0.2.2 after code review": "<code>toa</code> 0.2.2：照代码审查修订",
+  "The reference tool <code>toa</code> 0.2.2 fixes what two independent code reviews of 0.2.1 found, checked again over three rounds: several checks now judge as the standard says, indexes survive interruption, and large libraries and dry runs are faster. The standard is unchanged.": "参考工具 <code>toa</code> 0.2.2 改了两家独立代码审查在 0.2.1 里找到的问题，又经三轮复审：几项检查改为照标准判断，索引中断后不再出错，大库和预演更快。标准没有变。",
+  "Release v0.2.2": "v0.2.2 发布页"
 }

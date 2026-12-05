@@ -334,8 +334,14 @@ fn snapshot(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)]) -> Res
 /// put back when writing fails. What to call to take it back.
 pub fn write(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)], handoff: &Value) -> Result<Undo, String> {
     let kept = snapshot(out, prepared, files)?;
-    let mut all: Vec<(String, Vec<u8>)> = files.to_vec();
-    all.push((HANDOFF.into(), (serde_json::to_string_pretty(handoff).unwrap_or_default() + "\n").into_bytes()));
+    // the files as given, then the handoff: borrowed, never copied whole again (codex-15)
+    let handoff_bytes = (serde_json::to_string_pretty(handoff).unwrap_or_default() + "\n").into_bytes();
+    let all = || {
+        files
+            .iter()
+            .map(|(rel, b)| (rel.as_str(), b.as_slice()))
+            .chain(std::iter::once((HANDOFF, handoff_bytes.as_slice())))
+    };
     let w = |base: &Path, rel: &str, b: &[u8]| -> Result<(), String> {
         let p = base.join(rel);
         if let Some(d) = p.parent() {
@@ -350,7 +356,7 @@ pub fn write(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)], hando
             let tmp = crate::tmp::name_in(parent).map_err(|e| format!("{}: {e}", shown(parent)))?;
             let was_empty = out.is_dir();
             let r = (|| {
-                for (rel, b) in &all {
+                for (rel, b) in all() {
                     w(&tmp, rel, b)?;
                 }
                 if was_empty {
@@ -400,7 +406,7 @@ pub fn write(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)], hando
                     done.push(Done::RemovedDir(rel.to_string_lossy().into_owned()));
                 }
             }
-            for (rel, b) in &all {
+            for (rel, b) in all() {
                 // each directory on its way made one by one, and recorded when it was made now
                 let parts: Vec<&str> = rel.split('/').collect();
                 for k in 1..parts.len() {
@@ -416,7 +422,7 @@ pub fn write(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)], hando
                 if let Err(e) = write_whole(&out.join(rel), b) {
                     return Err(fail(&done, format!("{}: {e}", shown(&out.join(rel)))));
                 }
-                done.push(Done::Wrote(rel.clone()));
+                done.push(Done::Wrote(rel.to_string()));
             }
             Ok(Undo::Again { out: out.to_path_buf(), done })
         }

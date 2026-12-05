@@ -111,7 +111,7 @@ fn bad_trees_are_rejected_by_the_check_and_by_fetching() {
                 failures.push(format!("{label}: left behind {left:?}"));
             }
         }
-        eprintln!("{label}: check {codes:?}; fetch {:?}", written.as_ref().map_err(|ps| ps[0].code));
+        eprintln!("{label}: check {codes:?}; fetch {:?}", written.as_ref().map_err(|ps| ps[0].code.clone()));
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }

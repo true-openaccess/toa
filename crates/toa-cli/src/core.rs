@@ -2,6 +2,7 @@
 //! `check`, `index`. `toa <prefix> ...` hands on to the type tool `toa-<prefix>` (4.1).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -147,7 +148,7 @@ fn hand_on(prefix: &str, args: &[String]) -> ExitCode {
         Err(why) => return usage(&format!("unknown command '{prefix}' ({why})")),
     };
     match std::process::Command::new(&t.path).args(args).status() {
-        Ok(s) => ExitCode::from(s.code().map(|c| c.clamp(0, 255) as u8).unwrap_or(1)),
+        Ok(s) => ExitCode::from(s.code().map(|c| u8::try_from(c.clamp(0, 255)).unwrap_or(u8::MAX)).unwrap_or(1)),
         Err(e) => {
             eprintln!("toa: {} could not be run: {e}", t.path.display());
             ExitCode::from(1)
@@ -264,13 +265,8 @@ fn leaf(p: &Path) -> String {
 /// The objects a source list lists, its include lines on this machine expanded (5.1).
 fn list_objects(file: &Path) -> Result<Vec<String>, String> {
     let w = toa_repo::fetch::read_workspace(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let mut out: Vec<String> = Vec::new();
-    for o in source::merged_objects(&w.lines) {
-        if !out.contains(&o.object) {
-            out.push(o.object);
-        }
-    }
-    Ok(out)
+    // merged_objects names each object once
+    Ok(source::merged_objects(&w.lines).into_iter().map(|o| o.object).collect())
 }
 
 /// The objects the arguments name, for `draft`, `new removal` and `new TYPE TARGET...`: object
@@ -278,8 +274,9 @@ fn list_objects(file: &Path) -> Result<Vec<String>, String> {
 /// (2.3). Each as its name and, where it was given as a directory, that directory.
 fn targets(cmd: &str, args: &[String], drafts: bool) -> Result<Vec<(String, Option<PathBuf>)>, String> {
     let mut out: Vec<(String, Option<PathBuf>)> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut add = |n: String, p: Option<PathBuf>| {
-        if !out.iter().any(|(x, _)| *x == n) {
+        if seen.insert(n.clone()) {
             out.push((n, p));
         }
     };
@@ -398,7 +395,7 @@ fn new(out: &mut Out, p: &Parsed, g: &Global) -> Option<ExitCode> {
     }
     let tools = g.tools();
     // the template: built in for the standard types, else from the type tool
-    let mut files: Vec<(String, Vec<u8>)> = match toa_core::templates::files(prefix) {
+    let mut files: Vec<(String, Vec<u8>)> = match toa_types::templates::files(prefix) {
         Some(f) => f.into_iter().map(|(p, t)| (p.to_string(), t.into_bytes())).collect(),
         None => match tools.template(prefix) {
             Ok(f) => f,
@@ -422,7 +419,7 @@ fn new(out: &mut Out, p: &Parsed, g: &Global) -> Option<ExitCode> {
         let mut text = String::from_utf8_lossy(&m.1).to_string();
         text.push_str("dependencies:\n  toa:\n");
         for n in &names {
-            text.push_str(&format!("  - {n}\n"));
+            let _ = writeln!(text, "  - {n}");
         }
         m.1 = text.into_bytes();
         // the single places of the type file that name one prefix of those given (3.1)
@@ -991,17 +988,19 @@ fn type_problems(out: &mut Out, d: &Path, n: &str, tools: &toa_repo::tools::Tool
     match tools.check(&prefix, &[], &[d.to_path_buf()]) {
         Err(why) => out.unchecked(format!("the type check of {n}"), why),
         Ok(c) => {
-            for mut x in c.problems {
-                if x.forceable && x.is_error() {
-                    x.level = toa_core::problem::Level::Info;
-                }
-                // the tool checks by the field definition too: what the core said already is
-                // said once
-                if ps.iter().any(|p| crate::out::same_problem(p, &x)) {
-                    continue;
-                }
-                ps.push(x);
-            }
+            let typed: Vec<Problem> = c
+                .problems
+                .into_iter()
+                .map(|mut x| {
+                    if x.forceable && x.is_error() {
+                        x.level = toa_core::problem::Level::Info;
+                    }
+                    x
+                })
+                .collect();
+            // the tool checks by the field definition too: what the core said already is said
+            // once
+            ps = crate::out::type_checked(ps, typed);
             for (a, b) in c.unchecked {
                 out.unchecked(a, b);
             }
@@ -1072,7 +1071,7 @@ fn verify_draft(
             Ok(f) => would_be = f.objects.iter().find(|(x, ..)| *x == n).map(|(_, o, ..)| o.clone()),
             Err(toa_repo::seal::Stop::Problems(ps)) => {
                 for p in
-                    ps.iter().filter(|p| matches!(p.code, "E_SEAL_BASE" | "E_SEAL_UNKNOWN_DRAFT" | "E_SEAL_NO_GIT"))
+                    ps.iter().filter(|p| matches!(&*p.code, "E_SEAL_BASE" | "E_SEAL_UNKNOWN_DRAFT" | "E_SEAL_NO_GIT"))
                 {
                     out.note(format!("{n}: no name yet: {}", p.message));
                 }
@@ -1200,11 +1199,15 @@ fn verify_list(
     // the lines of one object, from all the lists, merged first: each local source is tried
     // with the directory of its own list, wherever the object is named again (5.1)
     let mut merged: Vec<(source::ObjectLine, Vec<(source::Source, PathBuf)>)> = Vec::new();
+    let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for (o, base) in objects {
         let srcs: Vec<(source::Source, PathBuf)> = o.sources.iter().map(|s| (s.clone(), base.clone())).collect();
-        match merged.iter_mut().find(|(m, _)| m.object == o.object) {
-            Some((_, v)) => v.extend(srcs),
-            None => merged.push((o, srcs)),
+        match at.get(&o.object) {
+            Some(&i) => merged[i].1.extend(srcs),
+            None => {
+                at.insert(o.object.clone(), merged.len());
+                merged.push((o, srcs));
+            }
         }
     }
     for (o, srcs) in merged {

@@ -15,6 +15,7 @@
 mod support;
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -402,10 +403,9 @@ fn build(root: &Path, home: &Path) -> Build {
     // the workspace list: the four libraries, each by its address and by a local checkout
     let mut ws = String::from("{\"toa\": \"source/2\"}\n");
     for l in LIBS {
-        ws.push_str(&format!(
-            "{{\"include\": \"library.source.jsonl\", \"group\": \"{l}\", \"branch\": \"main\", \"sources\": [{{\"git\": \"{}\"}}, {{\"local\": \"{l}\"}}]}}\n",
+        let _ = writeln!(ws, "{{\"include\": \"library.source.jsonl\", \"group\": \"{l}\", \"branch\": \"main\", \"sources\": [{{\"git\": \"{}\"}}, {{\"local\": \"{l}\"}}]}}",
             address(l)
-        ));
+        );
     }
     write(&root.join("workspace.source.jsonl"), ws.as_bytes());
 

@@ -27,7 +27,7 @@ fn problem(object: &str, code: &'static str, m: String) -> Box<Problem> {
 /// The root of the library an object is in: the first directory above it holding what a
 /// library's root holds (6.1): `.gitattributes`, `.git`, or `library.source.jsonl`, which a
 /// library may not have yet.
-pub fn library_root(object_dir: &Path) -> Option<PathBuf> {
+pub(crate) fn library_root(object_dir: &Path) -> Option<PathBuf> {
     let abs = std::path::absolute(object_dir).ok()?;
     abs.ancestors()
         .skip(1)

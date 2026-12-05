@@ -4,6 +4,7 @@
 //! run's results are needed, the test writes what a run would. No material of any process is
 //! used: the devices and models are made up.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -1143,7 +1144,7 @@ fn large_rnl_netlist_does_not_hang() {
         "simulator lang=spectre\n// @RNL(type=\"header\") { @VERSION(\"0.4\"); }\nsubckt inv (a z vdd vss)\n",
     );
     for i in 0..3000 {
-        net.push_str(&format!("  e{i} (z vss a vss) vcvs gain=1\n"));
+        let _ = writeln!(net, "  e{i} (z vss a vss) vcvs gain=1");
     }
     net.push_str("ends inv\n");
     write(&lib.lib.join("ckt_draft-core/core.scs"), &net);
@@ -1208,9 +1209,10 @@ fn an_object_that_leads_out() {
     let o = tpl(&lib, &["assemble", "lib/tpl_draft-plan", "-t", "gain/tt/hot", "-o", "runs/x", "--json"]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     let diagnostics = of_kind(&records(&o), "diag");
-    let field = diagnostics.iter().find(|d| d["code"] == "E_RUN_FIELD").unwrap();
-    assert_eq!(field["path"], bad, "{}", text(&o));
-    assert_eq!(field["key"], "ckt.yaml:files/netlist/1", "{}", text(&o));
+    let field: Vec<&Value> = diagnostics.iter().filter(|d| d["code"] == "E_RUN_FIELD").collect();
+    assert_eq!(field.len(), 1, "{}", text(&o));
+    assert_eq!(field[0]["path"], bad, "{}", text(&o));
+    assert_eq!(field[0]["key"], "ckt.yaml:files/netlist/1", "{}", text(&o));
     assert_eq!(read(&victim), "mine\n");
     assert!(!lib.root.join("runs").exists());
 }
@@ -1612,7 +1614,9 @@ fn model_inputs_ignore_extensions_but_keep_sections() {
         let records = records(&compare);
         let got = &of_kind(&records, "compare")[0];
         let differences = got["differences"].as_array().unwrap();
-        if differences.len() != status as usize || status == 1 && differences[0]["field"] != "conditions.models" {
+        if usize::try_from(status).ok() != Some(differences.len())
+            || status == 1 && differences[0]["field"] != "conditions.models"
+        {
             failures.push(format!("{label}: {got}"));
         }
     }
@@ -1719,11 +1723,11 @@ fn sealed_run_owners_are_checked_before_writing() {
         assert_eq!(result.status.code(), Some(i32::from(!ok)), "{}", text(&result));
         assert_eq!(lib.root.join(label).join("input.scs").exists(), ok);
         if !ok {
-            assert!(
-                text(&result).contains("E_RUN_FIELD") && text(&result).contains("environment"),
-                "{}",
-                text(&result)
-            );
+            // said once, though the field definition and the type's check both miss it (code
+            // review E11)
+            let t = text(&result);
+            let said = t.lines().filter(|l| l.contains("E_RUN_FIELD") && l.contains("environment")).count();
+            assert_eq!(said, 1, "{t}");
         }
     }
 }
@@ -1754,6 +1758,66 @@ fn probes_compare_in_the_language_at_the_reference() {
     assert_eq!(bad.status.code(), Some(1), "{}", text(&bad));
     assert!(text(&bad).contains("E_RUN_PROBE") && text(&bad).contains("ambiguous"), "{}", text(&bad));
     assert!(!lib.root.join("mixed").exists());
+}
+
+/// A probe through an instance of a Verilog-A module whose parameters are written right after
+/// its name, `inner#(.k(2)) x1 (…)`, reaches the nets of `inner`, as it does with a space before
+/// the `#` (codex-t1): the module of the instance is `inner`, not `inner#`.
+#[test]
+fn a_probe_through_an_instance_with_its_parameters_written_close() {
+    let lib = library("probe-close");
+    let buf = lib.lib.join("ckt_draft-buf");
+    write(&buf.join("toa.yaml"), &BUF.replace("  - ckt_draft-core\n", ""));
+    let _ = std::fs::remove_file(buf.join("buf.scs"));
+    let _ = std::fs::remove_dir_all(buf.join("parts"));
+    write(&buf.join("ckt.yaml"), "ifc: ifc_draft-buf\nsubckt: buf\nform: ideal\nfiles:\n  netlist: [buf.va]\n");
+    write(&lib.lib.join("tpl_draft-plan/tpl.yaml"), &TPL_YAML.replace("probes: {mid: m}", "probes: {mid: x1.n}"));
+    for (label, written) in [("close", "inner#(.k(2)) x1 (a, z);"), ("apart", "inner #(.k(2)) x1 (a, z);")] {
+        write(
+            &buf.join("buf.va"),
+            &format!(
+                "`include \"disciplines.vams\"\nmodule inner(p, q);\n  inout p, q;\n  electrical p, q, n;\n  \
+                 parameter real k = 1;\n  resistor #(.r(k)) r0 (p, n);\n  resistor #(.r(k)) r1 (n, q);\nendmodule\n\
+                 module buf(a, z, vdd, vss);\n  inout a, z, vdd, vss;\n  electrical a, z, vdd, vss;\n  {written}\nendmodule\n"
+            ),
+        );
+        let o = tpl(&lib, &["assemble", "lib/tpl_draft-plan", "-t", "gain/tt/hot", "-o", label]);
+        assert!(o.status.success(), "{label}: {}", text(&o));
+        let t = read(&one(&lib.root.join(format!("{label}/src")), "tbn-").join("tb.scs"));
+        assert!(t.contains("I0.toa_dut.x1.n"), "{label}: {t}");
+    }
+}
+
+/// An instance of the socket in a Verilog-A module the testbench includes is never run, however
+/// it is written (codex-t1): `dut_block#(.k(1))` is of `dut_block`, with attributes before it or
+/// not.
+#[test]
+fn a_socket_in_an_included_module_is_not_run() {
+    let lib = library("socket-close");
+    let tbn = lib.lib.join("tbn_draft-gain");
+    write(&tbn.join("tbn.yaml"), &TBN_YAML.replace("netlist: [tb.scs]", "netlist: [tb.scs, wrap.va]"));
+    write(&tbn.join("tb.scs"), &TB_SCS.replace("dc1 dc", "ahdl_include \"wrap.va\"\nw0 (in out2 vdd 0) wrap\ndc1 dc"));
+    for (label, written) in [
+        ("close", "dut_block#(.k(1)) x0 (a, z, vdd, vss);"),
+        ("attributes-close", "(* keep *) dut_block#(.k(1)) x0 (a, z, vdd, vss);"),
+        ("attributes-apart", "(* keep *) dut_block #(.k(1)) x0 (a, z, vdd, vss);"),
+    ] {
+        write(
+            &tbn.join("wrap.va"),
+            &format!(
+                "`include \"disciplines.vams\"\nmodule wrap(a, z, vdd, vss);\n  inout a, z, vdd, vss;\n  \
+                 electrical a, z, vdd, vss;\n  {written}\nendmodule\n"
+            ),
+        );
+        let o = tpl(&lib, &["assemble", "lib/tpl_draft-plan", "-t", "gain/tt/hot", "-o", label]);
+        assert_eq!(o.status.code(), Some(1), "{label}: {}", text(&o));
+        assert!(
+            text(&o).contains("E_RUN_TBN") && text(&o).contains("the instance x0 of dut_block"),
+            "{label}: {}",
+            text(&o)
+        );
+        assert!(!lib.root.join(label).exists(), "{label}");
+    }
 }
 
 #[test]
@@ -1808,6 +1872,74 @@ fn monte_carlo_analysis_may_be_in_a_top_level_sweep() {
         } else {
             assert!(text(&result).contains("E_RUN"), "{}", text(&result));
             assert!(!output.exists());
+        }
+    }
+}
+
+/// Freezing that fails after it froze a draft gives up the names it held (codex-r9, gemini-r2):
+/// no lock file is left beside the drafts, and `toa verify` finds nothing left over. Here the
+/// library is a git repository that ignores a file of the bench, so git's check of its object
+/// fails once the objects are written (7.1 step 3.4).
+#[test]
+fn a_failed_freeze_leaves_no_lock() {
+    let lib = library("freeze-lock");
+    let git = |args: &[&str]| {
+        let o = Command::new("git").args(args).current_dir(&lib.root).env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap();
+        assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+    };
+    git(&["init", "--quiet"]);
+    write(&lib.root.join(".gitattributes"), "* -text\n");
+    write(&lib.root.join(".gitignore"), "analyze.py\n");
+    let o = tpl(&lib, &["assemble", "lib/tpl_draft-plan", "-t", "gain/tt/hot", "-k", "-o", "r"]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("E_SEAL_GIT_HASH"), "{}", text(&o));
+    let left: Vec<String> = std::fs::read_dir(&lib.lib)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.starts_with(".toa-tmp-"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    let o = toa(&lib, &["verify", "lib"]);
+    assert!(!text(&o).contains("W_LEFTOVER"), "{}", text(&o));
+}
+
+/// The testbench of two records compared is on this machine and cannot be used (code review E8,
+/// gemini; codex-s5): `compare` says so, never that it is not here and is to be fetched. A draft
+/// whose type file is not a file is there and not read; an object whose files are not its name
+/// is found and does not verify. Both stop the command as before.
+#[test]
+fn a_testbench_here_and_not_used_is_said_so() {
+    let root = temp("compare-here");
+    let lib = Lib { lib: root.join("lib"), root };
+    let object = format!("tbn_{}", "1".repeat(40));
+    for (tbn, broken) in [
+        ("tbn_draft-t", "is here, but tbn_draft-t/tbn.yaml is not read"),
+        (object.as_str(), "was found, but does not verify"),
+    ] {
+        let d = lib.root.join(tbn);
+        let _ = std::fs::remove_dir_all(lib.root.join("evd_draft-a"));
+        let _ = std::fs::remove_dir_all(lib.root.join("evd_draft-b"));
+        write(&d.join("toa.yaml"), TBN);
+        if tbn.contains("_draft-") {
+            std::fs::create_dir_all(d.join("tbn.yaml")).unwrap();
+        } else {
+            write(&d.join("tbn.yaml"), TBN_YAML);
+        }
+        for r in ["a", "b"] {
+            write(
+                &lib.root.join(format!("evd_draft-{r}/toa.yaml")),
+                "toa: 1\ntype: evd\nlicense: MIT\ntitle: A record\n",
+            );
+            write(&lib.root.join(format!("evd_draft-{r}/evd.yaml")), &format!("tbn: {tbn}\n"));
+        }
+        let o = evd(&lib, &["compare", "evd_draft-a", "evd_draft-b"]);
+        assert_eq!(o.status.code(), Some(1), "{tbn}: {}", text(&o));
+        assert!(text(&o).contains(&format!("the testbench {tbn} {broken}")), "{tbn}: {}", text(&o));
+        assert!(!text(&o).contains("fetch it first"), "{tbn}: {}", text(&o));
+        // both records find the same copy: its reason is said once (codex-t7)
+        if !tbn.contains("_draft-") {
+            assert_eq!(text(&o).matches("is here but does not verify").count(), 1, "{}", text(&o));
         }
     }
 }

@@ -12,7 +12,9 @@
 //! - `rnl-0.6.4` / `rnl-no-dump-request`: when copied as `rnl`, simulates an older `rnl` (< 0.6.5)
 //!   and records a `called` marker if `preview` (or `dump` for `rnl-0.6.4`) is unexpectedly run.
 //!
-//! Asked for its `schema`, it reads `schema.json` beside the executable, defaulting to null.
+//! Asked for its `schema`, it reads `schema.json` beside the executable, defaulting to null;
+//! asked for its `template`, it gives one file. With the mode `half`, both write their answer and
+//! then exit 3 without the last line, as a tool that fails on the way (code review E7).
 
 use std::io::Write;
 
@@ -71,6 +73,21 @@ fn main() {
             .unwrap_or_else(|| "null".into());
         let schema = schema.trim();
         let _ = writeln!(out, "{{\"kind\": \"schema\", \"prefix\": \"{prefix}\", \"schema\": {schema}}}");
+        if mode.trim() == "half" {
+            std::process::exit(3);
+        }
+        let _ = writeln!(out, "{done}");
+        return;
+    }
+    if args.first().map(String::as_str) == Some("template") {
+        let prefix = name.strip_prefix("toa-").unwrap_or(&name);
+        let _ = writeln!(
+            out,
+            "{{\"kind\": \"file\", \"path\": \"toa.yaml\", \"content\": \"toa: 1\\ntype: {prefix}\\ntitle: TOA-FILL-IN\\n\"}}"
+        );
+        if mode.trim() == "half" {
+            std::process::exit(3);
+        }
         let _ = writeln!(out, "{done}");
         return;
     }

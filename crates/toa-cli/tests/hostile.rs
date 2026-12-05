@@ -311,6 +311,49 @@ fn a_field_of_a_later_version() {
     let o = toa(&lib, &["--json", "verify", "--types", "ckt_draft-y"]);
     assert!(!errors(&o).iter().any(|x| x.contains("E_SEAL_UNKNOWN_DRAFT")), "{}", text(&o));
 }
+/// A field that both the field definition and the type's own check find wrong is said once by
+/// `verify --types` and `check --types`, with the type's code and section, as `toa-<prefix> check`
+/// says it (code review E11, A1): a sealed object in a library, and two drafts.
+#[test]
+fn types_say_a_field_once() {
+    let root = temp("field-once-types");
+    let lib = root.join("lib");
+    write(&lib.join(".gitattributes"), "* -text\n");
+    write(&lib.join("library.source.jsonl"), "{\"toa\": \"source/2\"}\n");
+    let ifc = hand_made(&lib, "ifc", &[("toa.yaml", IFC), ("ifc.yaml", "module: \"a b\"\npins:\n- {name: a}\n")]);
+    let errors = |o: &Output| -> Vec<String> {
+        records(o)
+            .iter()
+            .filter(|l| l["kind"] == "diag" && l["level"] == "error")
+            .map(|l| {
+                let (code, path, key) = (&l["code"], &l["path"], l["key"].as_str().unwrap_or(""));
+                format!("{} {}:{key}", code.as_str().unwrap(), path.as_str().unwrap())
+            })
+            .collect()
+    };
+    for args in [vec!["--json", "verify", "--types", &ifc], vec!["--json", "check", ".", "--types"]] {
+        let o = toa(&lib, &args);
+        assert_eq!(errors(&o), [format!("E_FIELD {ifc}/ifc.yaml:module")], "{args:?}: {}", text(&o));
+    }
+    // two drafts: as many errors as their type tools say, each field once
+    write(&root.join("ifc_draft-a/toa.yaml"), IFC);
+    write(&root.join("ifc_draft-a/ifc.yaml"), "module: \"a b\"\npins:\n- {name: a, dir: sideways}\n");
+    write(&root.join("tbn_draft-a/toa.yaml"), "toa: 1\ntype: tbn\ntitle: A\nlicense: MIT\n");
+    write(&root.join("tbn_draft-a/tbn.yaml"), "tolerance: 1\n");
+    for (exe, draft, fields) in
+        [(env!("CARGO_BIN_EXE_toa-ifc"), "ifc_draft-a", 2), (env!("CARGO_BIN_EXE_toa-tbn"), "tbn_draft-a", 6)]
+    {
+        let o = toa(&root, &["--no-workspace", "--json", "verify", "--types", draft]);
+        let e = errors(&o);
+        assert_eq!(e.len(), fields, "{draft}: {e:?}");
+        let by_tool = Command::new(exe).args(["--json", "check", draft]).current_dir(&*root).output().unwrap();
+        let mut by_tool = errors(&by_tool);
+        let mut said = e.clone();
+        by_tool.sort();
+        said.sort();
+        assert_eq!(said, by_tool, "{draft}: as the type tool says it");
+    }
+}
 
 #[test]
 fn an_interface_bus_bit_can_have_the_bus_name() {

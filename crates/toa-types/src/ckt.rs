@@ -1,6 +1,7 @@
 //! `ckt`, the circuit netlist (chapter 13): `ckt.yaml` with the module definition it implements,
 //! its subcircuit, its form, its netlist files and the circuit netlists it uses.
 
+use std::borrow::Cow;
 use toa_core::manifest::Node;
 use toa_core::{spdx, Problem};
 
@@ -26,8 +27,9 @@ pub(crate) fn is_object_path(s: &str) -> bool {
 /// The forms that use devices of a process (13.2).
 const PROCESS_FORMS: &[&str] = &["transistor", "passive", "gates"];
 
-/// The components Spectre has built in, which an instance may name as its master without a
-/// definition (13.4 item 6). Names of the simulator, not of any process.
+/// The components Spectre has built in, which an instance in Spectre may name as its master
+/// without a definition (13.4 item 6); never one on a SPICE `X` line, which names a subcircuit.
+/// Names of the simulator, not of any process.
 pub(crate) const SPECTRE_PRIMITIVES: &[&str] = &[
     "resistor",
     "capacitor",
@@ -75,6 +77,33 @@ pub(crate) const SPECTRE_PRIMITIVES: &[&str] = &[
     "intcap",
     "nodcap",
     "assert",
+];
+
+/// The primitives of SPICE a Verilog-A module may instantiate without a definition (13.4 item 6):
+/// those Verilog-AMS names, table E.1 of its annex E (Verilog-AMS 2023). Not `ccvs`, `cccs` or
+/// a mutual inductor, which it cannot instantiate (E.3.1); not the other components a simulator
+/// has, whose names differ from one to another (E.1.2), so that a module that names one says
+/// where it comes from (code review E4, codex-4).
+pub(crate) const VERILOG_A_PRIMITIVES: &[&str] = &[
+    "resistor",
+    "capacitor",
+    "inductor",
+    "iexp",
+    "ipulse",
+    "ipwl",
+    "isine",
+    "vexp",
+    "vpulse",
+    "vpwl",
+    "vsine",
+    "tline",
+    "vccs",
+    "vcvs",
+    "diode",
+    "bjt",
+    "mosfet",
+    "jfet",
+    "mesfet",
 ];
 
 /// The names of models an object's netlists define themselves (`model` and `.model`), for the
@@ -180,7 +209,7 @@ pub(crate) fn check(o: &Object, lookup: &dyn Lookup, out: &mut Vec<Problem>) {
     let _ = prefix;
 
     let files = netlist_files(t);
-    let read = |p: &str| o.bytes(p).and_then(|b| String::from_utf8(b.to_vec()).ok());
+    let read = |p: &str| o.bytes(p).and_then(|b| std::str::from_utf8(b).ok()).map(Cow::Borrowed);
     let (reached, unknown) = netlist::reached(&files, &read);
     let form = t.get("form").and_then(Node::as_str).unwrap_or("");
     let license = o.manifest.get("license").and_then(Node::as_str).map(str::to_string);
@@ -305,7 +334,15 @@ pub(crate) fn check(o: &Object, lookup: &dyn Lookup, out: &mut Vec<Problem>) {
             let known = defined.iter().any(|d| i.refers_to(&d.name))
                 || keys.iter().any(|k| i.refers_to(k))
                 || models.iter().any(|x| i.refers_to(x))
-                || SPECTRE_PRIMITIVES.iter().any(|x| i.refers_to(x));
+                // the simulator's components: Spectre's from Spectre; from Verilog-A, the
+                // primitives of Verilog-AMS, matched without regard to case when no definition
+                // matches as written (annex E, E.2.1); a SPICE `X` line names a subcircuit (code
+                // review E4)
+                || match i.lang {
+                    Lang::Spice => false,
+                    Lang::Spectre => SPECTRE_PRIMITIVES.iter().any(|x| i.refers_to(x)),
+                    Lang::VerilogA | Lang::Verilog => VERILOG_A_PRIMITIVES.iter().any(|x| m.eq_ignore_ascii_case(x)),
+                };
             if !known && !left.iter().any(|x| same(x, m)) {
                 left.push(m.clone());
             }
@@ -357,11 +394,11 @@ pub(crate) fn check(o: &Object, lookup: &dyn Lookup, out: &mut Vec<Problem>) {
 /// 13.4 item 9: the terminals of the module definition's `symbol.rnl` that are written as names
 /// are ports of `subckt`, case ignored; those written as numbers are not looked at. A warning,
 /// when the subcircuit's ports can be read (a subcircuit of Spectre or SPICE).
-fn symbol_ports(
+fn symbol_ports<'a>(
     t: &Node,
     symbol: &str,
     reached: &[String],
-    read: &dyn Fn(&str) -> Option<String>,
+    read: &dyn Fn(&str) -> Option<Cow<'a, str>>,
     out: &mut Vec<Problem>,
 ) {
     let subckt = t.get("subckt").and_then(Node::as_str).unwrap_or("");
@@ -409,8 +446,8 @@ pub(crate) fn check_netlists(
         if netlist::lang(p) == Lang::Verilog {
             continue;
         }
-        let Some(text) = o.bytes(p).and_then(|b| String::from_utf8(b.to_vec()).ok()) else { continue };
-        for (line, why) in netlist::content_problems(p, &text, &|x| o.has(x)) {
+        let Some(text) = o.bytes(p).and_then(|b| std::str::from_utf8(b).ok()) else { continue };
+        for (line, why) in netlist::content_problems(p, text, &|x| o.has(x)) {
             out.push(Problem::content(
                 "E_NETLIST",
                 if prefix == CKT { "13.4" } else { "14.4" },
@@ -419,7 +456,7 @@ pub(crate) fn check_netlists(
             ));
         }
         // a model card whose kind cannot be told: said, no error (13.4 item 3, 3.5)
-        for (line, why) in netlist::models_to_tell(p, &text) {
+        for (line, why) in netlist::models_to_tell(p, text) {
             out.push(Problem::info("I_MODEL_CARD", "13.4", format!("{p}:{line}"), why));
         }
     }
@@ -452,7 +489,7 @@ pub(crate) fn check_netlists(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{check as type_check, Lookup, Object};
+    use crate::{check_type as type_check, Lookup, Object};
     use toa_core::manifest::parse;
 
     const I: &str = "ifc_945cdda7d9b4c0f6a2e1d3b5c7a9e0f1d2c3b4a5";
@@ -482,8 +519,8 @@ mod tests {
         type_check(CKT, &Object { manifest: &m, type_file: Some(&t), files: &fs }, &One)
     }
 
-    fn errors(p: &[Problem]) -> Vec<&'static str> {
-        p.iter().filter(|p| p.is_error()).map(|p| p.code).collect()
+    fn errors(p: &[Problem]) -> Vec<String> {
+        p.iter().filter(|p| p.is_error()).map(|p| p.code.to_string()).collect()
     }
 
     #[test]
@@ -558,5 +595,78 @@ ends comp
         let p = run(&m3, &t, &[("comp.scs", net3)]);
         assert!(p.iter().any(|x| x.code == "I_ELEMENTS" && !x.is_error()), "{p:?}");
         assert!(!p.iter().any(|x| x.code == "E_UNDEFINED"));
+    }
+
+    /// Item 6 by the language at the instance (code review E4, codex-4): a component Spectre has
+    /// built in needs no definition when a Spectre statement or a Verilog-A module instantiates
+    /// it; a SPICE `X` line names a subcircuit, so a name of a component there is still said.
+    #[test]
+    fn components_of_the_simulator_by_the_language_at_the_instance() {
+        let m = format!("toa: 1\ntype: ckt\ntitle: x\ndependencies:\n  toa: [{I}]\n");
+        let undefined = |f: &str, net: &str| -> Vec<String> {
+            let t = format!("ifc: {I}\nsubckt: comp\nform: ideal\nfiles:\n  netlist: [{f}]\n");
+            run(&m, &t, &[(f, net)]).iter().filter(|x| x.code == "E_UNDEFINED").map(|x| x.message.clone()).collect()
+        };
+        let u = undefined("comp.scs", "subckt comp (a b d0 d1)\nR1 (a b) resistor r=1\nends comp\n");
+        assert!(u.is_empty(), "{u:?}");
+        let u = undefined("comp.sp", ".subckt comp a b d0 d1\nX1 a b Resistor\n.ends comp\n");
+        assert!(u.len() == 1 && u[0].ends_with(": Resistor"), "{u:?}");
+        // a section of SPICE in a Spectre file is SPICE
+        let net =
+            "simulator lang=spice\n.subckt comp a b d0 d1\nX1 a b capacitor\n.ends comp\nsimulator lang=spectre\n";
+        let u = undefined("comp.scs", net);
+        assert!(u.len() == 1 && u[0].ends_with(": capacitor"), "{u:?}");
+        // Verilog-A instantiates the simulator's components (Verilog-AMS, annex E)
+        let net = "`include \"disciplines.vams\"\nmodule comp(a, b, d0, d1);\nelectrical a, b, d0, d1;\nresistor #(.r(1)) r1 (a, b);\nendmodule\n";
+        let u = undefined("comp.va", net);
+        assert!(u.is_empty(), "{u:?}");
+        // by its own table (table E.1): `ipulse` is one, written in any case where nothing is
+        // defined by that name (E.2.1); `ccvs` is not (E.3.1), nor is Spectre's `vsource`
+        let va = |body: &str| {
+            format!("`include \"disciplines.vams\"\nmodule comp(a, b, d0, d1);\nelectrical a, b, d0, d1;\n{body}endmodule\n")
+        };
+        let u = undefined("comp.va", &va("ipulse #(.val1(1)) i1 (a, b);\nCapacitor #(.c(1)) c1 (a, b);\n"));
+        assert!(u.is_empty(), "{u:?}");
+        let u = undefined("comp.va", &va("ccvs #(.rm(1)) h1 (a, b);\nvsource #(.dc(1)) v1 (a, b);\n"));
+        assert!(u.len() == 1 && u[0].ends_with(": ccvs, vsource"), "{u:?}");
+    }
+
+    /// An instance with attributes before it on its line, `(* … *)` (codex-s8): its component or
+    /// module is checked as without them.
+    #[test]
+    fn attributes_before_an_instance() {
+        let m = format!("toa: 1\ntype: ckt\ntitle: x\ndependencies:\n  toa: [{I}]\n");
+        let undefined = |body: &str| -> Vec<String> {
+            let net = format!(
+                "`include \"disciplines.vams\"\nmodule comp(a, b, d0, d1);\nelectrical a, b, d0, d1;\n{body}endmodule\n"
+            );
+            let t = format!("ifc: {I}\nsubckt: comp\nform: ideal\nfiles:\n  netlist: [comp.va]\n");
+            run(&m, &t, &[("comp.va", &net)])
+                .iter()
+                .filter(|x| x.code == "E_UNDEFINED")
+                .map(|x| x.message.clone())
+                .collect()
+        };
+        let u = undefined("(* src = \"a\" *) resistor #(.r(1)) r1 (a, b);\n(*keep*) (* x *) Capacitor c1 (a, b);\n");
+        assert!(u.is_empty(), "{u:?}");
+        let u = undefined("(* src = \"a\" *) vsource #(.dc(1)) v1 (a, b);\n");
+        assert!(u.len() == 1 && u[0].ends_with(": vsource"), "{u:?}");
+        let u = undefined("(* integer x = 1; *) stage s1 (a, b);\n(*keep*)stage2 s2 (a, b);\n");
+        assert!(u.len() == 1 && u[0].ends_with(": stage, stage2"), "{u:?}");
+        // a number with a base, `'h1`, and a string with an escaped quote, both in an attribute
+        // and in the parameters, read as Verilog writes them (codex-t5): no quote begins at `'`,
+        // and `\"` does not end a string
+        for body in [
+            "(* mode = 'h1 *) vsource #(.dc(1)) v1 (a, b);\n",
+            "(* mode = 4'h1 *) vsource #(.dc(1)) v1 (a, b);\n",
+            "(* s = \"a\\\"*)\" *) vsource #(.dc(1)) v1 (a, b);\n",
+            "vsource #(.dc('sd3)) v1 (a, b);\n",
+            "vsource #(.name(\"x\\\")\")) v1 (a, b);\n",
+        ] {
+            let u = undefined(body);
+            assert!(u.len() == 1 && u[0].ends_with(": vsource"), "{body}: {u:?}");
+        }
+        let u = undefined("(* mode = 'h1 *) resistor #(.r('d5)) r1 (a, b);\n");
+        assert!(u.is_empty(), "{u:?}");
     }
 }

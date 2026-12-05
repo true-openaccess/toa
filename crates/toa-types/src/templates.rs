@@ -1,6 +1,6 @@
 //! The empty drafts of the standard types (docs/toa-commands.md 3.1): the files `toa new TYPE`
 //! writes, and `toa-<prefix> template` prints. Every field the field definition requires is
-//! written, its value [`crate::draft::FILL`] where the user has to fill it in.
+//! written, its value [`toa_core::draft::FILL`] where the user has to fill it in.
 
 /// The files of an empty draft of a standard type: path and content. `None` for other prefixes.
 pub fn files(prefix: &str) -> Option<Vec<(&'static str, String)>> {
@@ -39,11 +39,11 @@ pub fn files(prefix: &str) -> Option<Vec<(&'static str, String)>> {
 mod tests {
     #[test]
     fn every_template_is_read() {
-        for p in crate::types::STANDARD {
+        for p in crate::KNOWN {
             for (path, text) in super::files(p).unwrap() {
                 if path.ends_with(".yaml") {
-                    let n = crate::manifest::parse(text.as_bytes()).unwrap_or_else(|e| panic!("{p} {path}: {e:?}"));
-                    assert!(!crate::draft::to_fill(&n).is_empty(), "{p} {path}");
+                    let n = toa_core::manifest::parse(text.as_bytes()).unwrap_or_else(|e| panic!("{p} {path}: {e:?}"));
+                    assert!(!toa_core::draft::to_fill(&n).is_empty(), "{p} {path}");
                 }
             }
         }

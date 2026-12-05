@@ -29,10 +29,10 @@ pub const MAX_SIDECAR_LIST: usize = 16 * 1024 * 1024;
 pub const MAX_VOLUME: usize = 64 * 1024 * 1024;
 /// The sources of one line this tool keeps, in order; it tries them in order (7.3).
 pub const MAX_SOURCES: usize = 16;
-pub const MAX_ADDRESS: usize = 2048;
-pub const MAX_LOCAL: usize = 4096;
+pub(crate) const MAX_ADDRESS: usize = 2048;
+pub(crate) const MAX_LOCAL: usize = 4096;
 pub const MAX_TEXT: usize = 4096;
-pub const MAX_INCLUDE: usize = 1024;
+pub(crate) const MAX_INCLUDE: usize = 1024;
 pub const MAX_INCLUDE_DEPTH: usize = 16;
 
 /// Where an object or a list can be had (5.1).
@@ -226,7 +226,7 @@ pub fn group_problem(g: &str) -> Option<String> {
 }
 
 /// The path of an include line (5.1).
-pub fn include_problem(p: &str) -> Option<String> {
+pub(crate) fn include_problem(p: &str) -> Option<String> {
     if p.len() > MAX_INCLUDE {
         return Some(format!("an include path has at most {MAX_INCLUDE} characters"));
     }
@@ -250,7 +250,7 @@ pub fn branch_problem(b: &str) -> Option<String> {
 }
 
 /// A local path (5.1): at most 1024 characters, `/` between levels, no control or format characters.
-pub fn local_problem(p: &str) -> Option<String> {
+pub(crate) fn local_problem(p: &str) -> Option<String> {
     if p.is_empty() || p.len() > MAX_LOCAL {
         return Some(format!("a local path has 1 to {MAX_LOCAL} characters"));
     }
@@ -545,7 +545,7 @@ fn read_sources(v: Option<&Value>, include: bool, n: usize, cx: &mut Ctx) -> Vec
             Err(w) => cx.problem(n, w),
         }
     }
-    // the lenient reading takes the first three (5.1)
+    // the lenient reading takes the first MAX_SOURCES (5.1)
     out.truncate(MAX_SOURCES);
     out
 }
@@ -676,15 +676,21 @@ fn read_line(m: &Map<String, Value>, n: usize, cx: &mut Ctx) -> Option<Line> {
 }
 
 /// Merge the object lines of a reading by object name (5.1): sources in order without repeats,
-/// at most three; the first value of each cached field; `removed` and `latest` if any line says
-/// so.
+/// at most [`MAX_SOURCES`]; the first value of each cached field; `removed` and `latest` if any
+/// line says so.
 pub fn merged_objects(lines: &[Line]) -> Vec<ObjectLine> {
     let mut out: Vec<ObjectLine> = Vec::new();
+    // where each name is in `out` (codex-10, gemini-12): no search through the names so far
+    let mut at: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for l in lines {
         let Line::Object(o) = l else { continue };
-        match out.iter_mut().find(|x| x.object == o.object) {
-            None => out.push(o.clone()),
-            Some(x) => {
+        match at.get(o.object.as_str()) {
+            None => {
+                at.insert(o.object.as_str(), out.len());
+                out.push(o.clone());
+            }
+            Some(&i) => {
+                let x = &mut out[i];
                 x.label = x.label.take().or_else(|| o.label.clone());
                 x.base = x.base.take().or_else(|| o.base.clone());
                 x.dependencies = x.dependencies.take().or_else(|| o.dependencies.clone());
