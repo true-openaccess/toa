@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.2.3
+
+This patch updates `toa` and its eight type tools. The [TOA 0.2 standard](https://true-openaccess.github.io/toa/en/spec/0.2/) and its test vectors are unchanged.
+
+**If you appended plans to a source list with an earlier version**, check the model paths in the assembled netlists. If two plans use different models with the same file name, regenerate the list from the original mappings into a new file. Updating the tools alone cannot restore a mapping omitted by an earlier version.
+
+### Changes
+
+- `toa source -o` keeps existing lines and adds object-specific file mappings when a later
+  invocation resolves the same file and hash to a different path. Plans appended separately
+  now assemble with the same models as plans written together.
+- `toa index` prefers a readable verified copy with current analysis after an upgrade. With
+  only obsolete analysis available, it keeps the locations and reports `E_INDEX_ANALYSIS`.
+  Moving an object no longer changes its order in `same_files`.
+- `toa source -u` and the index compare file requirements as well as object dependencies.
+  A confirmed removal can still have verified successors in `newer`. In format 4,
+  `dependencies_changed` remains a boolean for comparable manifests and is explicitly
+  `null` when the comparison is unavailable. Readers should distinguish `null` from `false`.
+- `toa index` uses a local checkout supplied by any group for the same address and branch.
+  `toa fetch` finds objects through local lists included by the user's own workspace list.
+  For indexing, use `-w FILE` to select such an inner list directly.
+
 ## v0.2.2
 
 Patch release of `toa` and its eight standard type tools (implementing [TOA 0.2](https://true-openaccess.github.io/toa/en/spec/0.2/); the standard and test vectors are unchanged). It fixes what two independent code reviews of 0.2.1 found. Several fixes change what the tools report, so that they judge as the standard says.

@@ -290,6 +290,8 @@ pub struct Workspace {
     /// the order the includes are expanded (7.6), each with the directory its `path` is relative
     /// to, and the list it is in.
     pub files: Vec<WorkspaceFile>,
+    /// Lookup roots in expansion order, including the user's own nested lists.
+    pub dirs: Vec<PathBuf>,
     /// Lists included from this machine that could not be read, and file lines left out.
     pub warnings: Vec<String>,
     /// The hosts the user wrote into their own list: connected to without asking (8.1; the
@@ -401,36 +403,25 @@ pub(crate) fn plain_absolute(p: &Path) -> PathBuf {
 /// lines (library checkouts and directories of lists) and the directories holding the objects its
 /// object lines give by `local` sources. Where objects are looked for first (7.3).
 pub fn local_dirs(w: &Workspace) -> Vec<PathBuf> {
-    let base = list_base(&w.file);
-    let at = |p: &str| if source::is_absolute_local(p) { PathBuf::from(p) } else { base.join(p) };
-    let mut out: Vec<PathBuf> = Vec::new();
-    for l in &w.lines {
-        let dirs: Vec<PathBuf> = match l {
-            Line::Include(i) => i
-                .sources
-                .iter()
-                .filter_map(|s| match s {
-                    Source::Local(p) => Some(at(p)),
-                    _ => None,
-                })
-                .collect(),
-            Line::Object(o) => o
-                .sources
-                .iter()
-                .filter_map(|s| match s {
-                    Source::Local(p) => at(p).parent().map(Path::to_path_buf),
-                    _ => None,
-                })
-                .collect(),
-            Line::File(_) => Vec::new(),
-        };
-        for d in dirs {
-            if !out.contains(&d) {
-                out.push(d);
-            }
+    w.dirs.clone()
+}
+
+fn add_local_dirs(line: &Line, base: &Path, dirs: &mut Vec<PathBuf>) {
+    let sources = match line {
+        Line::Include(i) => &i.sources,
+        Line::Object(o) => &o.sources,
+        Line::File(_) => return,
+    };
+    for source in sources {
+        let Source::Local(path) = source else { continue };
+        let mut dir = if source::is_absolute_local(path) { PathBuf::from(path) } else { base.join(path) };
+        if matches!(line, Line::Object(_)) && !dir.pop() {
+            continue;
+        }
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
         }
     }
-    out
 }
 
 /// The directory the `include` and `local` paths of a list on this machine are relative to (5.1):
@@ -503,40 +494,29 @@ pub fn is_others_list(file: &Path) -> bool {
     is_library_list(file) || in_library(file)
 }
 
-/// The file lines of a list of this machine and of the lists it includes from this machine
-/// (include lines without `sources`, or with `local` sources), depth first in the order written. A
-/// library's lists, and every list one of them includes, hold no file lines: theirs are left out,
-/// and the user told (5.1).
-/// The file lines of the user's own lists (5.1): the workspace list and the lists it includes on
-/// this machine that are no library's; and the hosts of the git sources these lists write, which
-/// are the user's own too (2.5). A library's list on the way gives neither.
-fn local_files(
-    file: &Path,
-    depth: usize,
-    library: bool,
-    seen: &mut BTreeSet<PathBuf>,
-    out: &mut Vec<WorkspaceFile>,
-    hosts: &mut BTreeSet<String>,
-    warnings: &mut Vec<String>,
-) {
+/// Expand local lists depth first (5.1). Only the user's own lists supply file
+/// mappings, additional lookup roots and hosts the user has approved (8.1).
+fn local_files(file: &Path, depth: usize, library: bool, seen: &mut BTreeSet<PathBuf>, workspace: &mut Workspace) {
     let library = library || is_others_list(file);
     let key = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     if depth > source::MAX_INCLUDE_DEPTH || !seen.insert(key) {
         return;
     }
-    let bytes = match crate::fs::read_plain(file, source::MAX_VOLUME as u64) {
-        Ok(b) => b,
-        Err(e) => {
-            if depth > 0 {
-                warnings.push(format!("{} cannot be read: {e}", file.display()));
+    let lines = if depth == 0 {
+        std::mem::take(&mut workspace.lines)
+    } else {
+        let bytes = match crate::fs::read_plain(file, source::MAX_VOLUME as u64) {
+            Ok(b) => b,
+            Err(e) => {
+                workspace.warnings.push(format!("{} cannot be read: {e}", file.display()));
+                return;
             }
-            return;
-        }
+        };
+        source::read(&bytes, false, Kind::Local, source::MAX_VOLUME, &file.display().to_string()).lines
     };
     let dir = list_base(file);
-    let r = source::read(&bytes, false, Kind::Local, source::MAX_VOLUME, &file.display().to_string());
     if !library {
-        for l in &r.lines {
+        for l in &lines {
             let sources = match l {
                 Line::Object(o) => &o.sources,
                 Line::Include(i) => &i.sources,
@@ -544,21 +524,26 @@ fn local_files(
             };
             for s in sources {
                 if let Source::Git { git, .. } = s {
-                    hosts.extend(source::host_of(git));
+                    workspace.own_hosts.extend(source::host_of(git));
                 }
             }
         }
     }
-    for l in r.lines {
+    for l in &lines {
+        if depth == 0 || !library {
+            add_local_dirs(l, &dir, &mut workspace.dirs);
+        }
         match l {
-            Line::File(f) if library => warnings.push(format!(
+            Line::File(f) if library => workspace.warnings.push(format!(
                 "{}: the file line of {} is left out: a library's list holds none, and this one is not yours (5.1)",
                 file.display(),
                 f.file
             )),
-            Line::File(f) => out.push(WorkspaceFile { line: f, dir: dir.clone(), list: file.to_path_buf() }),
+            Line::File(f) => {
+                workspace.files.push(WorkspaceFile { line: f.clone(), dir: dir.clone(), list: file.to_path_buf() })
+            }
             Line::Include(i) if i.sources.is_empty() => {
-                local_files(&dir.join(&i.include), depth + 1, library, seen, out, hosts, warnings);
+                local_files(&dir.join(&i.include), depth + 1, library, seen, workspace);
             }
             Line::Include(i) => {
                 // a library's lists hold no file line: only local directories are followed
@@ -568,12 +553,15 @@ fn local_files(
                 for s in &i.sources {
                     if let Source::Local(p) = s {
                         let root = if source::is_absolute_local(p) { PathBuf::from(p) } else { dir.join(p) };
-                        local_files(&root.join(&i.include), depth + 1, library, seen, out, hosts, warnings);
+                        local_files(&root.join(&i.include), depth + 1, library, seen, workspace);
                     }
                 }
             }
             Line::Object(_) => {}
         }
+    }
+    if depth == 0 {
+        workspace.lines = lines;
     }
 }
 
@@ -650,7 +638,12 @@ pub fn read_library_as_workspace(file: &Path) -> std::io::Result<Workspace> {
         warnings.push(format!("{}: its file lines are left out: a library's list holds none (5.1)", file.display()));
     }
     let lines = r.lines.into_iter().filter(|l| !matches!(l, Line::File(_))).collect();
-    Ok(Workspace { file: file.to_path_buf(), lines, own_hosts: BTreeSet::new(), files: Vec::new(), warnings })
+    let mut workspace = Workspace { file: file.to_path_buf(), lines, warnings, ..Default::default() };
+    let base = list_base(file);
+    for line in &workspace.lines {
+        add_local_dirs(line, &base, &mut workspace.dirs);
+    }
+    Ok(workspace)
 }
 
 pub fn read_workspace(file: &Path) -> std::io::Result<Workspace> {
@@ -660,11 +653,10 @@ pub fn read_workspace(file: &Path) -> std::io::Result<Workspace> {
     }
     let bytes = crate::fs::read_plain(file, source::MAX_VOLUME as u64)?;
     let r = source::read(&bytes, false, Kind::Local, source::MAX_VOLUME, "");
-    let mut files = Vec::new();
-    let mut warnings = r.warnings.clone();
-    let mut own_hosts = BTreeSet::new();
-    local_files(file, 0, false, &mut BTreeSet::new(), &mut files, &mut own_hosts, &mut warnings);
-    Ok(Workspace { file: file.to_path_buf(), lines: r.lines, own_hosts, files, warnings })
+    let mut workspace =
+        Workspace { file: file.to_path_buf(), lines: r.lines, warnings: r.warnings, ..Default::default() };
+    local_files(file, 0, false, &mut BTreeSet::new(), &mut workspace);
+    Ok(workspace)
 }
 
 // ------------------------------------------------------------------ the fetcher

@@ -92,6 +92,32 @@ fn sealed_pair(dir: &Path) -> (String, String) {
 }
 
 #[test]
+fn fetch_expands_the_users_own_lists() {
+    let root = temp("nested-fetch");
+    let lib = root.join("lib");
+    let (_, ckt) = sealed_pair(&lib);
+    let work = root.join("work");
+    write(
+        &lib.join("library.source.jsonl"),
+        &format!("{{\"toa\":\"source/2\"}}\n{{\"object\":\"{ckt}\",\"sources\":[{{\"local\":\"{ckt}\"}}]}}\n"),
+    );
+    write(&work.join("workspace.source.jsonl"), "{\"toa\":\"source/2\"}\n{\"include\":\"team/shared.source.jsonl\"}\n");
+    write(&work.join("team/shared.source.jsonl"),
+          "{\"toa\":\"source/2\"}\n{\"include\":\"library.source.jsonl\",\"sources\":[{\"git\":\"https://example.org/lib.git\"},{\"local\":\"../../lib\"}]}\n");
+    let o = toa(&work, &["--offline", "verify", "workspace.source.jsonl", "--json"]);
+    let (lines, result) = records(&o);
+    assert_eq!(result["unchecked"], serde_json::json!([]), "{}", text(&o));
+    assert!(of_kind(&lines, "object").iter().any(|r| r["name"] == ckt && r["ok"] == true));
+    let o = toa(&work, &["--offline", "fetch", "-p", "buf.scs", &ckt]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "subckt buf a\nends buf\n", "{}", text(&o));
+    let o = toa(&work, &["--offline", "index", "--follow-includes", "-o", "idx"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let index: Value = serde_json::from_str(&read(&work.join("idx/index.json"))).unwrap();
+    assert_eq!(index["libraries"], serde_json::json!([]));
+}
+
+#[test]
 fn fetch_from_the_workspace() {
     let root = temp("fetch");
     let lib = root.join("lib");
@@ -606,6 +632,39 @@ fn default_workspace_list_is_only_in_the_current_directory() {
         toa(&sub, &["--offline", "-w", "../workspace.source.jsonl", "fetch", "-n", &ckt]).status.code(),
         Some(0)
     );
+}
+
+#[test]
+fn changing_only_a_file_dependency_is_an_update() {
+    let root = temp("file-update");
+    let lib = root.join("lib");
+    let (_, old) = sealed_pair(&lib);
+    write(&lib.join("library.source.jsonl"), "{\"toa\":\"source/2\"}\n");
+    let run = |args: &[&str]| {
+        let o = toa(&lib, args);
+        assert!(o.status.success(), "{args:?}: {}", text(&o));
+    };
+    run(&["draft", &old, "--name", "two"]);
+    let manifest = lib.join("ckt_draft-two/toa.yaml");
+    write(&manifest, &read(&manifest).replace("devices.cdl", "other.cdl"));
+    run(&["seal", "./"]);
+    run(&["source", ".", "--publish", "--to", "https://example.org/test.git", "--latest"]);
+    let o = toa(&root, &["--offline", "-w", "lib", "source", "-u", &old, "--json"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let (lines, _) = records(&o);
+    let updates = of_kind(&lines, "update");
+    assert_eq!(updates.len(), 1, "{}", text(&o));
+    let o = toa(&root, &["--offline", "-w", "lib", "index", "-o", "idx"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let file = root.join(format!("idx/objects/{}/{old}.json", &old[4..6]));
+    let indexed: Value = serde_json::from_str(&read(&file)).unwrap();
+    assert_eq!(indexed["newer"][0]["name"], updates[0]["newer"]);
+    assert_eq!(
+        (&updates[0]["deps_changed"], &indexed["newer"][0]["dependencies_changed"]),
+        (&Value::Bool(true), &Value::Bool(true))
+    );
+    let o = toa(&root, &["--offline", "-w", "lib", "source", "-u", &old]);
+    assert!(text(&o).contains("dependencies changed"), "{}", text(&o));
 }
 
 #[test]

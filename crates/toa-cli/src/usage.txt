@@ -58,8 +58,9 @@ Short options may be written together (-drc); a letter means the same in every c
       dependencies, the objects and the files, each file matched to one of this machine by the file
       lines of the workspace in three tiers (7.6); -r the whole tree; -dr both. Objects not here are
       followed by their source lists and manifests, read without keeping them. -c only checks:
-      exit code 1 unless all is here. -u newer generations a library marks latest (7.5). -o FILE
-      adds to a list of this machine the lines it lacks (empty paths for files to fill in)
+      exit code 1 unless all is here. -u newer generations a library marks latest (7.5), with
+      changes to object and file dependencies. -o FILE adds missing lines to a local list,
+      naming the objects when paths conflict and leaving unmatched file paths to fill in
   toa source LIBDIR --publish --to ADDRESS [--new-address] [--base DIR] [--latest]
                     [--mark NAME]... [--unmark NAME]... [-n]
       tidy a library before it is committed (5.2, 5.3, 7.2): the source lists beside the objects
@@ -90,6 +91,7 @@ Short options may be written together (-drc); a letter means the same in every c
       not kept; no commit is read. Run again: the lists and sidecar files read again, an object's
       own files only when it is new (--full: all); each object and place keeps the time the index
       first saw it. A library that cannot be read keeps what was read last time (exit 1).
-      --follow-includes: the libraries the libraries' lists include too
+      --follow-includes: the libraries the libraries' lists include too. Use -w FILE for
+      libraries listed only in another local workspace list
 
 Exit codes: 0 done, 1 problems found or not done (see status), 2 a usage error, 130 interrupted.

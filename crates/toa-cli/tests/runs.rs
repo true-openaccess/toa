@@ -233,6 +233,69 @@ fn one(dir: &Path, prefix: &str) -> PathBuf {
 }
 
 #[test]
+fn appending_plans_keeps_their_distinct_model_paths() {
+    let lib = library("append-models");
+    write(&lib.lib.join("tpl_draft-other/toa.yaml"), &TPL.replace("Buffer gain", "Other gain"));
+    write(&lib.lib.join("tpl_draft-other/tpl.yaml"), TPL_YAML);
+    let run = |args: &[&str]| {
+        let o = toa(&lib, args);
+        assert!(o.status.success(), "{args:?}: {}", text(&o));
+    };
+    run(&["seal", "lib"]);
+    let mut plans = Vec::new();
+    let mut original = read(&lib.root.join("workspace.source.jsonl")).lines().take(2).collect::<Vec<_>>().join("\n");
+    for entry in std::fs::read_dir(&lib.lib).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() && path.file_name().unwrap().to_string_lossy().starts_with("tpl_") {
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            let model = if read(&path.join("toa.yaml")).contains("Other gain") { "b.scs" } else { "a.scs" };
+            write(&lib.root.join(model), &format!("// fake models {model}\n"));
+            write!(original, "\n{}", serde_json::json!({"file":"models.scs","object":[name],"path":model})).unwrap();
+            plans.push((format!("lib/{name}"), model));
+        }
+    }
+    plans.sort_by_key(|p| p.1);
+    assert_eq!(plans.len(), 2);
+    write(&lib.root.join("original.source.jsonl"), &original);
+    let append = |args: &[&str]| {
+        let mut cmd = vec!["--offline", "--no-workspace", "-w", "original.source.jsonl", "source", "-dc"];
+        cmd.extend_from_slice(args);
+        run(&cmd);
+    };
+    let (a, b) = (&plans[0].0, &plans[1].0);
+    append(&[a, b, "-o", "both.source.jsonl"]);
+    let step = lib.root.join("step.source.jsonl");
+    append(&[a, "-o", "step.source.jsonl"]);
+    let first = read(&step);
+    append(&[b, "-o", "step.source.jsonl"]);
+    let second = read(&step);
+    assert!(second.starts_with(&first));
+    for list in ["original", "both", "step"] {
+        for (plan, model) in plans.iter().rev() {
+            let out = format!("{list}-{model}");
+            run(&[
+                "--offline",
+                "--no-workspace",
+                "-w",
+                &format!("{list}.source.jsonl"),
+                "tpl",
+                "assemble",
+                plan,
+                "-t",
+                "gain/tt/hot",
+                "-o",
+                &out,
+            ]);
+            let input = read(&lib.root.join(out).join("input.scs"));
+            assert!(input.contains(&format!("/{model}\" section=tt")), "{list}: {input}");
+        }
+    }
+    append(&[b, "-o", "step.source.jsonl"]);
+    append(&[a, b, "-o", "step.source.jsonl"]);
+    assert_eq!(read(&step), second);
+}
+
+#[test]
 fn the_tests_of_a_plan() {
     let lib = library("tests");
     let o = tpl(&lib, &["tests", "lib/tpl_draft-plan", "--json"]);

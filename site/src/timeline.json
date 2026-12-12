@@ -70,6 +70,14 @@
       "text": "<en>The reference tool <code>toa</code> 0.2.2 fixes what two independent code reviews of 0.2.1 found, checked again over three rounds: several checks now judge as the standard says, indexes survive interruption, and large libraries and dry runs are faster. The standard is unchanged.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.2",
       "link": "<en>Release v0.2.2</en>"
+    },
+    {
+      "id": "toa-0.2.3",
+      "date": "2026-12-12",
+      "title": "<en><code>toa</code> 0.2.3 keeps model mappings separate</en>",
+      "text": "<en>When you append test plans to a source list, <code>toa</code> now keeps each plan’s model path even when file names match. The index also reports changes to file dependencies and preserves verified links to newer versions after removal.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.3",
+      "link": "<en>Release v0.2.3</en>"
     }
   ]
 }

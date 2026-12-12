@@ -30,6 +30,7 @@
 {"code": "E_HASH", "level": "error", "spec": "2.2", "raise": false, "meaning": "the hash of the object cannot be computed, or does not agree with git"}
 {"code": "E_HISTORY", "level": "error", "spec": "3.4", "raise": false, "meaning": "history.json is missing, does not read, or does not agree with base"}
 {"code": "E_IFC_RNL", "level": "error", "spec": "12.4", "raise": true, "meaning": "RNL reads symbol.rnl with an error (a check of content)"}
+{"code": "E_INDEX_ANALYSIS", "level": "error", "spec": "8.3", "raise": false, "meaning": "no verified copy has current analysis for the index"}
 {"code": "E_INDEX_HISTORY", "level": "error", "spec": "8.3", "raise": false, "meaning": "history.json of an object of a library cannot be read for the index"}
 {"code": "E_INDEX_LIBRARY", "level": "error", "spec": "8.3", "raise": false, "meaning": "a library cannot be read for the index"}
 {"code": "E_LATEST", "level": "error", "spec": "5.2", "raise": false, "meaning": "a latest mark of a library list is wrong"}

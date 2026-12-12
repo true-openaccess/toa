@@ -64,7 +64,7 @@ It is derived data: when lost, it can be built again (8.2), with new times of fi
 ```json
 {
   "toa-index": 4,
-  "tool": "toa 0.2.2",
+  "tool": "toa 0.2.3",
   "standard": "0.2",
   "built": "2026-11-29T12:00:00Z",
   "libraries": [
@@ -118,7 +118,8 @@ It is derived data: when lost, it can be built again (8.2), with new times of fi
 - **One library, one record:** a library is an address and a publication branch. Two include
   lines with the same address (5.1, "two addresses are the same") and the same `branch` are one
   library; `groups` lists every group it is reached by. Two branches of one repository are two
-  libraries.
+  libraries. The index uses the first available local checkout across those lines before
+  trying the address, even when the first line gives only the address.
 - `readable: false`, with the reason in `problems` (`E_INDEX_LIBRARY`, with `host` when a host was
   not allowed), for a library that could not be read this time; the rest of the record is then
   the previous run's, if any (8.3).
@@ -194,7 +195,10 @@ Field by field:
 - `valid` and `problems`: verifying (7.4) and the library check of the object (6.4), plus the
   lineage across objects (8.3). Problems use the form of section 8. Each copy is checked on its
   own; the fields read from the object (`manifest`, `type_file`, `references`, `files`, ...) come
-  from a copy that verifies, when there is one.
+  from a verified copy with current analysis, preferring a library read this run. After an
+  upgrade, a retained location may have no compatible analysis. If no verified copy supplies
+  the missing analysis, the index keeps the location and dates, sets `valid: false` and reports
+  `E_INDEX_ANALYSIS`. Empty file and reference arrays in that case mean details are unavailable.
 - `sha256`: the cross-check hash of 2.2, for a valid object read from a library on this machine.
   A library read by its address gives only the small files 8.3 names (the entry file, the type
   file, `history.json`), checked by git's listing: `sha256` is then `null`, as is the `sha256` of
@@ -246,15 +250,22 @@ Field by field:
 - `newer`: the newer versions of 7.5: valid objects N that some library marks `latest`, whose
   verified `history` holds this object. Each with the libraries that mark it (`marked_by`), the
   libraries in which both are (`together`), and whether its dependencies differ from this
-  object's (`dependencies_changed`). Only facts; the index does not judge who made N (7.5).
+  object's (`dependencies_changed`). A confirmed removal can verify the link even after the
+  old directory is gone. An unconfirmed removal alone cannot.
+  - The key `dependencies_changed` is always present. It is `true` for different requirements
+    and `false` for equal requirements. Compare object names and external files (file name,
+    match strings and SHA-256), ignoring order and notes.
+  - It is `null` when the two manifests cannot be compared, for example when the old object
+    survives only as a confirmed removal. Readers of format 4 should preserve this third state
+    and test explicitly for `false` before reporting unchanged dependencies.
 - `same_files`: the same files without a declared lineage (8.3), over all the libraries of the
   index; only for a present object. A hint for people, never a judgement and never a problem;
   `toa check` gives the same hints (`I_SAME_FILES`) from the same code.
   - `earlier`: the objects P earlier than this one O that hold a file byte for byte the same (the
     same git blob) as a file of O, where the two `author`s differ, and neither is in the lineage
-    of the other nor names the other. **Earlier is told by `first_seen`:** when one library holds
-    both, by the times that library's places were first seen (`basis`: `library`); else by the
-    objects' earliest `first_seen` (`basis`: `dates`). **Seen at the same time, they are not told
+    of the other nor names the other. **Earlier is told by each object's earliest `first_seen`**
+    across all libraries, even after a move. A shared library is named when there is one
+    (`basis`: `library`), otherwise `basis` is `dates`. **Seen at the same time, they are not told
     apart, and there is no hint** — as for everything an index's first run finds. Each with its
     `author` as written (`null` when none) and the `files` as pairs `[path in O, path in P]`.
   - `later`: the same seen from P.
@@ -297,7 +308,8 @@ The style a value was written in is not kept. A reader needs no YAML library.
 - **The library list is not trusted for objects** (8.2): objects are found in the listing. The list
   is read for its include lines, labels and `latest` marks.
 - **Includes:** the include lines of the workspace lists that have sources are libraries. Include
-  lines of the lists of libraries are followed only with `--follow-includes`.
+  lines of the lists of libraries are followed only with `--follow-includes`. To index libraries
+  listed only in another local workspace list, pass that list explicitly with `-w FILE`.
 - **A library that cannot be read is recorded alone** (8.3); the rest goes on.
 
 ## 8 `problems.jsonl`

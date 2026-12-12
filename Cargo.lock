@@ -2343,7 +2343,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "toa-cli"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "libc",
  "serde_json",
@@ -2355,7 +2355,7 @@ dependencies = [
 
 [[package]]
 name = "toa-conformance"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "regex",
  "serde_json",
@@ -2366,7 +2366,7 @@ dependencies = [
 
 [[package]]
 name = "toa-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "num-bigint",
  "regex",
@@ -2378,7 +2378,7 @@ dependencies = [
 
 [[package]]
 name = "toa-repo"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "gix",
  "libc",
@@ -2394,7 +2394,7 @@ dependencies = [
 
 [[package]]
 name = "toa-types"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde_json",
  "toa-core",

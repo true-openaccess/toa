@@ -1,7 +1,7 @@
 //! `toa fetch` and `toa source` (docs/toa-commands.md 3.5, 3.6): where objects are, fetching
 //! them, writing a local source list, and tidying a library before it is published.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -682,10 +682,6 @@ fn updates(out: &mut Out, f: &mut Fetcher, n: &needs::Needs) {
                 None => expected.is_empty(),
             }
     };
-    let deps = |f: &mut Fetcher, x: &str| -> Option<BTreeSet<String>> {
-        let b = f.read_file(x, tree::MANIFEST)?;
-        manifest::parse(&b).ok().map(|m| object::dependencies(&m).objects().into_iter().collect())
-    };
     for o in &n.objects {
         for (newer, library) in &marked {
             if newer == &o.name {
@@ -701,8 +697,8 @@ fn updates(out: &mut Out, f: &mut Fetcher, n: &needs::Needs) {
                 );
                 continue;
             }
-            let changed = match (deps(f, newer), deps(f, &o.name)) {
-                (Some(a), Some(b)) => a != b,
+            let changed = match (manifest_of(f, newer), manifest_of(f, &o.name)) {
+                (Some(a), Some(b)) => needs::dependencies_changed(&manifest::to_json(&a), &manifest::to_json(&b)),
                 _ => true,
             };
             out.line(

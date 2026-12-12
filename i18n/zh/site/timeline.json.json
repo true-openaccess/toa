@@ -24,5 +24,8 @@
   "Release v0.2.1": "v0.2.1 发布页",
   "<code>toa</code> 0.2.2 after code review": "<code>toa</code> 0.2.2：照代码审查修订",
   "The reference tool <code>toa</code> 0.2.2 fixes what two independent code reviews of 0.2.1 found, checked again over three rounds: several checks now judge as the standard says, indexes survive interruption, and large libraries and dry runs are faster. The standard is unchanged.": "参考工具 <code>toa</code> 0.2.2 改了两家独立代码审查在 0.2.1 里找到的问题，又经三轮复审：几项检查改为照标准判断，索引中断后不再出错，大库和预演更快。标准没有变。",
-  "Release v0.2.2": "v0.2.2 发布页"
+  "Release v0.2.2": "v0.2.2 发布页",
+  "<code>toa</code> 0.2.3 keeps model mappings separate": "<code>toa</code> 0.2.3 保留各测试计划的模型映射",
+  "When you append test plans to a source list, <code>toa</code> now keeps each plan’s model path even when file names match. The index also reports changes to file dependencies and preserves verified links to newer versions after removal.": "分次向来源表追加测试计划时，即使模型文件同名，<code>toa</code> 也会保留每个计划各自的模型路径。索引还会提示文件依赖的变化，并在移除旧版后保留已核实的后继版本链接。",
+  "Release v0.2.3": "v0.2.3 发布页"
 }

@@ -285,10 +285,15 @@ fn specs_of(lines: &[Line], base: &Path, parent: Option<&Spec>) -> Vec<Spec> {
         // a local checkout only for the user's own list (5.3: in a library's list a local path
         // is a place inside that library)
         let local = if parent.is_none() {
-            inc.sources.iter().find_map(|s| match s {
-                Source::Local(p) => Some(if source::is_absolute_local(p) { PathBuf::from(p) } else { base.join(p) }),
-                _ => None,
-            })
+            inc.sources
+                .iter()
+                .filter_map(|s| match s {
+                    Source::Local(p) => {
+                        Some(if source::is_absolute_local(p) { PathBuf::from(p) } else { base.join(p) })
+                    }
+                    _ => None,
+                })
+                .min_by_key(|p| !p.is_dir())
         } else {
             None
         };
@@ -915,6 +920,21 @@ fn specs(opts: &Options, own_hosts: &mut BTreeSet<String>) -> Result<Vec<Spec>, 
             depth: 0,
         });
     }
+    // Collect checkouts before any reads. A later group may supply the local
+    // source for an earlier mention of the same library (5.1, 7.3).
+    let mut checkouts = BTreeMap::new();
+    for spec in &out {
+        if let (Some(address), Some(dir)) = (&spec.address, &spec.local) {
+            if dir.is_dir() {
+                checkouts.entry((source::address_key(address), spec.branch.clone())).or_insert_with(|| dir.clone());
+            }
+        }
+    }
+    for spec in &mut out {
+        if let Some(address) = &spec.address {
+            spec.local = checkouts.get(&(source::address_key(address), spec.branch.clone())).cloned();
+        }
+    }
     Ok(out)
 }
 
@@ -1379,8 +1399,7 @@ fn assemble(
     let places = Places::of(libs);
     let present = &places.present;
     let removals = &places.removals;
-    let valid_at = |locs: &[(&LibData, &Loc)]| locs.iter().any(|(_, loc)| !loc.problems.iter().any(is_error));
-    let mut valid: BTreeSet<&str> = present.iter().filter(|(_, v)| valid_at(v)).map(|(k, _)| *k).collect();
+    let mut valid: BTreeSet<&str> = present.keys().copied().filter(|n| places.verified_analysis(n).is_some()).collect();
 
     // the cross-check hash per place (8.3)
     let mut alarms = Vec::new();
@@ -1409,7 +1428,7 @@ fn assemble(
 
     // the same files without a declared lineage (8.3), over every library of the index, in the
     // order the index first saw them: seen at the same time, not told apart, no hint
-    let same_found = same_candidates(libs, &places);
+    let same_found = same_candidates(libs, &places, seen);
     let same_of = crate::same::compute(&same_found);
     let same_files = |n: &str| -> Value {
         let s = same_found.index_of(n).and_then(|i| same_of.get(&i));
@@ -1507,13 +1526,27 @@ impl<'a> Places<'a> {
         Places { present, removals }
     }
 
-    /// The analysis of a copy that verifies, when one does (8.3).
+    /// A retained location can outlive its analysis after an upgrade. Prefer a copy
+    /// checked this run, then a verified copy with compatible saved analysis.
+    fn verified_analysis(&self, n: &str) -> Option<&'a Analysis> {
+        self.present
+            .get(n)?
+            .iter()
+            .filter(|(_, loc)| !loc.problems.iter().any(is_error))
+            .filter_map(|(l, _)| Some((l.readable, l.analysis.get(n)?)))
+            .min_by_key(|(readable, _)| !readable)
+            .map(|(_, a)| a)
+    }
+
     fn analysis(&self, n: &str) -> Option<&'a Analysis> {
-        let v = self.present.get(n)?;
-        v.iter()
-            .find(|(_, loc)| !loc.problems.iter().any(is_error))
-            .or_else(|| v.first())
-            .and_then(|(l, _)| l.analysis.get(n))
+        self.verified_analysis(n).or_else(|| {
+            // Keep diagnostic fields for a broken object only when all copies are broken.
+            let copies = self.present.get(n)?;
+            if copies.iter().any(|(_, loc)| !loc.problems.iter().any(is_error)) {
+                return None;
+            }
+            copies.iter().find_map(|(l, _)| l.analysis.get(n))
+        })
     }
 }
 
@@ -1607,12 +1640,6 @@ fn reverse_lookups(places: &Places, valid: &BTreeSet<&str>, verified_of: &BTreeM
     let mut referenced_by: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     let mut base_by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut newer: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    // what an object depends on, for 7.5: a newer version whose dependencies changed is said so
-    let deps_of = |n: &str| -> BTreeSet<String> {
-        analysis(n)
-            .map(|a| a.references.iter().filter(|r| r.kind == "dependency").map(|r| r.name.clone()).collect())
-            .unwrap_or_default()
-    };
     let libs_with = |n: &str| -> BTreeSet<String> {
         present.get(n).map(|v| v.iter().map(|(l, _)| l.key.clone()).collect()).unwrap_or_default()
     };
@@ -1645,11 +1672,10 @@ fn reverse_lookups(places: &Places, valid: &BTreeSet<&str>, verified_of: &BTreeM
             continue;
         }
         for p in &verified {
-            if analysis(p).is_none() {
-                continue;
-            }
             let both: Vec<String> = libs_with(n).intersection(&libs_with(p)).cloned().collect();
-            let changed = deps_of(n) != deps_of(p);
+            // A confirmed removal verifies the link but holds no dependencies.
+            let old = places.verified_analysis(p).and_then(|prev| prev.manifest.as_ref());
+            let changed = old.zip(a.manifest.as_ref()).map(|(old, new)| crate::needs::dependencies_changed(old, new));
             newer
                 .entry(p.clone())
                 .or_default()
@@ -1661,7 +1687,7 @@ fn reverse_lookups(places: &Places, valid: &BTreeSet<&str>, verified_of: &BTreeM
 
 /// The candidates for the same files without a declared lineage (8.3), over every library of
 /// the index in the order the index first saw them, for [`assemble`].
-fn same_candidates(libs: &[LibData], places: &Places) -> crate::same::Found {
+fn same_candidates(libs: &[LibData], places: &Places, seen: &BTreeMap<String, String>) -> crate::same::Found {
     let present = &places.present;
     let analysis = |n: &str| places.analysis(n);
     let mut same_found = crate::same::Found::default();
@@ -1673,16 +1699,14 @@ fn same_candidates(libs: &[LibData], places: &Places) -> crate::same::Found {
         let mut named: BTreeSet<String> = a.references.iter().map(|r| r.name.clone()).collect();
         let lineage: BTreeSet<String> = a.base.iter().chain(&a.history).cloned().collect();
         named.extend(lineage.iter().cloned());
+        let t = seen.get(*n).and_then(|date| epoch(date));
         let places = locs
             .iter()
-            .map(|(l, loc)| {
-                let t = epoch(&loc.first_seen);
-                crate::same::Place {
-                    library: libs.iter().position(|x| x.key == l.key).unwrap_or(0),
-                    path: loc.path.clone(),
-                    order: t.and_then(|t| usize::try_from(t).ok()),
-                    date: t,
-                }
+            .map(|(l, loc)| crate::same::Place {
+                library: libs.iter().position(|x| x.key == l.key).unwrap_or(0),
+                path: loc.path.clone(),
+                order: t.and_then(|t| usize::try_from(t).ok()),
+                date: t,
             })
             .collect();
         same_found.add(crate::same::Candidate {
@@ -1729,6 +1753,14 @@ fn object_file(
         for p in &loc.problems {
             let mut p = p.clone();
             p["library"] = l.key.clone().into();
+            push_problem(&p, &l.key, Some(n));
+            problems.push(p);
+        }
+    }
+    if a.is_none() {
+        if let Some((l, loc)) = locs.first() {
+            let p = json!({"level":"error", "code":"E_INDEX_ANALYSIS", "spec":"8.3", "library":l.key,
+                "path":loc.path, "message":"No verified copy with current analysis is available. Read the library again to recover object details."});
             push_problem(&p, &l.key, Some(n));
             problems.push(p);
         }

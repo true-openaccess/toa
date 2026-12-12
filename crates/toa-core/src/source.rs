@@ -191,21 +191,23 @@ pub fn host_of(address: &str) -> Option<String> {
 
 /// Whether two addresses are the same (5.1): the host in lower case and no final `/`.
 pub fn same_address(a: &str, b: &str) -> bool {
-    fn norm(a: &str) -> String {
-        let a = a.strip_suffix('/').unwrap_or(a);
-        match a.split_once("://") {
-            Some((scheme, rest)) => {
-                let (auth, path) = rest.split_once('/').unwrap_or((rest, ""));
-                let (user, hp) = match auth.rsplit_once('@') {
-                    Some((u, h)) => (format!("{u}@"), h),
-                    None => (String::new(), auth),
-                };
-                format!("{scheme}://{user}{}/{path}", hp.to_ascii_lowercase())
-            }
-            None => a.to_string(),
+    address_key(a) == address_key(b)
+}
+
+/// The comparison key of a source address (5.1).
+pub fn address_key(a: &str) -> String {
+    let a = a.strip_suffix('/').unwrap_or(a);
+    match a.split_once("://") {
+        Some((scheme, rest)) => {
+            let (auth, path) = rest.split_once('/').unwrap_or((rest, ""));
+            let (user, hp) = match auth.rsplit_once('@') {
+                Some((u, h)) => (format!("{u}@"), h),
+                None => (String::new(), auth),
+            };
+            format!("{scheme}://{user}{}/{path}", hp.to_ascii_lowercase())
         }
+        None => a.to_string(),
     }
-    norm(a) == norm(b)
 }
 
 pub fn is_commit(s: &str) -> bool {

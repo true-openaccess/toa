@@ -156,6 +156,7 @@ fn an_index_of_one_library() {
     assert_eq!(o2["locations"][0]["latest"], true);
     assert_eq!(o1["newer"][0]["name"], v2.as_str());
     assert_eq!(o1["newer"][0]["marked_by"], json!(["mine"]));
+    assert_eq!(o1["newer"][0]["dependencies_changed"], false);
     // who depends on it, and who refers to it (8.2)
     let names = |v: &Value| -> Vec<String> {
         v.as_array().unwrap().iter().map(|r| r["name"].as_str().unwrap().to_string()).collect()
@@ -201,11 +202,14 @@ fn an_index_of_one_library() {
     assert_eq!(o1["removals"][0]["confirmed"], true, "said whether it was confirmed (8.3): {o1}");
     assert_eq!(o1["removals"][0]["first_seen"], at(T3));
     assert_eq!(object(&out, &v2)["history"]["state"], "verified", "the index saw v1: the record is confirmed");
+    assert_eq!(o1["newer"][0]["name"], v2);
+    assert_eq!(o1["newer"][0].get("dependencies_changed"), Some(&Value::Null));
     // a first index sees only the record: nothing confirms it, so the lineage through it is
     // declared (4.2, 8.3)
     let fresh = out.with_file_name(format!("{}-fresh", out.file_name().unwrap().to_string_lossy()));
     let _ = std::fs::remove_dir_all(&fresh);
     index::build(&g, &options(&ws, &fresh, T3), None).unwrap();
+    assert_eq!(object(&fresh, &v1)["newer"], json!([]));
     let h = object(&fresh, &v2)["history"].clone();
     assert_eq!((h["state"].as_str(), h["verified"].as_array().map(Vec::len)), (Some("gap"), Some(0)), "{h}");
     let libjson = read_json(&out.join("libraries/mine.json"));
@@ -236,6 +240,106 @@ fn walk(d: &Path) -> Vec<std::path::PathBuf> {
         }
     }
     out
+}
+
+#[test]
+fn upgrading_an_index_with_an_unreadable_copy() {
+    let home = temp("upgrade-home");
+    let ws = temp("upgrade-ws");
+    let g = support::system_git(&home);
+    let lib = ws.join("a");
+    std::fs::create_dir(&lib).unwrap();
+    library(&home, &lib);
+    support::ifc_draft(&lib.join("ifc_draft-x"), "x");
+    seal::seal(&g, &lib, &SealOptions::default()).unwrap();
+    let interface = dir_named(&lib, "ifc_");
+    support::ckt_draft(&lib.join("ckt_draft-y"), &interface, None);
+    seal::seal(&g, &lib, &SealOptions::default()).unwrap();
+    let name = dir_named(&lib, "ckt_");
+    let other = ws.join("b");
+    std::fs::create_dir(&other).unwrap();
+    library(&home, &other);
+    for object in [&interface, &name] {
+        copy_tree(&lib.join(object), &other.join(object));
+    }
+    let line = |key: &str| {
+        json!({"include":"library.source.jsonl","group":key,
+        "sources":[{"local":key},{"git":format!("https://example.org/{key}.git")}]})
+        .to_string()
+    };
+    for keys in [vec!["a", "b"], vec!["b", "a"], vec!["a"]] {
+        let list = keys.iter().map(|k| line(k)).collect::<Vec<_>>().join("\n");
+        write(&ws.join("workspace.source.jsonl"), format!("{{\"toa\":\"source/2\"}}\n{list}\n").as_bytes());
+        for full in [false, true] {
+            let out = ws.join(format!("index-{}-{full}", keys.join("")));
+            index::build(&g, &options(&ws, &out, T1), None).unwrap();
+            let expected = object(&out, &name);
+            let state = out.join("state.json");
+            let mut old = read_json(&state);
+            old["kept"] = 12.into();
+            write(&state, old.to_string().as_bytes());
+            std::fs::rename(&lib, ws.join("away")).unwrap();
+            let r = index::build(&g, &Options { full, ..options(&ws, &out, T2) }, None).unwrap();
+            assert_eq!(r.unreadable().len(), 1);
+            let now = object(&out, &name);
+            assert_eq!(now["first_seen"], at(T1));
+            if keys.len() == 2 {
+                assert_eq!(now["valid"], true);
+                assert_eq!(now["references"][0]["name"], interface);
+                for field in ["title", "manifest", "type_file", "files", "references"] {
+                    assert_eq!(now[field], expected[field], "{keys:?}, full={full}, {field}");
+                }
+            } else {
+                assert_eq!(now["present"], true);
+                assert_eq!(now["valid"], false);
+                assert_eq!(now["problems"][0]["code"], "E_INDEX_ANALYSIS");
+            }
+            std::fs::rename(ws.join("away"), &lib).unwrap();
+            if keys.len() == 1 {
+                index::build(&g, &options(&ws, &out, T3), None).unwrap();
+                let restored = object(&out, &name);
+                assert_eq!(restored["valid"], true);
+                assert_eq!(restored["references"], expected["references"]);
+                assert_eq!(restored["first_seen"], at(T1));
+            }
+        }
+    }
+}
+
+#[test]
+fn moving_a_directory_keeps_same_file_order() {
+    let ws = temp("same-order");
+    let home = temp("same-home");
+    let lib = temp("same-lib");
+    library(&home, &lib);
+    let g = support::system_git(&home);
+    let out = ws.join("index");
+    let build = |now| {
+        let opts = Options { dirs: vec![lib.to_path_buf()], lists: vec![], full: true, ..options(&ws, &out, now) };
+        index::build(&g, &opts, None).unwrap();
+    };
+    let add = |author: &str| {
+        let dir = lib.join(author);
+        write(
+            &dir.join("doc_draft-x/toa.yaml"),
+            format!("toa: 1\ntype: doc\ntitle: Notes\nauthor: {author}\nlicense: MIT\n").as_bytes(),
+        );
+        write(&dir.join("doc_draft-x/README.md"), &[b'x'; 438]);
+        seal::seal(&g, &dir, &SealOptions::default()).unwrap();
+        dir_named(&dir, "doc_")
+    };
+    let ada = add("Ada");
+    build(T1);
+    let ben = add("Ben");
+    build(T2);
+    assert_eq!(object(&out, &ben)["same_files"]["earlier"][0]["object"], ada);
+    std::fs::rename(lib.join("Ada"), lib.join("moved")).unwrap();
+    build(T3);
+    let moved = object(&out, &ada);
+    assert_eq!(moved["first_seen"], at(T1));
+    assert_eq!(moved["locations"][0]["first_seen"], at(T3));
+    assert_eq!(object(&out, &ben)["same_files"]["earlier"][0]["object"], ada);
+    assert_eq!(moved["same_files"]["earlier"], json!([]));
 }
 
 /// A library that cannot be read keeps what was read last time, marked; the rest is written.
@@ -314,6 +418,19 @@ fn one_library_by_address_and_branch() {
         (r, read_json(&ws.join(out).join("index.json")))
     };
     let a = "https://example.org/two.git";
+    let remote = format!(
+        "{}\n",
+        json!({"include":"library.source.jsonl", "group":"remote", "branch":"alpha",
+                                         "sources":[{"git":a}]})
+    );
+    let local = line(Some("here"), "alpha", &alpha, "https://EXAMPLE.org/two.git/");
+    for (first, second, key) in [(&remote, &local, "remote"), (&local, &remote, "here")] {
+        let (r, _) = run(format!("{first}{second}"), key);
+        assert_eq!((r.libraries.len(), r.valid), (1, 1));
+        assert!(r.unreadable().is_empty());
+        let merged = read_json(&ws.join(key).join(format!("libraries/{key}.json")));
+        assert_eq!(merged["groups"].as_array().unwrap().len(), 2);
+    }
     let list = line(Some("alpha"), "alpha", &alpha, a)
         + &line(Some("beta"), "beta", &beta, a)
         + &line(Some("again"), "alpha", &alpha, "https://EXAMPLE.org/two.git/");

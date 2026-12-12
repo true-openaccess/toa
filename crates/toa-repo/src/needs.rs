@@ -15,6 +15,36 @@ use toa_core::{name, source};
 
 use crate::assemble::{match_file, Found, Hashes, LocalFiles, Matched, Unmatched};
 
+/// Compare the known dependency columns of two manifests in their JSON form (7.5).
+/// Notes, item order and the choice of shorthand do not change what is required.
+pub fn dependencies_changed(old: &serde_json::Value, new: &serde_json::Value) -> bool {
+    fn requirements(manifest: &serde_json::Value) -> BTreeSet<Requirement<'_>> {
+        let deps = &manifest["dependencies"];
+        let mut items = BTreeSet::new();
+        for item in deps["toa"].as_array().into_iter().flatten() {
+            if let Some(name) = item.as_str().or_else(|| item["object"].as_str()) {
+                items.insert(Requirement::Object(name));
+            }
+        }
+        for item in deps["file"].as_array().into_iter().flatten() {
+            if let Some(file) = item.as_str().or_else(|| item["file"].as_str()) {
+                let matches =
+                    item["match"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
+                items.insert(Requirement::File(file, item["sha256"].as_str(), matches));
+            }
+        }
+        items
+    }
+
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    enum Requirement<'a> {
+        Object(&'a str),
+        File(&'a str, Option<&'a str>, BTreeSet<&'a str>),
+    }
+
+    requirements(old) != requirements(new)
+}
+
 /// What looking for an object gave.
 pub enum Lookup {
     /// On this machine (an object verified, or a draft).
@@ -117,7 +147,7 @@ impl Needs {
     pub fn template(&self) -> Vec<source::FileLine> {
         self.files
             .iter()
-            .flat_map(|f| f.lines(None, f.asked.iter().filter(|a| matches!(a.result, Err(Unmatched::NoLine(_))))))
+            .flat_map(|f| f.lines(None, &[], f.asked.iter().filter(|a| matches!(a.result, Err(Unmatched::NoLine(_))))))
             .collect()
     }
 }
@@ -230,8 +260,8 @@ impl Needs {
     /// an object line for each object, with its source (a path relative to the directory of
     /// `list`, or the git source found), without sources when not found; a file line for each
     /// file matched, with its path, and, as [`Needs::template`] gives them, lines with an empty
-    /// path for those not matched. Lines `have` has already (an object line of the name; a file
-    /// line of the file and the same `sha256`) are left out, and each line is given once. Drafts
+    /// path for those not matched. Keep existing assignments and qualify new ones by object
+    /// when a generic line already names a different path for the same file and hash. Drafts
     /// are left out: a list names objects.
     pub fn lines(&self, list: &Path, have: &[Line]) -> Vec<Line> {
         let dir = list.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -251,24 +281,35 @@ impl Needs {
             out.push(Line::Object(ObjectLine { object: o.name.clone(), sources, ..Default::default() }));
         }
         for file in &self.files {
-            for line in file.lines(Some(&dir), file.asked.iter()) {
-                if !out.iter().chain(have).any(|x| {
-                    matches!(x, Line::File(f) if f.file == line.file
-                    && f.sha256 == line.sha256 && f.object == line.object)
-                }) {
-                    out.push(Line::File(line));
-                }
-            }
+            let existing: Vec<_> = have
+                .iter()
+                .filter_map(|line| match line {
+                    Line::File(f) if f.file == file.file => Some(f),
+                    _ => None,
+                })
+                .collect();
+            out.extend(file.lines(Some(&dir), &existing, file.asked.iter()).into_iter().map(Line::File));
         }
         out
     }
 }
 
 impl NeededFile {
-    fn lines<'a>(&self, dir: Option<&Path>, asked: impl Iterator<Item = &'a Asked>) -> Vec<FileLine> {
+    fn lines<'a>(
+        &self,
+        dir: Option<&Path>,
+        existing: &[&FileLine],
+        asked: impl Iterator<Item = &'a Asked>,
+    ) -> Vec<FileLine> {
         let mut groups = std::collections::BTreeMap::<(Option<String>, String), Vec<String>>::new();
         for ask in asked {
             let path = dir.zip(ask.result.as_ref().ok()).map_or_else(String::new, |(d, m)| path_from(d, &m.path));
+            if existing.iter().any(|line| match &line.object {
+                Some(names) => names.contains(&ask.object),
+                None => line.sha256 == ask.item.sha256 && (line.path == path || path.is_empty()),
+            }) {
+                continue;
+            }
             let group = groups.entry((ask.item.sha256.clone(), path)).or_default();
             if !group.contains(&ask.object) {
                 group.push(ask.object.clone());
@@ -277,6 +318,9 @@ impl NeededFile {
         let mut counts = std::collections::BTreeMap::new();
         for (hash, _) in groups.keys() {
             *counts.entry(hash.clone()).or_insert(0) += 1;
+        }
+        for line in existing.iter().filter(|line| line.object.is_none()) {
+            *counts.entry(line.sha256.clone()).or_insert(0) += 1;
         }
         // A hash identifies its own line when all its consumers agree on the path.
         // Otherwise give names to the conflicting lines, so matching never picks the wrong one.
