@@ -45,15 +45,15 @@ Plain-text skill files on this site (without binaries, for read-only web agents)
 - [LICENSE.md](skill/toa/LICENSE.md): file-by-file licenses (MIT, CC-BY-4.0, CC0-1.0)
 - [skill/manifest.json](skill/manifest.json): file inventory, hashes, and platform package links
 
-## The tool toa 0.2.3
+## The tool toa 0.2.4
 
-Prebuilt release archives (`toa` plus all eight type tools `toa-ifc` to `toa-lib`, for Linux x86_64/aarch64 musl, Windows x86_64 MSVC, macOS arm64/x86_64) are on GitHub Releases (`v0.2.3`), or build from source with Rust 1.89 or later:
+Prebuilt release archives (`toa` plus all eight type tools `toa-ifc` to `toa-lib`, for Linux x86_64/aarch64 musl, Windows x86_64 MSVC, macOS arm64/x86_64) are on GitHub Releases (`v0.2.4`), or build from source with Rust 1.89 or later:
 
     git clone https://github.com/true-openaccess/toa.git
     cd toa
     cargo build --release --locked -p toa-cli    # builds toa and toa-<prefix> in target/release/
 
-`toa --help` lists all eight core commands: `new` (drafts and `new removal`), `draft`, `seal`, `verify`, `source` (locate, resolve files, and `--publish` library tidying), `fetch`, `check` (directory-side library check with `--base`, `--types`, `--rules`), and `index`.
+`toa --help` lists all nine core commands: `new` (drafts and `new removal`), `draft`, `seal`, `verify`, `source` (locate, resolve files, and `--publish` library tidying), `fetch`, `check` (directory-side library check with `--base`, `--types`, `--rules`), `index`, and `export` (`toa export rnl` writes an RNL Format 2 manifest `rnl.lib.json` to open local objects and drafts in place).
 
 Type tools `toa-ifc`, `toa-ckt`, `toa-tbn`, `toa-tpl`, `toa-evd`, `toa-adp`, `toa-doc`, and `toa-lib` can also be invoked as `toa <prefix> ...`. Every type tool provides `check`, `label`, `schema`, and `template`. Extra subcommands: `toa-ckt assemble`, `toa-tpl tests`, `toa-tpl assemble` (`-k` freezes drafts first), `toa-evd check --fix` (computes Monte Carlo statistics from `samples.csv`), `toa-evd new`, `toa-evd assemble`, and `toa-evd compare`. Assembling writes `toa-run.json` for whichever simulator or script runs the job; no `toa` tool runs simulations.
 
@@ -73,7 +73,7 @@ Commands: `convert` (an `ifc` and a `ckt` draft for every cell with ports), `mae
 - [The tool (downloads and CLI reference)](en/tools.html)
 - [toa-virtuoso, exporting Cadence Virtuoso designs into TOA drafts](en/tools.html#virtuoso)
 - [For agents](en/agents.html)
-- [GitHub Releases (v0.2.3)](https://github.com/true-openaccess/toa/releases/tag/v0.2.3)
+- [GitHub Releases (v0.2.4)](https://github.com/true-openaccess/toa/releases/tag/v0.2.4)
 - [toa-virtuoso releases (v0.1.1)](https://github.com/true-openaccess/toa-virtuoso/releases/tag/v0.1.1) and [its guide](https://github.com/true-openaccess/toa-virtuoso#readme)
 - [Gazettoa, a web browser of TOA libraries](https://true-openaccess.github.io/gazettoa/)
 - [Source repository](https://github.com/true-openaccess/toa)

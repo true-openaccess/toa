@@ -113,6 +113,51 @@ fn terminal_value(s: &str, i: usize) -> Option<(Terminal, usize)> {
     }
 }
 
+/// Recognize a symbol declaration in a package, ignoring comments and quoted text.
+/// The RNL reader remains responsible for checking the symbol's drawing.
+pub fn defines_symbol(text: &str) -> bool {
+    let mut code = without_comments(text).into_bytes();
+    let mut i = 0;
+    while i < code.len() {
+        if code[i] == b'"' {
+            let end = after_quoted(&code, i);
+            code[i..end].fill(b' ');
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    let Ok(code) = std::str::from_utf8(&code) else { return false };
+    const KEY: &str = "@DEFINE-SYMBOL";
+    for (at, _) in code.match_indices(KEY) {
+        let Some(lhs) = code[..at].trim_end().strip_suffix('=') else { continue };
+        let name = lhs.trim_end().rsplit([';', '{', '}', ' ', '\t', '\n', '\r']).next().unwrap_or("");
+        if !name.starts_with(['$', '%']) || name.len() == 1 {
+            continue;
+        }
+        let mut rest = code[at + KEY.len()..].trim_start();
+        if rest.starts_with('(') {
+            let mut depth = 0;
+            for (i, c) in rest.char_indices() {
+                if c == '(' {
+                    depth += 1;
+                }
+                if c == ')' {
+                    depth -= 1;
+                    if depth == 0 {
+                        rest = rest[i + 1..].trim_start();
+                        break;
+                    }
+                }
+            }
+        }
+        if rest.strip_prefix('{').is_some_and(|body| body.contains('}')) {
+            return true;
+        }
+    }
+    false
+}
+
 fn skip_spaces(b: &[u8], mut i: usize) -> usize {
     while i < b.len() && b[i].is_ascii_whitespace() {
         i += 1;

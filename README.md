@@ -13,15 +13,15 @@ TOA is a plain-text format standard for circuit design libraries where every des
 
 ### Prebuilt binaries
 
-Download the archive for your platform from [GitHub Releases (`v0.2.3`)](https://github.com/true-openaccess/toa/releases/tag/v0.2.3) and verify it against `SHA256SUMS`:
+Download the archive for your platform from [GitHub Releases (`v0.2.4`)](https://github.com/true-openaccess/toa/releases/tag/v0.2.4) and verify it against `SHA256SUMS`:
 
 | Platform | Archive |
 | --- | --- |
-| Linux (x86_64, static musl) | `toa-v0.2.3-x86_64-unknown-linux-musl.tar.gz` |
-| Linux (aarch64, static musl) | `toa-v0.2.3-aarch64-unknown-linux-musl.tar.gz` |
-| Windows (x86_64, static MSVC) | `toa-v0.2.3-x86_64-pc-windows-msvc.zip` |
-| macOS (Apple Silicon) | `toa-v0.2.3-aarch64-apple-darwin.tar.gz` |
-| macOS (Intel) | `toa-v0.2.3-x86_64-apple-darwin.tar.gz` |
+| Linux (x86_64, static musl) | `toa-v0.2.4-x86_64-unknown-linux-musl.tar.gz` |
+| Linux (aarch64, static musl) | `toa-v0.2.4-aarch64-unknown-linux-musl.tar.gz` |
+| Windows (x86_64, static MSVC) | `toa-v0.2.4-x86_64-pc-windows-msvc.zip` |
+| macOS (Apple Silicon) | `toa-v0.2.4-aarch64-apple-darwin.tar.gz` |
+| macOS (Intel) | `toa-v0.2.4-x86_64-apple-darwin.tar.gz` |
 
 ### Build from source
 
@@ -97,6 +97,7 @@ git push
 | `toa fetch TARGET...` | fetch and verify objects by name (`-r` tree, `-o` target dir, `-p` print one file) |
 | `toa check LIBDIR` | run the library check on a checkout (`--base`, `--types`, `--rules`) |
 | `toa index` | build a sharded JSON index of the libraries in a workspace |
+| `toa export rnl [TARGET...]` | write an RNL Format 2 manifest (`rnl.lib.json`) to open local circuits, testbenches, and drafts in place |
 
 Every type tool implements `check`, `label`, `schema`, and `template`. In addition: `toa-ckt assemble`, `toa-tpl tests`, `toa-tpl assemble` (`-k` freezes drafts first), `toa-evd check --fix` (computes Monte Carlo statistics from `samples.csv`), `toa-evd new`, `toa-evd assemble`, and `toa-evd compare`. Assembling writes `toa-run.json` for whichever simulator or script runs the job.
 

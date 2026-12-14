@@ -453,6 +453,17 @@ pub struct Instance {
 }
 
 impl Instance {
+    /// A component that needs no local definition in this statement's language (13.4).
+    pub fn is_primitive(&self) -> bool {
+        match self.lang {
+            Lang::Spice => false,
+            Lang::Spectre => crate::ckt::SPECTRE_PRIMITIVES.contains(&self.master.as_str()),
+            Lang::VerilogA | Lang::Verilog => {
+                crate::ckt::VERILOG_A_PRIMITIVES.iter().any(|s| self.master.eq_ignore_ascii_case(s))
+            }
+        }
+    }
+
     /// Whether it refers to `name` as its language matches names (7.6, 13.4): as written in
     /// Spectre and Verilog-A, without regard to case in SPICE.
     pub fn refers_to(&self, name: &str) -> bool {

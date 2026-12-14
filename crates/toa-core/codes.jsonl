@@ -15,6 +15,7 @@
 {"code": "E_EVD_RUN", "level": "error", "spec": "7.6", "raise": false, "meaning": "a run directory a record is drafted from is not as it was assembled, or not of the kind run"}
 {"code": "E_EVD_TEST", "level": "error", "spec": "16.6", "raise": false, "meaning": "an evidence record and the test of its plan it names differ in their inputs, or the plan has no such test"}
 {"code": "E_EVIDENCE", "level": "error", "spec": "16.2", "raise": false, "meaning": "an evidence file of a record is missing or of a wrong form"}
+{"code": "E_EXPORT_RNL", "level": "error", "spec": "13.3", "raise": false, "meaning": "the RNL library manifest cannot be built or written"}
 {"code": "E_FETCH_EXISTS", "level": "error", "spec": "7.3", "raise": false, "meaning": "what fetching would write is there already and is not this object"}
 {"code": "E_FETCH_FILE", "level": "error", "spec": "7.3", "raise": false, "meaning": "the object has no such file"}
 {"code": "E_FETCH_LISTING", "level": "error", "spec": "7.3", "raise": false, "meaning": "the files of an object fetched cannot be listed"}
@@ -127,6 +128,7 @@
 {"code": "E_UNDEFINED", "level": "error", "spec": "13.4", "raise": true, "meaning": "a netlist instantiates a subcircuit that is defined nowhere (a check of content)"}
 {"code": "E_USES", "level": "error", "spec": "13.4", "raise": true, "meaning": "a key of uses is wrong: defined in the object itself, or not a circuit (a check of content)"}
 {"code": "I_ELEMENTS", "level": "info", "spec": "13.4", "raise": true, "meaning": "cells left to the device definition files, which are not read here"}
+{"code": "I_EXPORT_RNL", "level": "info", "spec": "13.3", "raise": false, "meaning": "a constraint on opening the exported RNL library or a binding left external"}
 {"code": "I_EXTERNAL_DEP", "level": "info", "spec": "6.4", "raise": true, "meaning": "an object depends on an object not in this library"}
 {"code": "I_MODEL_CARD", "level": "info", "spec": "13.4", "raise": true, "meaning": "a model card whose kind the tool cannot tell: models of a process stay outside the object"}
 {"code": "I_OBJECT_GONE", "level": "info", "spec": "6.4", "raise": true, "meaning": "an object of the base is gone and left no removal record"}

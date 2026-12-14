@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.4
+
+This patch updates `toa` and its eight type tools. The [TOA 0.2 standard](https://true-openaccess.github.io/toa/en/spec/0.2/) and its test vectors are unchanged.
+
+### Changes
+
+- `toa export rnl` writes an RNL Format 2 library manifest (default `rnl.lib.json`).
+  Open local circuits, testbenches and drafts in place, with per-unit bindings, interface
+  symbol packages and entry points selected from test plans. Use `-n` to check the export
+  without writing, `--entry` to order starting units and `--leaf` for external devices.
+  For the web viewer, place the manifest in a common parent of all referenced directories.
+
 ## v0.2.3
 
 This patch updates `toa` and its eight type tools. The [TOA 0.2 standard](https://true-openaccess.github.io/toa/en/spec/0.2/) and its test vectors are unchanged.

@@ -85,6 +85,12 @@ Short options may be written together (-drc); a letter means the same in every c
       checks of content warnings). --rules: a rules table (6), only stricter. What only git can
       check (descendant, SHA-1, the stored trees) is said not checked: the CI runs those lines
 
+  toa export rnl [TARGET...] [-o FILE] [--title TEXT] [--entry TARGET]... [--leaf NAME]... [-n]
+      open local circuits and testbenches in place with an RNL Format 2 manifest (rnl.lib.json
+      by default). TARGET is a directory (default .), source list, object or draft. Follow local
+      dependencies only. --entry orders the starting units by name, path or label; a plan selects
+      its testbenches. --leaf names an external device. -n checks and reports without writing.
+      For the web viewer put FILE in a common parent of the units and packages.
   toa index [-o DIR] [--full] [--follow-includes]
       the index of every library the workspace includes (8.2, 8.3), into DIR (here by default):
       a library on this machine read as a directory, one by its address fetched as fetch does and

@@ -64,7 +64,7 @@ It is derived data: when lost, it can be built again (8.2), with new times of fi
 ```json
 {
   "toa-index": 4,
-  "tool": "toa 0.2.3",
+  "tool": "toa 0.2.4",
   "standard": "0.2",
   "built": "2026-11-29T12:00:00Z",
   "libraries": [

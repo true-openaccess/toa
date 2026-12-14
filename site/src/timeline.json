@@ -78,6 +78,14 @@
       "text": "<en>When you append test plans to a source list, <code>toa</code> now keeps each plan’s model path even when file names match. The index also reports changes to file dependencies and preserves verified links to newer versions after removal.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.3",
       "link": "<en>Release v0.2.3</en>"
+    },
+    {
+      "id": "toa-0.2.4",
+      "date": "2026-12-14",
+      "title": "<en><code>toa</code> 0.2.4 exports RNL libraries</en>",
+      "text": "<en><code>toa export rnl</code> writes an RNL Format 2 manifest (<code>rnl.lib.json</code>) so local circuits, testbenches, and drafts open in place in the RNL viewer, with per-unit bindings, symbol packages, and test-plan entry points. The standard is unchanged.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.4",
+      "link": "<en>Release v0.2.4</en>"
     }
   ]
 }

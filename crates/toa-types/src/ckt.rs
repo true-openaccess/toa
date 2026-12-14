@@ -108,7 +108,7 @@ pub(crate) const VERILOG_A_PRIMITIVES: &[&str] = &[
 
 /// The names of models an object's netlists define themselves (`model` and `.model`), for the
 /// models of ideal elements inside subcircuits.
-fn models_defined(path: &str, text: &str) -> Vec<String> {
+pub fn models_defined(path: &str, text: &str) -> Vec<String> {
     netlist::statements(path, text)
         .into_iter()
         .filter_map(|s| {
@@ -124,7 +124,7 @@ fn models_defined(path: &str, text: &str) -> Vec<String> {
 }
 
 /// The netlist files of a `files.netlist`.
-pub(crate) fn netlist_files(t: &Node) -> Vec<String> {
+pub fn netlist_files(t: &Node) -> Vec<String> {
     t.get("files")
         .and_then(|f| f.get("netlist"))
         .and_then(Node::as_seq)
@@ -338,11 +338,7 @@ pub(crate) fn check(o: &Object, lookup: &dyn Lookup, out: &mut Vec<Problem>) {
                 // primitives of Verilog-AMS, matched without regard to case when no definition
                 // matches as written (annex E, E.2.1); a SPICE `X` line names a subcircuit (code
                 // review E4)
-                || match i.lang {
-                    Lang::Spice => false,
-                    Lang::Spectre => SPECTRE_PRIMITIVES.iter().any(|x| i.refers_to(x)),
-                    Lang::VerilogA | Lang::Verilog => VERILOG_A_PRIMITIVES.iter().any(|x| m.eq_ignore_ascii_case(x)),
-                };
+                || i.is_primitive();
             if !known && !left.iter().any(|x| same(x, m)) {
                 left.push(m.clone());
             }

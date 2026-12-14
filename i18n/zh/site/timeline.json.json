@@ -27,5 +27,8 @@
   "Release v0.2.2": "v0.2.2 发布页",
   "<code>toa</code> 0.2.3 keeps model mappings separate": "<code>toa</code> 0.2.3 保留各测试计划的模型映射",
   "When you append test plans to a source list, <code>toa</code> now keeps each plan’s model path even when file names match. The index also reports changes to file dependencies and preserves verified links to newer versions after removal.": "分次向来源表追加测试计划时，即使模型文件同名，<code>toa</code> 也会保留每个计划各自的模型路径。索引还会提示文件依赖的变化，并在移除旧版后保留已核实的后继版本链接。",
-  "Release v0.2.3": "v0.2.3 发布页"
+  "Release v0.2.3": "v0.2.3 发布页",
+  "<code>toa</code> 0.2.4 exports RNL libraries": "<code>toa</code> 0.2.4 支持导出 RNL 库清单",
+  "<code>toa export rnl</code> writes an RNL Format 2 manifest (<code>rnl.lib.json</code>) so local circuits, testbenches, and drafts open in place in the RNL viewer, with per-unit bindings, symbol packages, and test-plan entry points. The standard is unchanged.": "新增 <code>toa export rnl</code>，写出 RNL Format 2 库清单（<code>rnl.lib.json</code>），让本地电路、测试用例和草稿可在 RNL Viewer 中原位打开，并带齐逐单元绑定、符号包与按测试计划展开的入口。标准不变。",
+  "Release v0.2.4": "v0.2.4 发布页"
 }

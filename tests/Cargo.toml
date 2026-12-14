@@ -40,6 +40,10 @@ name = "interrupting"
 path = "interrupting.rs"
 
 [[test]]
+name = "export_rnl"
+path = "export_rnl.rs"
+
+[[test]]
 name = "examples"
 path = "examples.rs"
 

@@ -1,5 +1,5 @@
 //! `toa`, the core (docs/toa-commands.md 3): `new`, `draft`, `seal`, `verify`, `source`, `fetch`,
-//! `check`, `index`. `toa <prefix> ...` hands on to the type tool `toa-<prefix>` (4.1).
+//! `check`, `index`, `export`. `toa <prefix> ...` hands on to the type tool `toa-<prefix>` (4.1).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -80,6 +80,16 @@ fn options(cmd: &str) -> Option<&'static [Opt]> {
         }
         "check" => {
             const O: &[Opt] = &[value(None, "base"), flag(None, "types"), value(None, "rules")];
+            O
+        }
+        "export" => {
+            const O: &[Opt] = &[
+                value(Some('o'), "out"),
+                value(None, "title"),
+                value(None, "entry"),
+                value(None, "leaf"),
+                flag(Some('n'), "dry-run"),
+            ];
             O
         }
         "index" => {
@@ -219,6 +229,7 @@ fn run() -> ExitCode {
         "source" => crate::sources::source_cmd(&mut out, &p, &g),
         "fetch" => crate::sources::fetch(&mut out, &p, &g),
         "check" => crate::checking::check(&mut out, &p, &g),
+        "export" => crate::export::command(&mut out, &p, &g),
         "index" => crate::checking::index(&mut out, &p, &g),
         _ => unreachable!("every command has options"),
     };

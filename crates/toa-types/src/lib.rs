@@ -26,8 +26,10 @@ pub mod templates;
 mod tpl;
 mod v;
 
+pub use ckt::{models_defined, netlist_files};
 pub use definitions::{definition, definition_text};
 pub use evd::FORMATS;
+pub use ifc::defines_symbol;
 pub use tbn::{METHODS, MODES, RESULTS, SAMPLINGS};
 pub use tpl::{expand, Test};
 
