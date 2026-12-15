@@ -491,6 +491,8 @@ class Site:
 <head>
 <meta charset="utf-8">
 <title>TOA</title>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <meta http-equiv="refresh" content="0; url={self.default}/index.html">
 <script>
 (function () {{
@@ -546,7 +548,10 @@ class Site:
         assets.mkdir(parents=True, exist_ok=True)
         for f in sorted((SRC / "assets").iterdir()):
             if f.is_file():
-                write(assets / f.name, f.read_bytes().decode("utf-8"))
+                if f.suffix.lower() in {".png", ".ico", ".jpg", ".jpeg", ".webp", ".woff", ".woff2"}:
+                    (assets / f.name).write_bytes(f.read_bytes())
+                else:
+                    write(assets / f.name, f.read_bytes().decode("utf-8"))
         write(out / "index.html", self.redirect())
         return report
 

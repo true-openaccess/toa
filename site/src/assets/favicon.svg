@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<style>.p{fill:#0b5cad}.k{fill:#1a2028}.s{fill:#b85c0a}@media(prefers-color-scheme:dark){.p{fill:#6fadf7}.k{fill:#e6ebf0}.s{fill:#f0a050}}</style>
+<path class="p" d="M4 4H24V10H40V18H24V24H18V40H10V24H4Z"/>
+<path class="k" d="M4 40H24V46H40V40H46V24H54V40H60V60H40V54H24V60H4Z"/>
+<path class="s" fill-rule="evenodd" d="M40 4H60V24H40ZM44 8V20H56V8Z"/>
+</svg>

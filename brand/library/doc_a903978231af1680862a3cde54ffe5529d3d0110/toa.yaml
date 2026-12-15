@@ -1,0 +1,6 @@
+toa: 1
+type: doc
+title: TOA brand geometry and palette specification
+license: MIT
+tags: [brand, specification]
+description: Canonical 64x64 grid, SVG paths, and light/dark/mono palette for TOA and Gazettoa.

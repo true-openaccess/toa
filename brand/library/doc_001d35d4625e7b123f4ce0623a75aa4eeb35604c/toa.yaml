@@ -1,0 +1,9 @@
+toa: 1
+type: doc
+title: Gazettoa official logo mark
+license: MIT
+tags: [brand, logo, gazettoa]
+description: Canonical light and dark SVG sources for the Gazettoa derivative mark.
+dependencies:
+  toa:
+  - doc_a903978231af1680862a3cde54ffe5529d3d0110

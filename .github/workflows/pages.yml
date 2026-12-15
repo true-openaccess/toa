@@ -10,6 +10,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "brand/**"
       - "site/**"
       - "spec/**"
       - "skills/**"
@@ -71,6 +72,7 @@ jobs:
           done
       - name: Check the site and its translations
         run: |
+          python3 scripts/brand/build.py --check --toa-only
           python3 site/build.py --check --incubating
           python3 scripts/i18n/status.py check
           python3 -m unittest discover -s scripts/i18n

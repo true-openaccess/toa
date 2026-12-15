@@ -1,0 +1,11 @@
+toa: 1
+type: lib
+title: TOA official brand library, release 1
+license: MIT
+tags: [brand, release]
+description: Frozen four-object release of the TOA and Gazettoa brand specification and SVG marks.
+dependencies:
+  toa:
+  - doc_a903978231af1680862a3cde54ffe5529d3d0110
+  - doc_83d5fd00b2053f47cc3d4c29177afcc095b3a7c8
+  - doc_001d35d4625e7b123f4ce0623a75aa4eeb35604c

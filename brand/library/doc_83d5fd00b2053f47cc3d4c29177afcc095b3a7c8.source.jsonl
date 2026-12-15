@@ -1,0 +1,3 @@
+{"toa": "source/2"}
+{"object": "doc_83d5fd00b2053f47cc3d4c29177afcc095b3a7c8", "label": "brand/toa-mark.g1", "dependencies": ["doc_a903978231af1680862a3cde54ffe5529d3d0110"], "license": "MIT", "sources": [{"git": "https://github.com/true-openaccess/toa.git", "path": "brand/library/doc_83d5fd00b2053f47cc3d4c29177afcc095b3a7c8"}]}
+{"object": "doc_a903978231af1680862a3cde54ffe5529d3d0110", "license": "MIT", "sources": [{"git": "https://github.com/true-openaccess/toa.git", "path": "brand/library/doc_a903978231af1680862a3cde54ffe5529d3d0110"}]}
