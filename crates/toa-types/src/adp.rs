@@ -1,5 +1,5 @@
 //! `adp`, the adapter (chapter 17): two module definitions that stand for each other, and how
-//! their pins correspond. 0.2 defines only the kind `ifc`.
+//! their pins correspond. 0.3 defines only the kind `ifc`.
 
 use toa_core::manifest::{Node, Value};
 use toa_core::Problem;

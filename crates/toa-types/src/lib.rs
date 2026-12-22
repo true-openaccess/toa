@@ -1,4 +1,4 @@
-//! The eight types of TOA 0.2 (chapters 12 to 19): their type files (3.5), the places of a type
+//! The standard TOA types (chapters 12 to 20): their type files (3.5), the places of a type
 //! file that name objects (2.4), the files an object of the type has (3.5), and the type checks
 //! at sealing.
 //!
@@ -17,6 +17,7 @@ mod doc;
 pub mod evd;
 mod frozen;
 mod ifc;
+pub mod lay;
 pub mod mc;
 pub mod netlist;
 pub mod places;
@@ -29,7 +30,8 @@ mod v;
 pub use ckt::{models_defined, netlist_files};
 pub use definitions::{definition, definition_text};
 pub use evd::FORMATS;
-pub use ifc::defines_symbol;
+pub use ifc::{defines_symbol, symbol_names};
+pub use lay::lay_unchecked;
 pub use tbn::{METHODS, MODES, RESULTS, SAMPLINGS};
 pub use tpl::{expand, Test};
 
@@ -55,9 +57,11 @@ pub const ADP: &str = "adp";
 pub const DOC: &str = "doc";
 /// Frozen library (chapter 19).
 pub const LIB: &str = "lib";
+/// Layout (chapter 20).
+pub const LAY: &str = "lay";
 
 /// The types this crate knows: the standard types, in the order of the table of chapter 9.
-pub const KNOWN: &[&str] = &[IFC, CKT, TBN, TPL, EVD, ADP, DOC, LIB];
+pub const KNOWN: &[&str] = &[IFC, CKT, TBN, TPL, EVD, ADP, DOC, LIB, LAY];
 
 pub fn is_known(prefix: &str) -> bool {
     KNOWN.contains(&prefix)
@@ -79,6 +83,31 @@ pub trait Lookup {
     fn manifest(&self, name: &str) -> Option<Node>;
     /// The type file `<prefix>.yaml` of a named object.
     fn type_file(&self, name: &str) -> Option<Node>;
+    /// Physical source directory identity, in the same namespace as ExternalFile::root.
+    /// None as the argument denotes the object under check.
+    fn lay_source_root(&self, _name: Option<&str>) -> Option<String> {
+        None
+    }
+
+    /// Read an external layout dependency's representative file, or a module relative to its
+    /// physical parent directory. The result includes the physical path relative to that directory.
+    /// An unmapped dependency is Ok(None). A mapped file that cannot be read returns Err.
+    /// The owner is None for the object under check.
+    fn lay_external_file(
+        &self,
+        _owner: Option<&str>,
+        _dependency: &str,
+        _path: Option<&str>,
+    ) -> Result<Option<lay::ExternalFile>, String> {
+        Ok(None)
+    }
+
+    /// Read a layout module from another object. Return an error when the object is available
+    /// and the exact source path is known to be missing. Ok(None) means it could not be checked.
+    fn lay_source_file(&self, name: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.file(name, path))
+    }
+
     /// A file of a named object, such as the `symbol.rnl` of a module definition (13.4 item 9).
     fn file(&self, _name: &str, _path: &str) -> Option<Vec<u8>> {
         None
@@ -124,7 +153,7 @@ impl Object<'_> {
 /// known here.
 pub fn type_file_kind(prefix: &str) -> Option<TypeFile> {
     match prefix {
-        IFC | CKT | TBN | TPL | EVD | ADP => Some(TypeFile::Required),
+        IFC | CKT | TBN | TPL | EVD | ADP | LAY => Some(TypeFile::Required),
         DOC => Some(TypeFile::None),
         LIB => Some(TypeFile::Optional),
         _ => None,
@@ -225,6 +254,7 @@ pub fn check_type(prefix: &str, o: &Object, lookup: &dyn Lookup) -> Vec<Problem>
         ADP => adp::check(o, lookup, &mut out),
         DOC => doc::check(o, &mut out),
         LIB => frozen::check(o, &mut out),
+        LAY => lay::check(o, lookup, &mut out),
         _ => {}
     }
     out
@@ -281,7 +311,7 @@ pub(crate) fn files_beyond(
     }
 }
 
-/// A Verilog or SystemVerilog file, not taken in 0.2 (Annex D.1).
+/// A Verilog or SystemVerilog file, not taken in 0.3 (Annex D.1).
 pub(crate) fn is_verilog(path: &str) -> bool {
     let l = path.to_ascii_lowercase();
     l.ends_with(".v") || l.ends_with(".sv")

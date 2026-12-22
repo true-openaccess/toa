@@ -11,7 +11,7 @@ python scripts/spec/build.py --site DIR    # also write the web pages into the b
 python scripts/spec/build.py --no-pdf      # skip the PDFs
 python scripts/spec/build.py --unreleased  # also build the versions not released yet, for a local preview
 python scripts/spec/vectors.py --git       # check the test vectors, cross-checking hashes with git
-python scripts/spec/vectors.py --version 0.2 --write   # write the vectors of one version again
+python scripts/spec/vectors.py --version 0.3 --write   # write the vectors of one version again
 ```
 
 Needs Python 3.10 or later (standard library only), git, [pandoc](https://pandoc.org/) 3.x and [Typst](https://typst.app/) 0.13 or later on PATH. `--check`, `--stamp` and `--combine` need only Python and git.
@@ -98,6 +98,7 @@ pandoc runs with `--fail-if-warnings`, and any output of Typst fails the build. 
 | `toa.lua` | the pandoc filter: anchors and links of section references |
 | `page.html` | the plain web page, used until the site's template exists |
 | `print.typ` | the PDF template (adapted from rnl) |
-| `vectors.py` | writes and checks `spec/vectors/` (`0.1`) and `spec/0.2/vectors/` |
+| `vectors.py` | writes and checks `spec/vectors/` (`0.1`), `spec/0.2/vectors/` and `spec/0.3/vectors/` |
+| `vectors_03.py` | the `0.3` `lay` conformance and schema test vectors used by `vectors.py` |
 
 `dist/` is ignored by git; `dist/work/` keeps the Typst sources.

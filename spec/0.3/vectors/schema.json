@@ -1,0 +1,1851 @@
+{
+  "about": "Exact field numbers and portable patterns (chapter 9).",
+  "vectors": [
+    {
+      "id": "const-integer",
+      "schema": "{\"properties\":{\"x\":{\"const\":9007199254740993}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON integer for const, without rounding to binary64."
+    },
+    {
+      "id": "const-integer-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"const\":9007199254740993}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON integer for const, without rounding to binary64."
+    },
+    {
+      "id": "enum-integer",
+      "schema": "{\"properties\":{\"x\":{\"enum\":[9007199254740993]}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON integer for enum, without rounding to binary64."
+    },
+    {
+      "id": "enum-integer-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"enum\":[9007199254740993]}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON integer for enum, without rounding to binary64."
+    },
+    {
+      "id": "minimum-integer",
+      "schema": "{\"properties\":{\"x\":{\"minimum\":9007199254740993}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON integer for minimum, without rounding to binary64."
+    },
+    {
+      "id": "minimum-integer-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"minimum\":9007199254740993}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON integer for minimum, without rounding to binary64."
+    },
+    {
+      "id": "maximum-integer",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":9007199254740993}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON integer for maximum, without rounding to binary64."
+    },
+    {
+      "id": "maximum-integer-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":9007199254740993}}}",
+      "input": "x: 9007199254740994\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON integer for maximum, without rounding to binary64."
+    },
+    {
+      "id": "const-decimal",
+      "schema": "{\"properties\":{\"x\":{\"const\":9007199254740993.0}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON decimal for const, without rounding to binary64."
+    },
+    {
+      "id": "const-decimal-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"const\":9007199254740993.0}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON decimal for const, without rounding to binary64."
+    },
+    {
+      "id": "enum-decimal",
+      "schema": "{\"properties\":{\"x\":{\"enum\":[9007199254740993.0]}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON decimal for enum, without rounding to binary64."
+    },
+    {
+      "id": "enum-decimal-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"enum\":[9007199254740993.0]}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON decimal for enum, without rounding to binary64."
+    },
+    {
+      "id": "minimum-decimal",
+      "schema": "{\"properties\":{\"x\":{\"minimum\":9007199254740993.0}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON decimal for minimum, without rounding to binary64."
+    },
+    {
+      "id": "minimum-decimal-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"minimum\":9007199254740993.0}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON decimal for minimum, without rounding to binary64."
+    },
+    {
+      "id": "maximum-decimal",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":9007199254740993.0}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON decimal for maximum, without rounding to binary64."
+    },
+    {
+      "id": "maximum-decimal-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":9007199254740993.0}}}",
+      "input": "x: 9007199254740994\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON decimal for maximum, without rounding to binary64."
+    },
+    {
+      "id": "const-exponent",
+      "schema": "{\"properties\":{\"x\":{\"const\":9.007199254740993e15}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON exponent for const, without rounding to binary64."
+    },
+    {
+      "id": "const-exponent-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"const\":9.007199254740993e15}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON exponent for const, without rounding to binary64."
+    },
+    {
+      "id": "enum-exponent",
+      "schema": "{\"properties\":{\"x\":{\"enum\":[9.007199254740993e15]}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON exponent for enum, without rounding to binary64."
+    },
+    {
+      "id": "enum-exponent-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"enum\":[9.007199254740993e15]}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON exponent for enum, without rounding to binary64."
+    },
+    {
+      "id": "minimum-exponent",
+      "schema": "{\"properties\":{\"x\":{\"minimum\":9.007199254740993e15}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON exponent for minimum, without rounding to binary64."
+    },
+    {
+      "id": "minimum-exponent-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"minimum\":9.007199254740993e15}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON exponent for minimum, without rounding to binary64."
+    },
+    {
+      "id": "maximum-exponent",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":9.007199254740993e15}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Use the exact JSON exponent for maximum, without rounding to binary64."
+    },
+    {
+      "id": "maximum-exponent-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":9.007199254740993e15}}}",
+      "input": "x: 9007199254740994\n",
+      "valid": false,
+      "section": "9",
+      "note": "Use the exact JSON exponent for maximum, without rounding to binary64."
+    },
+    {
+      "id": "maximum-neighbor",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":9007199254740992}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "maximum-neighbor-invalid",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":9007199254740992}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "exclusive-minimum",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMinimum\":9007199254740992.0}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "exclusive-minimum-invalid",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMinimum\":9007199254740992.0}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "exclusive-maximum",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMaximum\":9007199254740993.0}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "exclusive-maximum-invalid",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMaximum\":9007199254740993.0}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "multiple",
+      "schema": "{\"properties\":{\"x\":{\"multipleOf\":2}}}",
+      "input": "x: 9007199254740992\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "multiple-invalid",
+      "schema": "{\"properties\":{\"x\":{\"multipleOf\":2}}}",
+      "input": "x: 9007199254740993\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "multiple-decimal",
+      "schema": "{\"properties\":{\"x\":{\"multipleOf\":2.5e-1}}}",
+      "input": "x: 0.75\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "multiple-decimal-invalid",
+      "schema": "{\"properties\":{\"x\":{\"multipleOf\":2.5e-1}}}",
+      "input": "x: 0.7500000001\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "exact-binary64",
+      "schema": "{\"properties\":{\"x\":{\"const\":0.1000000000000000055511151231257827021181583404541015625}}}",
+      "input": "x: 0.1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "exact-binary64-invalid",
+      "schema": "{\"properties\":{\"x\":{\"const\":0.1000000000000000055511151231257827021181583404541015625}}}",
+      "input": "x: 0.10000000000000002\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "nested-constant",
+      "schema": "{\"properties\":{\"x\":{\"const\":{\"a\":[9007199254740993.0]}}}}",
+      "input": "x: {a: [9007199254740993]}\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "nested-constant-invalid",
+      "schema": "{\"properties\":{\"x\":{\"const\":{\"a\":[9007199254740993.0]}}}}",
+      "input": "x: {a: [9007199254740992]}\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "whole-pattern",
+      "schema": "{\"properties\":{\"x\":{\"pattern\":\"^a$\"}}}",
+      "input": "x: a\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "whole-pattern-invalid",
+      "schema": "{\"properties\":{\"x\":{\"pattern\":\"^a$\"}}}",
+      "input": "x: \"a\\n\"\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "yaml-integer",
+      "schema": "{\"properties\":{\"x\":{\"type\":\"integer\"}}}",
+      "input": "x: 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "yaml-integer-invalid",
+      "schema": "{\"properties\":{\"x\":{\"type\":\"integer\"}}}",
+      "input": "x: 1.0\n",
+      "valid": false,
+      "section": "9",
+      "note": "Apply the field rule to the value read from YAML."
+    },
+    {
+      "id": "const-number-tag-object",
+      "schema": "{\"properties\":{\"x\":{\"const\":{\"$serde_json::private::Number\": \"7\"}}}}",
+      "input": "x: {\"$serde_json::private::Number\": \"7\"}\n",
+      "valid": true,
+      "section": "9",
+      "note": "A JSON object with this member name remains an object."
+    },
+    {
+      "id": "const-number-tag-integer",
+      "schema": "{\"properties\":{\"x\":{\"const\":{\"$serde_json::private::Number\": \"7\"}}}}",
+      "input": "x: 7\n",
+      "valid": false,
+      "section": "9",
+      "note": "A JSON object with this member name remains an object."
+    },
+    {
+      "id": "enum-number-tag-object",
+      "schema": "{\"properties\":{\"x\":{\"enum\":[{\"$serde_json::private::Number\": \"7\"}]}}}",
+      "input": "x: {\"$serde_json::private::Number\": \"7\"}\n",
+      "valid": true,
+      "section": "9",
+      "note": "A JSON object with this member name remains an object."
+    },
+    {
+      "id": "enum-number-tag-integer",
+      "schema": "{\"properties\":{\"x\":{\"enum\":[{\"$serde_json::private::Number\": \"7\"}]}}}",
+      "input": "x: 7\n",
+      "valid": false,
+      "section": "9",
+      "note": "A JSON object with this member name remains an object."
+    },
+    {
+      "id": "const-schema-keywords-as-data",
+      "schema": "{\"properties\":{\"x\":{\"const\": {\"patternProperties\": 1, \"pattern\": \"^[]a&&b]$\"}}}}",
+      "input": "x: {\"patternProperties\": 1, \"pattern\": \"^[]a&&b]$\"}\n",
+      "valid": true,
+      "section": "9",
+      "note": "A field name in constant data does not introduce a schema keyword."
+    },
+    {
+      "id": "enum-schema-keywords-as-data",
+      "schema": "{\"properties\":{\"x\":{\"enum\": [{\"patternProperties\": 1, \"pattern\": \"^[]a&&b]$\"}]}}}",
+      "input": "x: {\"patternProperties\": 1, \"pattern\": \"^[]a&&b]$\"}\n",
+      "valid": true,
+      "section": "9",
+      "note": "A field name in constant data does not introduce a schema keyword."
+    },
+    {
+      "id": "minimum-inf",
+      "schema": "{\"properties\":{\"x\":{\"minimum\": 10}}}",
+      "input": "x: .inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "minimum-negative-inf",
+      "schema": "{\"properties\":{\"x\":{\"minimum\": 10}}}",
+      "input": "x: -.inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "minimum-nan",
+      "schema": "{\"properties\":{\"x\":{\"minimum\": 10}}}",
+      "input": "x: .nan\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "maximum-inf",
+      "schema": "{\"properties\":{\"x\":{\"maximum\": 10}}}",
+      "input": "x: .inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "maximum-negative-inf",
+      "schema": "{\"properties\":{\"x\":{\"maximum\": 10}}}",
+      "input": "x: -.inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "maximum-nan",
+      "schema": "{\"properties\":{\"x\":{\"maximum\": 10}}}",
+      "input": "x: .nan\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "exclusiveMinimum-inf",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMinimum\": 10}}}",
+      "input": "x: .inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "exclusiveMinimum-negative-inf",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMinimum\": 10}}}",
+      "input": "x: -.inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "exclusiveMinimum-nan",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMinimum\": 10}}}",
+      "input": "x: .nan\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "exclusiveMaximum-inf",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMaximum\": 10}}}",
+      "input": "x: .inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "exclusiveMaximum-negative-inf",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMaximum\": 10}}}",
+      "input": "x: -.inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "exclusiveMaximum-nan",
+      "schema": "{\"properties\":{\"x\":{\"exclusiveMaximum\": 10}}}",
+      "input": "x: .nan\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "multipleOf-inf",
+      "schema": "{\"properties\":{\"x\":{\"multipleOf\": 10}}}",
+      "input": "x: .inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "multipleOf-negative-inf",
+      "schema": "{\"properties\":{\"x\":{\"multipleOf\": 10}}}",
+      "input": "x: -.inf\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "multipleOf-nan",
+      "schema": "{\"properties\":{\"x\":{\"multipleOf\": 10}}}",
+      "input": "x: .nan\n",
+      "valid": false,
+      "section": "9",
+      "note": "A nonfinite float fails a numeric constraint even without a type keyword."
+    },
+    {
+      "id": "decimal-maximum-binary64",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":0.1}}}",
+      "input": "x: 0.1\n",
+      "valid": false,
+      "section": "9",
+      "note": "YAML 0.1 is rounded up from the exact decimal JSON bound."
+    },
+    {
+      "id": "decimal-minimum-binary64",
+      "schema": "{\"properties\":{\"x\":{\"minimum\":0.1}}}",
+      "input": "x: 0.1\n",
+      "valid": true,
+      "section": "9",
+      "note": "YAML 0.1 is rounded up from the exact decimal JSON bound."
+    },
+    {
+      "id": "decimal-maximum-binary64-below",
+      "schema": "{\"properties\":{\"x\":{\"maximum\":0.1}}}",
+      "input": "x: 0.09999999999999999\n",
+      "valid": true,
+      "section": "9",
+      "note": "The next lower binary64 value is below the exact decimal JSON bound."
+    },
+    {
+      "id": "pattern-key",
+      "schema": "{\"patternProperties\":{\"^a$\":{}},\"additionalProperties\":false}",
+      "input": "a: 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "The final anchor must match at the actual end of the property name."
+    },
+    {
+      "id": "pattern-key-final-lf",
+      "schema": "{\"patternProperties\":{\"^a$\":{}},\"additionalProperties\":false}",
+      "input": "\"a\\n\": 1\n",
+      "valid": false,
+      "section": "9",
+      "note": "The final anchor must match at the actual end of the property name."
+    },
+    {
+      "id": "pattern-missing-start",
+      "schema": "{\"pattern\": \"a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-missing-start",
+      "schema": "{\"patternProperties\": {\"a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-missing-end",
+      "schema": "{\"pattern\": \"^a\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-missing-end",
+      "schema": "{\"patternProperties\": {\"^a\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-escaped-end",
+      "schema": "{\"pattern\": \"^a\\\\$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a\\\\$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-escaped-end",
+      "schema": "{\"patternProperties\": {\"^a\\\\$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a\\\\$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-internal-start",
+      "schema": "{\"pattern\": \"^a^b$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a^b$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-internal-start",
+      "schema": "{\"patternProperties\": {\"^a^b$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a^b$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-internal-end",
+      "schema": "{\"pattern\": \"^a$b$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a$b$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-internal-end",
+      "schema": "{\"patternProperties\": {\"^a$b$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a$b$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-empty-match",
+      "schema": "{\"pattern\": \"^$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-empty-match",
+      "schema": "{\"patternProperties\": {\"^$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-intersection",
+      "schema": "{\"pattern\": \"^[a&&b]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a&&b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-intersection",
+      "schema": "{\"patternProperties\": {\"^[a&&b]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a&&b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-subtraction",
+      "schema": "{\"pattern\": \"^[a--b]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a--b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-subtraction",
+      "schema": "{\"patternProperties\": {\"^[a--b]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a--b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-symmetric-difference",
+      "schema": "{\"pattern\": \"^[a~~b]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a~~b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-symmetric-difference",
+      "schema": "{\"patternProperties\": {\"^[a~~b]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a~~b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-class-double-pipe",
+      "schema": "{\"pattern\": \"^[a||b]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a||b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-class-double-pipe",
+      "schema": "{\"patternProperties\": {\"^[a||b]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a||b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-nested-class",
+      "schema": "{\"pattern\": \"^[a[b]]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a[b]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-nested-class",
+      "schema": "{\"patternProperties\": {\"^[a[b]]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a[b]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-empty-class",
+      "schema": "{\"pattern\": \"^[]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-empty-class",
+      "schema": "{\"patternProperties\": {\"^[]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-empty-negated-class",
+      "schema": "{\"pattern\": \"^[^]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[^]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-empty-negated-class",
+      "schema": "{\"patternProperties\": {\"^[^]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[^]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-leading-close",
+      "schema": "{\"pattern\": \"^[]a&&b]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]a&&b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-leading-close",
+      "schema": "{\"patternProperties\": {\"^[]a&&b]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]a&&b]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-leading-negated-close",
+      "schema": "{\"pattern\": \"^[^]]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[^]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-leading-negated-close",
+      "schema": "{\"patternProperties\": {\"^[^]]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[^]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-leading-close-literal",
+      "schema": "{\"pattern\": \"^[]a]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]a]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-leading-close-literal",
+      "schema": "{\"patternProperties\": {\"^[]a]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]a]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-bare-close",
+      "schema": "{\"pattern\": \"^a]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-bare-close",
+      "schema": "{\"patternProperties\": {\"^a]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-leading-close-before-literal-pipe",
+      "schema": "{\"pattern\": \"^[]\\\\|a]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]\\\\|a]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-leading-close-before-literal-pipe",
+      "schema": "{\"patternProperties\": {\"^[]\\\\|a]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]\\\\|a]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-leading-close-subtraction",
+      "schema": "{\"pattern\": \"^[]--[a]]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]--[a]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-leading-close-subtraction",
+      "schema": "{\"patternProperties\": {\"^[]--[a]]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]--[a]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-leading-close-symmetric-difference",
+      "schema": "{\"pattern\": \"^[]~~[a]]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]~~[a]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-leading-close-symmetric-difference",
+      "schema": "{\"patternProperties\": {\"^[]~~[a]]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[]~~[a]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-leading-close-before-nested-class",
+      "schema": "{\"pattern\": \"^[^][b]]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[^][b]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-leading-close-before-nested-class",
+      "schema": "{\"patternProperties\": {\"^[^][b]]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[^][b]]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-bare-class-hyphen",
+      "schema": "{\"pattern\": \"^[a-]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a-]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-bare-class-hyphen",
+      "schema": "{\"patternProperties\": {\"^[a-]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a-]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-bare-class-caret",
+      "schema": "{\"pattern\": \"^[a^]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a^]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-bare-class-caret",
+      "schema": "{\"patternProperties\": {\"^[a^]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a^]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-bare-class-dollar",
+      "schema": "{\"pattern\": \"^[$]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[$]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-bare-class-dollar",
+      "schema": "{\"patternProperties\": {\"^[$]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[$]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-escaped-class-dollar",
+      "schema": "{\"pattern\": \"^[\\\\$]$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[\\\\$]$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-escaped-class-dollar",
+      "schema": "{\"patternProperties\": {\"^[\\\\$]$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[\\\\$]$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-reversed-range",
+      "schema": "{\"pattern\": \"^[z-a]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[z-a]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-reversed-range",
+      "schema": "{\"patternProperties\": {\"^[z-a]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[z-a]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-unfinished-class",
+      "schema": "{\"pattern\": \"^[a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-unfinished-class",
+      "schema": "{\"patternProperties\": {\"^[a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-class-ranges",
+      "schema": "{\"pattern\": \"^[A-Za-z0-9_\\\\-\\\\^]+$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[A-Za-z0-9_\\\\-\\\\^]+$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-class-ranges",
+      "schema": "{\"patternProperties\": {\"^[A-Za-z0-9_\\\\-\\\\^]+$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[A-Za-z0-9_\\\\-\\\\^]+$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-negated-class",
+      "schema": "{\"pattern\": \"^[^a-z]$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[^a-z]$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-negated-class",
+      "schema": "{\"patternProperties\": {\"^[^a-z]$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[^a-z]$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-literal-class-punctuation",
+      "schema": "{\"pattern\": \"^[.&~z]$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[.&~z]$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-literal-class-punctuation",
+      "schema": "{\"patternProperties\": {\"^[.&~z]$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[.&~z]$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-identity-escape",
+      "schema": "{\"pattern\": \"^[a\\\\&]$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a\\\\&]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-identity-escape",
+      "schema": "{\"patternProperties\": {\"^[a\\\\&]$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a\\\\&]$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-bare-escaped-hyphen",
+      "schema": "{\"pattern\": \"^\\\\-$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\-$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-bare-escaped-hyphen",
+      "schema": "{\"patternProperties\": {\"^\\\\-$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\-$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-shorthand",
+      "schema": "{\"pattern\": \"^\\\\d$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\d$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-shorthand",
+      "schema": "{\"patternProperties\": {\"^\\\\d$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\d$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-boundary",
+      "schema": "{\"pattern\": \"^\\\\ba$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\ba$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-boundary",
+      "schema": "{\"patternProperties\": {\"^\\\\ba$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\ba$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-unicode-property",
+      "schema": "{\"pattern\": \"^\\\\p{L}$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\p{L}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-unicode-property",
+      "schema": "{\"patternProperties\": {\"^\\\\p{L}$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\p{L}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-backreference",
+      "schema": "{\"pattern\": \"^(a)\\\\1$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(a)\\\\1$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-backreference",
+      "schema": "{\"patternProperties\": {\"^(a)\\\\1$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(a)\\\\1$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-short-hex",
+      "schema": "{\"pattern\": \"^\\\\x26$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\x26$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-short-hex",
+      "schema": "{\"patternProperties\": {\"^\\\\x26$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\x26$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-braced-hex",
+      "schema": "{\"pattern\": \"^\\\\x{26}$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\x{26}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-braced-hex",
+      "schema": "{\"patternProperties\": {\"^\\\\x{26}$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\x{26}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-control-escape",
+      "schema": "{\"pattern\": \"^\\\\n$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\n$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-control-escape",
+      "schema": "{\"patternProperties\": {\"^\\\\n$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\n$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-octal-escape",
+      "schema": "{\"pattern\": \"^\\\\0$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\0$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-octal-escape",
+      "schema": "{\"patternProperties\": {\"^\\\\0$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\0$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-braced-unicode",
+      "schema": "{\"pattern\": \"^\\\\u{41}$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\u{41}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-braced-unicode",
+      "schema": "{\"patternProperties\": {\"^\\\\u{41}$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\u{41}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-short-unicode",
+      "schema": "{\"pattern\": \"^\\\\u041$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\u041$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-short-unicode",
+      "schema": "{\"patternProperties\": {\"^\\\\u041$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\u041$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-malformed-unicode",
+      "schema": "{\"pattern\": \"^\\\\u00G1$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\u00G1$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-malformed-unicode",
+      "schema": "{\"patternProperties\": {\"^\\\\u00G1$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\u00G1$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-lone-surrogate",
+      "schema": "{\"pattern\": \"^\\\\uD800$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\uD800$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-lone-surrogate",
+      "schema": "{\"patternProperties\": {\"^\\\\uD800$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\uD800$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-surrogate-pair",
+      "schema": "{\"pattern\": \"^\\\\uD83D\\\\uDE00$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\uD83D\\\\uDE00$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-surrogate-pair",
+      "schema": "{\"patternProperties\": {\"^\\\\uD83D\\\\uDE00$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\uD83D\\\\uDE00$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-escaped-class",
+      "schema": "{\"pattern\": \"^[a\\\\[\\\\]\\\\u0026]$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[a\\\\[\\\\]\\\\u0026]$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-escaped-class",
+      "schema": "{\"patternProperties\": {\"^[a\\\\[\\\\]\\\\u0026]$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^[a\\\\[\\\\]\\\\u0026]$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-escaped-punctuation",
+      "schema": "{\"pattern\": \"^\\\\^\\\\$\\\\\\\\\\\\.\\\\*\\\\+\\\\?\\\\(\\\\)\\\\[\\\\]\\\\{\\\\}\\\\|\\\\/$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^\\\\^\\\\$\\\\\\\\\\\\.\\\\*\\\\+\\\\?\\\\(\\\\)\\\\[\\\\]\\\\{\\\\}\\\\|\\\\/$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-escaped-punctuation",
+      "schema": "{\"patternProperties\": {\"^\\\\^\\\\$\\\\\\\\\\\\.\\\\*\\\\+\\\\?\\\\(\\\\)\\\\[\\\\]\\\\{\\\\}\\\\|\\\\/$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^\\\\^\\\\$\\\\\\\\\\\\.\\\\*\\\\+\\\\?\\\\(\\\\)\\\\[\\\\]\\\\{\\\\}\\\\|\\\\/$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-unicode",
+      "schema": "{\"pattern\": \"^(\\\\u0041|\\ud83d\\ude00|\\\\u000D)$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^(\\\\u0041|😀|\\\\u000D)$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-unicode",
+      "schema": "{\"patternProperties\": {\"^(\\\\u0041|\\ud83d\\ude00|\\\\u000D)$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^(\\\\u0041|😀|\\\\u000D)$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-top-alternation",
+      "schema": "{\"pattern\": \"^a|b$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a|b$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-top-alternation",
+      "schema": "{\"patternProperties\": {\"^a|b$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a|b$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-grouped-alternation",
+      "schema": "{\"pattern\": \"^(a|b)$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^(a|b)$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-grouped-alternation",
+      "schema": "{\"patternProperties\": {\"^(a|b)$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^(a|b)$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-unclosed-group",
+      "schema": "{\"pattern\": \"^(a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-unclosed-group",
+      "schema": "{\"patternProperties\": {\"^(a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-unexpected-close",
+      "schema": "{\"pattern\": \"^a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-unexpected-close",
+      "schema": "{\"patternProperties\": {\"^a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-noncapturing-group",
+      "schema": "{\"pattern\": \"^(?:a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?:a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-noncapturing-group",
+      "schema": "{\"patternProperties\": {\"^(?:a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?:a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-inline-case",
+      "schema": "{\"pattern\": \"^(?i)a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?i)a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-inline-case",
+      "schema": "{\"patternProperties\": {\"^(?i)a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?i)a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-inline-multiline",
+      "schema": "{\"pattern\": \"^(?m:a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?m:a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-inline-multiline",
+      "schema": "{\"patternProperties\": {\"^(?m:a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?m:a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-inline-dotall",
+      "schema": "{\"pattern\": \"^(?s:a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?s:a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-inline-dotall",
+      "schema": "{\"patternProperties\": {\"^(?s:a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?s:a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-comment-group",
+      "schema": "{\"pattern\": \"^(?#comment)a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?#comment)a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-comment-group",
+      "schema": "{\"patternProperties\": {\"^(?#comment)a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?#comment)a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-named-group",
+      "schema": "{\"pattern\": \"^(?<x>a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?<x>a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-named-group",
+      "schema": "{\"patternProperties\": {\"^(?<x>a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?<x>a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-python-named-group",
+      "schema": "{\"pattern\": \"^(?P<x>a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?P<x>a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-python-named-group",
+      "schema": "{\"patternProperties\": {\"^(?P<x>a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?P<x>a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-lookahead",
+      "schema": "{\"pattern\": \"^(?=a)a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?=a)a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-lookahead",
+      "schema": "{\"patternProperties\": {\"^(?=a)a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?=a)a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-lookbehind",
+      "schema": "{\"pattern\": \"^a(?<=a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a(?<=a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-lookbehind",
+      "schema": "{\"patternProperties\": {\"^a(?<=a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a(?<=a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-atomic-group",
+      "schema": "{\"pattern\": \"^(?>a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?>a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-atomic-group",
+      "schema": "{\"patternProperties\": {\"^(?>a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?>a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-dot",
+      "schema": "{\"pattern\": \"^.$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^.$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-dot",
+      "schema": "{\"patternProperties\": {\"^.$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^.$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-review-dot",
+      "schema": "{\"pattern\": \"^(?:.|\\\\x26)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?:.|\\\\x26)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-review-dot",
+      "schema": "{\"patternProperties\": {\"^(?:.|\\\\x26)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^(?:.|\\\\x26)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-review-possessive",
+      "schema": "{\"pattern\": \"^[a\\\\[\\\\]\\\\x26]++a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a\\\\[\\\\]\\\\x26]++a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-review-possessive",
+      "schema": "{\"patternProperties\": {\"^[a\\\\[\\\\]\\\\x26]++a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a\\\\[\\\\]\\\\x26]++a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-possessive",
+      "schema": "{\"pattern\": \"^[a\\\\[\\\\]\\\\u0026]++a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a\\\\[\\\\]\\\\u0026]++a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-possessive",
+      "schema": "{\"patternProperties\": {\"^[a\\\\[\\\\]\\\\u0026]++a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^[a\\\\[\\\\]\\\\u0026]++a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-lazy",
+      "schema": "{\"pattern\": \"^a+?$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a+?$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-lazy",
+      "schema": "{\"patternProperties\": {\"^a+?$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a+?$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-stacked-quantifier",
+      "schema": "{\"pattern\": \"^a{2}*$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{2}*$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-stacked-quantifier",
+      "schema": "{\"patternProperties\": {\"^a{2}*$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{2}*$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-quantifier-without-atom",
+      "schema": "{\"pattern\": \"^*a$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^*a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-quantifier-without-atom",
+      "schema": "{\"patternProperties\": {\"^*a$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^*a$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-malformed-count",
+      "schema": "{\"pattern\": \"^a{,2}$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{,2}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-malformed-count",
+      "schema": "{\"patternProperties\": {\"^a{,2}$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{,2}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-unclosed-count",
+      "schema": "{\"pattern\": \"^a{2$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{2$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-unclosed-count",
+      "schema": "{\"patternProperties\": {\"^a{2$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{2$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-non-ascii-count",
+      "schema": "{\"pattern\": \"^a{\\u0662}$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{٢}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-non-ascii-count",
+      "schema": "{\"patternProperties\": {\"^a{\\u0662}$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{٢}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-reversed-count",
+      "schema": "{\"pattern\": \"^a{3,2}$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{3,2}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-reversed-count",
+      "schema": "{\"patternProperties\": {\"^a{3,2}$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^a{3,2}$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-quantifiers",
+      "schema": "{\"pattern\": \"^a*b+c?d{2}e{1,}f{1,3}$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^a*b+c?d{2}e{1,}f{1,3}$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-quantifiers",
+      "schema": "{\"patternProperties\": {\"^a*b+c?d{2}e{1,}f{1,3}$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^a*b+c?d{2}e{1,}f{1,3}$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-literal-backslash",
+      "schema": "{\"pattern\": \"^\\\\\\\\1$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^\\\\\\\\1$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-literal-backslash",
+      "schema": "{\"patternProperties\": {\"^\\\\\\\\1$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^\\\\\\\\1$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-literal-parenthesis",
+      "schema": "{\"pattern\": \"^\\\\(?=a\\\\)$\"}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^\\\\(?=a\\\\)$' is in the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-literal-parenthesis",
+      "schema": "{\"patternProperties\": {\"^\\\\(?=a\\\\)$\": {}}}",
+      "valid_definition": true,
+      "section": "9",
+      "note": "'^\\\\(?=a\\\\)$' is in the portable pattern subset."
+    },
+    {
+      "id": "pattern-literal-backslash-before-lookaround",
+      "schema": "{\"pattern\": \"^\\\\\\\\(?=a)$\"}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\\\\\(?=a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "patternProperties-literal-backslash-before-lookaround",
+      "schema": "{\"patternProperties\": {\"^\\\\\\\\(?=a)$\": {}}}",
+      "valid_definition": false,
+      "section": "9",
+      "note": "'^\\\\\\\\(?=a)$' is outside the portable pattern subset."
+    },
+    {
+      "id": "pattern-escaped-class-match",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[a\\\\[\\\\]\\\\u0026]$\"}}}",
+      "input": "x: \"&\"\n",
+      "valid": true,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "pattern-escaped-class-mismatch",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[a\\\\[\\\\]\\\\u0026]$\"}}}",
+      "input": "x: \"b\"\n",
+      "valid": false,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "patternProperties-escaped-class-match",
+      "schema": "{\"patternProperties\": {\"^[a\\\\[\\\\]\\\\u0026]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"&\": 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "patternProperties-escaped-class-mismatch",
+      "schema": "{\"patternProperties\": {\"^[a\\\\[\\\\]\\\\u0026]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"b\": 1\n",
+      "valid": false,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "pattern-escaped-closing-bracket-match",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\]a]$\"}}}",
+      "input": "x: \"]\"\n",
+      "valid": true,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "pattern-escaped-closing-bracket-mismatch",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\]a]$\"}}}",
+      "input": "x: \"b\"\n",
+      "valid": false,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "patternProperties-escaped-closing-bracket-match",
+      "schema": "{\"patternProperties\": {\"^[\\\\]a]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"]\": 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "patternProperties-escaped-closing-bracket-mismatch",
+      "schema": "{\"patternProperties\": {\"^[\\\\]a]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"b\": 1\n",
+      "valid": false,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "pattern-grouped-escapes-match",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^(\\\\u0041|\\\\/|\\\\u0009|[\\\\-])$\"}}}",
+      "input": "x: \"A\"\n",
+      "valid": true,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "pattern-grouped-escapes-mismatch",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^(\\\\u0041|\\\\/|\\\\u0009|[\\\\-])$\"}}}",
+      "input": "x: \"b\"\n",
+      "valid": false,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "patternProperties-grouped-escapes-match",
+      "schema": "{\"patternProperties\": {\"^(\\\\u0041|\\\\/|\\\\u0009|[\\\\-])$\": {}}, \"additionalProperties\": false}",
+      "input": "\"A\": 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "patternProperties-grouped-escapes-mismatch",
+      "schema": "{\"patternProperties\": {\"^(\\\\u0041|\\\\/|\\\\u0009|[\\\\-])$\": {}}, \"additionalProperties\": false}",
+      "input": "\"b\": 1\n",
+      "valid": false,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "pattern-all-scalars-cr-match",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\u0000-\\udbff\\udfff]$\"}}}",
+      "input": "x: \"\\r\"\n",
+      "valid": true,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "pattern-all-scalars-cr-mismatch",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\u0000-\\udbff\\udfff]$\"}}}",
+      "input": "x: \"\"\n",
+      "valid": false,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "patternProperties-all-scalars-cr-match",
+      "schema": "{\"patternProperties\": {\"^[\\\\u0000-\\udbff\\udfff]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"\\r\": 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "patternProperties-all-scalars-cr-mismatch",
+      "schema": "{\"patternProperties\": {\"^[\\\\u0000-\\udbff\\udfff]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"\": 1\n",
+      "valid": false,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "pattern-all-scalars-lf-match",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\u0000-\\udbff\\udfff]$\"}}}",
+      "input": "x: \"\\n\"\n",
+      "valid": true,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "pattern-all-scalars-lf-mismatch",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\u0000-\\udbff\\udfff]$\"}}}",
+      "input": "x: \"ab\"\n",
+      "valid": false,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "patternProperties-all-scalars-lf-match",
+      "schema": "{\"patternProperties\": {\"^[\\\\u0000-\\udbff\\udfff]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"\\n\": 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "patternProperties-all-scalars-lf-mismatch",
+      "schema": "{\"patternProperties\": {\"^[\\\\u0000-\\udbff\\udfff]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"ab\": 1\n",
+      "valid": false,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "pattern-all-scalars-line-separator-match",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\u0000-\\udbff\\udfff]$\"}}}",
+      "input": "x: \"\\u2028\"\n",
+      "valid": true,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "pattern-all-scalars-line-separator-mismatch",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\u0000-\\udbff\\udfff]$\"}}}",
+      "input": "x: \"ab\"\n",
+      "valid": false,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "patternProperties-all-scalars-line-separator-match",
+      "schema": "{\"patternProperties\": {\"^[\\\\u0000-\\udbff\\udfff]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"\\u2028\": 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "patternProperties-all-scalars-line-separator-mismatch",
+      "schema": "{\"patternProperties\": {\"^[\\\\u0000-\\udbff\\udfff]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"ab\": 1\n",
+      "valid": false,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "pattern-all-scalars-supplementary-match",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\u0000-\\udbff\\udfff]$\"}}}",
+      "input": "x: \"😀\"\n",
+      "valid": true,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "pattern-all-scalars-supplementary-mismatch",
+      "schema": "{\"properties\":{\"x\":{\"pattern\": \"^[\\\\u0000-\\udbff\\udfff]$\"}}}",
+      "input": "x: \"ab\"\n",
+      "valid": false,
+      "section": "9",
+      "note": "The pattern must match the entire decoded string."
+    },
+    {
+      "id": "patternProperties-all-scalars-supplementary-match",
+      "schema": "{\"patternProperties\": {\"^[\\\\u0000-\\udbff\\udfff]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"😀\": 1\n",
+      "valid": true,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    },
+    {
+      "id": "patternProperties-all-scalars-supplementary-mismatch",
+      "schema": "{\"patternProperties\": {\"^[\\\\u0000-\\udbff\\udfff]$\": {}}, \"additionalProperties\": false}",
+      "input": "\"ab\": 1\n",
+      "valid": false,
+      "section": "9",
+      "note": "Only matching property names are allowed."
+    }
+  ]
+}

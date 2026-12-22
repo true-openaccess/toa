@@ -1,0 +1,99 @@
+{
+  "about": "Member names in source lists and removal records (4.2, 5.1).",
+  "vectors": [
+    {
+      "id": "duplicate-name",
+      "kind": "source",
+      "valid": false,
+      "objects": [
+        "doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      "section": "5.1",
+      "note": "The object member is repeated in a single line.",
+      "input": "{\"toa\":\"source/2\"}\n{\"object\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"object\":\"doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\n{\"object\": \"doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\n"
+    },
+    {
+      "id": "duplicate-decoded-nested",
+      "kind": "source",
+      "valid": false,
+      "objects": [
+        "doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      "section": "5.1",
+      "note": "The nested keys decode to the same local member name.",
+      "input": "{\"toa\":\"source/2\"}\n{\"object\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sources\":[{\"local\":\"one\",\"l\\u006fcal\":\"two\"}]}\n{\"object\": \"doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\n"
+    },
+    {
+      "id": "duplicate-header",
+      "kind": "source",
+      "valid": false,
+      "objects": [
+        "doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      "section": "5.1",
+      "note": "Both header keys decode to toa.",
+      "input": "{\"toa\":\"source/2\",\"t\\u006fa\":\"source/2\"}\n{\"object\": \"doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\n"
+    },
+    {
+      "id": "separate-rows-merge",
+      "kind": "source",
+      "valid": true,
+      "objects": [
+        "doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      "section": "5.1",
+      "note": "Separate lines for one object merge when each line has unique members.",
+      "input": "{\"toa\":\"source/2\"}\n{\"object\": \"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n{\"object\": \"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n{\"object\": \"doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\n"
+    },
+    {
+      "id": "distinct-nested-scopes",
+      "kind": "source",
+      "valid": true,
+      "objects": [
+        "doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "section": "5.1",
+      "note": "The same member name is allowed in distinct nested objects.",
+      "input": "{\"toa\":\"source/2\"}\n{\"object\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sources\":[{\"local\":\"one\"},{\"local\":\"two\"}]}\n"
+    },
+    {
+      "id": "extension-with-number-tag",
+      "kind": "source",
+      "valid": true,
+      "objects": [
+        "doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "section": "5.1",
+      "note": "A nested extension object with this member name preserves the source line.",
+      "input": "{\"toa\":\"source/2\"}\n{\"object\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"future\":{\"$serde_json::private::Number\":\"text note\"}}\n"
+    },
+    {
+      "id": "duplicate-removed",
+      "kind": "removal",
+      "object": "doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": false,
+      "section": "4.2",
+      "note": "The object member is repeated in a removal record.",
+      "input": "{\"toa\":\"removed/2\",\"object\":\"doc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"object\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n"
+    },
+    {
+      "id": "duplicate-removed-nested",
+      "kind": "removal",
+      "object": "doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": false,
+      "section": "4.2",
+      "note": "The nested keys in the removal record both decode to git.",
+      "input": "{\"toa\":\"removed/2\",\"object\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sources\":[{\"git\":\"https://example.invalid/one\",\"g\\u0069t\":\"https://example.invalid/two\"}]}\n"
+    },
+    {
+      "id": "unique-removed",
+      "kind": "removal",
+      "object": "doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": true,
+      "section": "4.2",
+      "note": "A removal record with unique decoded member names.",
+      "input": "{\"toa\":\"removed/2\",\"object\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"path\":\"doc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n"
+    }
+  ]
+}

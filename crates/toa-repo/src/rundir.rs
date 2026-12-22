@@ -329,11 +329,57 @@ fn snapshot(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)]) -> Res
     Ok(kept)
 }
 
+/// A layout evaluator searches whole directories. Unmanaged inputs there
+/// could silently change its result, even if none of our outputs collide.
+fn layout_searches(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+    let Prepared::Again { written, .. } = prepared else { return Ok(()) };
+    let managed: std::collections::BTreeSet<_> = written.iter().map(|(p, _)| p.as_str()).collect();
+    let mut todo = vec![out.join("gds"), out.join("netlists")];
+    let domains: std::collections::BTreeSet<_> = written
+        .iter()
+        .map(|(p, _)| p)
+        .chain(files.iter().map(|(p, _)| p))
+        .filter_map(|p| p.strip_prefix("netlists/")?.split_once('/').map(|(d, _)| d.to_ascii_lowercase()))
+        .collect();
+    while let Some(dir) = todo.pop() {
+        match crate::fs::check_real_dir(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("{}: {e}", shown(&dir))),
+        }
+        for child in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
+            let path = child.map_err(|e| e.to_string())?.path();
+            if dir == out.join("netlists")
+                && !domains.contains(&path.file_name().unwrap().to_string_lossy().to_ascii_lowercase())
+            {
+                continue;
+            }
+            if crate::fs::is_real_dir(&path) {
+                todo.push(path);
+                continue;
+            }
+            let rel = shown(path.strip_prefix(out).unwrap());
+            if !crate::fs::is_real_file(&path) || !managed.contains(rel.as_str()) {
+                return Err(format!("unmanaged layout search input {rel}; nothing was changed"));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn layout_preflight(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+    preflight(out, prepared, files)?;
+    layout_searches(out, prepared, files)
+}
+
 /// Write `files` (relative paths) and the handoff into `out`: a new directory is made beside it
 /// and renamed into place; one assembled again has the files of the last time removed first, and
 /// put back when writing fails. What to call to take it back.
 pub fn write(out: &Path, prepared: &Prepared, files: &[(String, Vec<u8>)], handoff: &Value) -> Result<Undo, String> {
     let kept = snapshot(out, prepared, files)?;
+    if handoff["kind"] == "layout" {
+        layout_searches(out, prepared, files)?
+    }
     // the files as given, then the handoff: borrowed, never copied whole again (codex-15)
     let handoff_bytes = (serde_json::to_string_pretty(handoff).unwrap_or_default() + "\n").into_bytes();
     let all = || {

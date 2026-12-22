@@ -1,4 +1,4 @@
-//! Reading an object directory from disk. 0.2 limits neither the size nor the number of files of
+//! Reading an object directory from disk. 0.3 limits neither the size nor the number of files of
 //! an object (3.1 item 6). The directory traversals use a work list.
 
 use std::path::Path;

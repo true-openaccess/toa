@@ -1,0 +1,1447 @@
+{
+  "about": "Places that name objects in type files, given by the marks of the field definitions (chapter 9). See README.md.",
+  "vectors": [
+    {
+      "id": "ckt-draft",
+      "type": "ckt",
+      "text": "ifc: ifc_draft-comp\nsubckt: comp\nform: transistor\nfiles:\n  netlist: [comp.scs]\nuses:\n  latch: ckt_draft-latch\n  buf: ckt_0123456789abcdef0123456789abcdef01234567\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        },
+        {
+          "pointer": "/uses/buf",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/uses/latch",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "A draft: draft names and object names alike are places; sealing replaces the draft names."
+    },
+    {
+      "id": "ckt-wrong-prefix",
+      "type": "ckt",
+      "text": "ifc: tbn_0123456789abcdef0123456789abcdef01234567\nsubckt: comp\nform: transistor\nfiles:\n  netlist: [comp.scs]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "An object of another prefix does not pass the schema with the mark, so it is no place, and the file fails."
+    },
+    {
+      "id": "ckt-draft-elsewhere",
+      "type": "ckt",
+      "text": "ifc: ifc_0123456789abcdef0123456789abcdef01234567\nsubckt: comp\nform: transistor\nfiles:\n  netlist: [comp.scs]\nprocess: ckt_draft-x\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "process is not a place: the field definition lets it pass, but sealing stops on the draft name there (2.4)."
+    },
+    {
+      "id": "lib-keys",
+      "type": "lib",
+      "text": "members:\n  ckt_draft-a: {label: a}\n  ifc_0123456789abcdef0123456789abcdef01234567: {group: g}\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/members/ckt_draft-a",
+          "at": "key",
+          "toaName": "object",
+          "toaDependency": true
+        },
+        {
+          "pointer": "/members/ifc_0123456789abcdef0123456789abcdef01234567",
+          "at": "key",
+          "toaName": "object",
+          "toaDependency": true
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "The keys of members are places, of any prefix; keys and values are replaced alike."
+    },
+    {
+      "id": "tpl-null",
+      "type": "tpl",
+      "text": "configs:\n  a: {tbn: tbn_draft-t, dut: ckt_0123456789abcdef0123456789abcdef01234567}\n  b: {dut: null}\ntests:\n- [a, b]\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/configs/a/dut",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/configs/a/tbn",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "tbn"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "null removes a key when combining (15.2): it is no place."
+    },
+    {
+      "id": "tpl-blank-parameter",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: '   '}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "A string parameter must contain a non-whitespace character."
+    },
+    {
+      "id": "tpl-blank-option",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: \" \\u00a0\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "A string option consisting of spaces, including a nonbreaking space, has no value to write."
+    },
+    {
+      "id": "tpl-model-name-bom",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: \"a\\ufeff.scs\"}]}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "A model file cannot have U+FEFF in its name."
+    },
+    {
+      "id": "evd-sealed",
+      "type": "evd",
+      "text": "kind: sim\ndut: ckt_0123456789abcdef0123456789abcdef01234567\ntbn: tbn_0123456789abcdef0123456789abcdef01234567\nadp: adp_0123456789abcdef0123456789abcdef01234567\nconditions: {parameters: {}, options: {}, models: []}\nenvironment:\n  simulator: {name: spectre, version: '23.1.0.071', command: spectre input.scs}\nmetrics: {}\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/adp",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "adp"
+        },
+        {
+          "pointer": "/dut",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/tbn",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "tbn"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": true,
+      "section": "9",
+      "note": "What an evidence record names is marked sealed: it must already be objects."
+    },
+    {
+      "id": "evd-draft",
+      "type": "evd",
+      "text": "kind: sim\ndut: ckt_draft-x\ntbn: tbn_0123456789abcdef0123456789abcdef01234567\nconditions: {parameters: {}, options: {}, models: []}\nenvironment:\n  simulator: {name: spectre, version: '23.1.0.071', command: spectre input.scs}\nmetrics: {}\n",
+      "valid": false,
+      "places": [
+        {
+          "pointer": "/tbn",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "tbn"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": true,
+      "section": "9",
+      "note": "A draft name where the mark is sealed does not pass, so it is no place, and sealing stops; the draft is not sealed first (7.1)."
+    },
+    {
+      "id": "adp-items",
+      "type": "adp",
+      "text": "kind: ifc\nifc: [ifc_0123456789abcdef0123456789abcdef01234567, ifc_draft-b]\npins: same\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/ifc/0",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        },
+        {
+          "pointer": "/ifc/1",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Every item of a list can be a place."
+    },
+    {
+      "id": "evd-manifest-draft",
+      "type": "evd",
+      "text": "kind: sim\ndut: ckt_0123456789abcdef0123456789abcdef01234567\ntbn: tbn_0123456789abcdef0123456789abcdef01234567\nconditions: {parameters: {}, options: {}, models: []}\nenvironment:\n  simulator: {name: spectre, version: '23.1.0.071', command: spectre input.scs}\nmetrics: {}\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/dut",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/tbn",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "tbn"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": true,
+      "manifest": "toa: 1\ntype: evd\ntitle: A record\ndependencies:\n  toa:\n  - ckt_0123456789abcdef0123456789abcdef01234567\n  - tbn_0123456789abcdef0123456789abcdef01234567\n  - ckt_draft-x\nreferences:\n  toa:\n  - {object: tpl_draft-p, note: the plan}\n",
+      "manifest_drafts": [
+        "/dependencies/toa/2",
+        "/references/toa/0/object"
+      ],
+      "section": "9",
+      "note": "The type file is fine, but toaSealedManifest at the root of the field definition says that what the manifest names must already be objects: the draft names in its dependencies.toa and references.toa stop sealing."
+    },
+    {
+      "id": "conflicting-marks",
+      "type": "xcf",
+      "text": "ref: ckt_0123456789abcdef0123456789abcdef01234567\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [
+        {
+          "pointer": "/ref",
+          "at": "value"
+        }
+      ],
+      "disclose": [],
+      "sealed_manifest": false,
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^ckt_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                "toaName": "object",
+                "toaDependency": true,
+                "toaPrefix": "ckt"
+              },
+              {
+                "type": "string",
+                "pattern": "^ckt_[0-9a-f]{40}$",
+                "toaName": "sealed",
+                "toaDependency": true,
+                "toaPrefix": "ckt"
+              }
+            ]
+          }
+        }
+      },
+      "section": "9",
+      "note": "An object name passes both branches of the anyOf, one marked object and the other sealed: the marks conflict, so the field definition is at fault, and a tool must not use it (chapter 9)."
+    },
+    {
+      "id": "conflicting-marks-draft",
+      "type": "xcf",
+      "text": "ref: ckt_draft-x\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/ref",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^ckt_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                "toaName": "object",
+                "toaDependency": true,
+                "toaPrefix": "ckt"
+              },
+              {
+                "type": "string",
+                "pattern": "^ckt_[0-9a-f]{40}$",
+                "toaName": "sealed",
+                "toaDependency": true,
+                "toaPrefix": "ckt"
+              }
+            ]
+          }
+        }
+      },
+      "section": "9",
+      "note": "The same field definition, but a draft name passes only the branch marked object: on this value nothing conflicts. Whether marks conflict is decided value by value."
+    },
+    {
+      "id": "tpl-disclose",
+      "type": "tpl",
+      "text": "configs:\n  tt: {models: [{file: models.scs, section: tt}, {file: extra.scs}]}\n  ff: {models: [{file: models.scs, section: ff}]}\n  none: {models: null}\ntests:\n- [tt]\n- [ff]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [
+        "/configs/ff/models/0/section",
+        "/configs/tt/models/0/section"
+      ],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "The sections of models are marked toaDisclose: a tool that tidies before publishing lists them (chapter 11). A model without a section, and null, give nothing."
+    },
+    {
+      "id": "evd-disclose",
+      "type": "evd",
+      "text": "kind: sim\ndut: ckt_0123456789abcdef0123456789abcdef01234567\ntbn: tbn_0123456789abcdef0123456789abcdef01234567\nconditions:\n  parameters: {}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n  - {file: devices.va}\nenvironment:\n  simulator: {name: spectre, version: '23.1.0.071', command: spectre input.scs}\nmetrics: {}\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/dut",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/tbn",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "tbn"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [
+        "/conditions/models/0/section"
+      ],
+      "sealed_manifest": true,
+      "section": "9",
+      "note": "The section of a model in an evidence record is marked toaDisclose, found by the then of the field definition that kind selects."
+    },
+    {
+      "id": "tpl-parameters-space",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: \"x temp=27\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for parameters: space."
+    },
+    {
+      "id": "tpl-options-space",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: \"x temp=27\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for options: space."
+    },
+    {
+      "id": "tpl-probes-space",
+      "type": "tpl",
+      "text": "configs:\n  a: {probes: {mid: \"x temp=27\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for probes: space."
+    },
+    {
+      "id": "tpl-section-space",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: model.scs, section: \"x temp=27\"}]}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Model section uses the same netlist token boundary: space."
+    },
+    {
+      "id": "tpl-parameters-unicode-space",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: \"tt\\u00a01\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for parameters: unicode-space."
+    },
+    {
+      "id": "tpl-options-unicode-space",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: \"tt\\u00a01\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for options: unicode-space."
+    },
+    {
+      "id": "tpl-probes-unicode-space",
+      "type": "tpl",
+      "text": "configs:\n  a: {probes: {mid: \"tt\\u00a01\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for probes: unicode-space."
+    },
+    {
+      "id": "tpl-section-unicode-space",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: model.scs, section: \"tt\\u00a01\"}]}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Model section uses the same netlist token boundary: unicode-space."
+    },
+    {
+      "id": "tpl-parameters-line-comment",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: \"x//y\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for parameters: line-comment."
+    },
+    {
+      "id": "tpl-options-line-comment",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: \"x//y\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for options: line-comment."
+    },
+    {
+      "id": "tpl-probes-line-comment",
+      "type": "tpl",
+      "text": "configs:\n  a: {probes: {mid: \"x//y\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for probes: line-comment."
+    },
+    {
+      "id": "tpl-section-line-comment",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: model.scs, section: \"x//y\"}]}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Model section uses the same netlist token boundary: line-comment."
+    },
+    {
+      "id": "tpl-parameters-block-comment",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: \"x/*y\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for parameters: block-comment."
+    },
+    {
+      "id": "tpl-options-block-comment",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: \"x/*y\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for options: block-comment."
+    },
+    {
+      "id": "tpl-probes-block-comment",
+      "type": "tpl",
+      "text": "configs:\n  a: {probes: {mid: \"x/*y\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for probes: block-comment."
+    },
+    {
+      "id": "tpl-section-block-comment",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: model.scs, section: \"x/*y\"}]}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Model section uses the same netlist token boundary: block-comment."
+    },
+    {
+      "id": "tpl-parameters-tail-backslash",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: 'slow\\'}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for parameters: tail-backslash."
+    },
+    {
+      "id": "tpl-options-tail-backslash",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: 'slow\\'}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for options: tail-backslash."
+    },
+    {
+      "id": "tpl-probes-tail-backslash",
+      "type": "tpl",
+      "text": "configs:\n  a: {probes: {mid: 'slow\\'}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for probes: tail-backslash."
+    },
+    {
+      "id": "tpl-section-tail-backslash",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: model.scs, section: 'slow\\'}]}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Model section uses the same netlist token boundary: tail-backslash."
+    },
+    {
+      "id": "tpl-parameters-tail-lf",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: \"ok\\n\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for parameters: tail-lf."
+    },
+    {
+      "id": "tpl-options-tail-lf",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: \"ok\\n\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for options: tail-lf."
+    },
+    {
+      "id": "tpl-probes-tail-lf",
+      "type": "tpl",
+      "text": "configs:\n  a: {probes: {mid: \"ok\\n\"}}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for probes: tail-lf."
+    },
+    {
+      "id": "tpl-section-tail-lf",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: model.scs, section: \"ok\\n\"}]}\ntests:\n- [a]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Model section uses the same netlist token boundary: tail-lf."
+    },
+    {
+      "id": "tpl-parameters-inner-backslash",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: 'a\\b'}}\ntests:\n- [a]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for parameters: inner-backslash."
+    },
+    {
+      "id": "tpl-options-inner-backslash",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: 'a\\b'}}\ntests:\n- [a]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for options: inner-backslash."
+    },
+    {
+      "id": "tpl-probes-inner-backslash",
+      "type": "tpl",
+      "text": "configs:\n  a: {probes: {mid: 'a\\b'}}\ntests:\n- [a]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for probes: inner-backslash."
+    },
+    {
+      "id": "tpl-section-inner-backslash",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: model.scs, section: 'a\\b'}]}\ntests:\n- [a]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [
+        "/configs/a/models/0/section"
+      ],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Model section uses the same netlist token boundary: inner-backslash."
+    },
+    {
+      "id": "tpl-parameters-spice-expression",
+      "type": "tpl",
+      "text": "configs:\n  a: {parameters: {vdd: \"'1.8*k'\"}}\ntests:\n- [a]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for parameters: spice-expression."
+    },
+    {
+      "id": "tpl-options-spice-expression",
+      "type": "tpl",
+      "text": "configs:\n  a: {options: {temp: \"'1.8*k'\"}}\ntests:\n- [a]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for options: spice-expression."
+    },
+    {
+      "id": "tpl-probes-spice-expression",
+      "type": "tpl",
+      "text": "configs:\n  a: {probes: {mid: \"'1.8*k'\"}}\ntests:\n- [a]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Netlist token boundary for probes: spice-expression."
+    },
+    {
+      "id": "tpl-section-spice-expression",
+      "type": "tpl",
+      "text": "configs:\n  a: {models: [{file: model.scs, section: \"'1.8*k'\"}]}\ntests:\n- [a]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [
+        "/configs/a/models/0/section"
+      ],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "Model section uses the same netlist token boundary: spice-expression."
+    },
+    {
+      "id": "tbn-parameters-safe",
+      "type": "tbn",
+      "text": "ifc: ifc_0123456789abcdef0123456789abcdef01234567\nsocket: dut\nfiles: {netlist: [tb.scs]}\nanalyze: {entry: analyze.py, python: '3.10', results: psfascii}\nmetrics: [{id: gain, unit: V/V, better: higher, tolerance: {abs: 0}}]\nparameters: {vdd: {description: A default, default: \"a/b\"}}\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "A testbench default must be a single netlist token."
+    },
+    {
+      "id": "tbn-parameters-comment",
+      "type": "tbn",
+      "text": "ifc: ifc_0123456789abcdef0123456789abcdef01234567\nsocket: dut\nfiles: {netlist: [tb.scs]}\nanalyze: {entry: analyze.py, python: '3.10', results: psfascii}\nmetrics: [{id: gain, unit: V/V, better: higher, tolerance: {abs: 0}}]\nparameters: {vdd: {description: A default, default: \"a/*b\"}}\n",
+      "valid": false,
+      "places": [
+        {
+          "pointer": "/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "A testbench default must be a single netlist token."
+    },
+    {
+      "id": "tbn-options-safe",
+      "type": "tbn",
+      "text": "ifc: ifc_0123456789abcdef0123456789abcdef01234567\nsocket: dut\nfiles: {netlist: [tb.scs]}\nanalyze: {entry: analyze.py, python: '3.10', results: psfascii}\nmetrics: [{id: gain, unit: V/V, better: higher, tolerance: {abs: 0}}]\noptions: {temp: {description: A default, default: \"a/b\"}}\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "A testbench default must be a single netlist token."
+    },
+    {
+      "id": "tbn-options-comment",
+      "type": "tbn",
+      "text": "ifc: ifc_0123456789abcdef0123456789abcdef01234567\nsocket: dut\nfiles: {netlist: [tb.scs]}\nanalyze: {entry: analyze.py, python: '3.10', results: psfascii}\nmetrics: [{id: gain, unit: V/V, better: higher, tolerance: {abs: 0}}]\noptions: {temp: {description: A default, default: \"a/*b\"}}\n",
+      "valid": false,
+      "places": [
+        {
+          "pointer": "/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9",
+      "note": "A testbench default must be a single netlist token."
+    },
+    {
+      "id": "evd-probe-safe",
+      "type": "evd",
+      "text": "kind: sim\ndut: ckt_0123456789abcdef0123456789abcdef01234567\ntbn: tbn_0123456789abcdef0123456789abcdef01234567\nprobes: {mid: \"latch.MID\"}\nconditions: {parameters: {}, options: {}, models: []}\nenvironment:\n  simulator: {name: spectre, version: '23.1.0.071', command: spectre input.scs}\nmetrics: {}\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/dut",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/tbn",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "tbn"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": true,
+      "section": "9",
+      "note": "The net of a probe in an evidence record cannot contain Unicode White_Space."
+    },
+    {
+      "id": "evd-probe-unicode-space",
+      "type": "evd",
+      "text": "kind: sim\ndut: ckt_0123456789abcdef0123456789abcdef01234567\ntbn: tbn_0123456789abcdef0123456789abcdef01234567\nprobes: {mid: \"latch\\u2003MID\"}\nconditions: {parameters: {}, options: {}, models: []}\nenvironment:\n  simulator: {name: spectre, version: '23.1.0.071', command: spectre input.scs}\nmetrics: {}\n",
+      "valid": false,
+      "places": [
+        {
+          "pointer": "/dut",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/tbn",
+          "at": "value",
+          "toaName": "sealed",
+          "toaDependency": true,
+          "toaPrefix": "tbn"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": true,
+      "section": "9",
+      "note": "The net of a probe in an evidence record cannot contain Unicode White_Space."
+    },
+    {
+      "id": "lay-example-1-iface",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  std: lay_1111111111111111111111111111111111111111\nclasses:\n  route_iface.lyk:StdCmosRoute:\n    tech: StdCmosRoute\ntechmap:\n  StdCmosRoute:\n    abstract: true\n    source: {self: route_iface.lyk}\n    bases: [StdCmos]\n  StdCmos:\n    abstract: true\n    source: {object: lay_1111111111111111111111111111111111111111, path: std_cmos.lyk}\n    bases: [BaseTech]\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/techmap/StdCmos/source/object",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "lay"
+        },
+        {
+          "pointer": "/uses/std",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "lay"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9, 20.3, 20.8",
+      "note": "Example 1 (kind: laylark process interface): uses and techmap.source.object are marked object places."
+    },
+    {
+      "id": "lay-example-2-ota",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  pdk: external\ncells:\n  ota.lyk:OTA_CORE:\n    tech: StdCmosRoute\n    minreq: [StdCmosRoute]\n    ifc: ifc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    ckt: ckt_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nentries:\n  main.lyk:main:\n    tech: TargetPdk\n    minreq: [StdCmosRoute]\n    netlists:\n      schematic: ckt_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ntechmap:\n  TargetPdk:\n    abstract: false\n    source: {slot: pdk, path: tech.lyk}\n    bases: [AnonIface1]\n  AnonIface1:\n    abstract: true\n    source: anonymous\n    bases: [StdCmosRoute]\n  StdCmosRoute:\n    abstract: true\n    source: {object: lay_2222222222222222222222222222222222222222, path: route_iface.lyk}\n    bases: [StdCmos]\n  StdCmos:\n    abstract: true\n    source: {object: lay_1111111111111111111111111111111111111111, path: std_cmos.lyk}\n    bases: [BaseTech]\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/cells/ota.lyk:OTA_CORE/ckt",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/cells/ota.lyk:OTA_CORE/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        },
+        {
+          "pointer": "/entries/main.lyk:main/netlists/schematic",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/techmap/StdCmos/source/object",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "lay"
+        },
+        {
+          "pointer": "/techmap/StdCmosRoute/source/object",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "lay"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9, 20.3, 20.8",
+      "note": "Example 2 (kind: laylark with external slot and anonymous intermediate ancestor): external and anonymous are unmarked const branches."
+    },
+    {
+      "id": "lay-example-3-gds-file",
+      "type": "lay",
+      "text": "kind: gds\nfile: sram_64x32_m1m4.gds\nsize: 18452096\nmd5: '7c4a8d09ca3762af61e59520943dc264'\nprocess: Foundry28LP\ntops:\n  SRAM_64X32:\n    ifc: ifc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    ckt: ckt_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/tops/SRAM_64X32/ckt",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/tops/SRAM_64X32/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [
+        "/file",
+        "/process"
+      ],
+      "sealed_manifest": false,
+      "section": "9, 20.4, 20.8",
+      "note": "Example 3 (kind: gds with external file): file and process carry toaDisclose; tops entries name ifc and ckt."
+    },
+    {
+      "id": "lay-gds-embedded-path",
+      "type": "lay",
+      "text": "kind: gds\npath: macros/sram_small.gds\nsize: 4096\ntops:\n  'SRAM.64X32$1?A-B':\n    ifc: ifc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/tops/SRAM.64X32$1?A-B/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "20.2, 20.4",
+      "note": "Embedded kind: gds with path and legacy external STRNAME characters (., $, ?, -)."
+    },
+    {
+      "id": "lay-all-marks-and-drafts",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  pdk: {file: pdk_tech.lyk}\n  util: lay_draft-util\ngds:\n  macros/ip.gds: {file: ip_macro.gds, size: 2048, tops: [IP_CORE]}\n  macros/public.gds: {object: lay_88cc888888888888888888888888888888888888}\ncells:\n  ota.lyk:OTA:\n    tech: [StdCmos, StdCmosRoute]\n    ifc: ifc_draft-ota\n    ckt: ckt_draft-ota\nclasses:\n  helper.lyk:GeomHelper: {}\n  local_tech.lyk:LocalTech: {tech: LocalTech}\nentries:\n  _internal/run.lyk:_build:\n    tech: PrivPdk\n    netlists:\n      cal: {file: cal.sp, format: spice, section: tt}\n      sch: {ckt: ckt_draft-ota, format: spectre}\ntechmap:\n  PrivPdk:\n    abstract: false\n    source: {file: pdk_tech.lyk, path: tech.lyk, symbol: FoundryPdk}\n    bases: [LocalTech]\n  LocalTech:\n    abstract: true\n    source: {self: local_tech.lyk}\n    bases: [StdCmosRoute]\n  StdCmosRoute:\n    abstract: true\n    source: {object: lay_draft-iface, path: route_iface.lyk}\n    bases: [StdCmos]\n  StdCmos:\n    abstract: true\n    source: {object: lay_1111111111111111111111111111111111111111, path: std_cmos.lyk}\n    bases: [BaseTech]\n",
+      "valid": true,
+      "places": [
+        {
+          "pointer": "/cells/ota.lyk:OTA/ckt",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/cells/ota.lyk:OTA/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        },
+        {
+          "pointer": "/entries/_internal~1run.lyk:_build/netlists/sch/ckt",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        },
+        {
+          "pointer": "/gds/macros~1public.gds/object",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "lay"
+        },
+        {
+          "pointer": "/techmap/StdCmos/source/object",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "lay"
+        },
+        {
+          "pointer": "/techmap/StdCmosRoute/source/object",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "lay"
+        },
+        {
+          "pointer": "/uses/util",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "lay"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [
+        "/entries/_internal~1run.lyk:_build/netlists/cal/file",
+        "/entries/_internal~1run.lyk:_build/netlists/cal/section",
+        "/gds/macros~1ip.gds/file",
+        "/techmap/PrivPdk/source/file",
+        "/uses/pdk/file"
+      ],
+      "sealed_manifest": false,
+      "manifest": "toa: 1\ntype: lay\ntitle: Draft OTA layout\ndependencies:\n  toa:\n  - lay_1111111111111111111111111111111111111111\n  - lay_draft-iface\n  - lay_draft-util\nreferences:\n  toa:\n  - {object: ckt_draft-ota, note: pre-layout schematic}\n",
+      "manifest_drafts": [
+        "/dependencies/toa/1",
+        "/dependencies/toa/2",
+        "/references/toa/0/object"
+      ],
+      "section": "7.1, 9, 20.3",
+      "note": "All seven toaName positions (accepting both sealed hashes and draft names) and all five toaDisclose positions in kind: laylark, with zero mark conflicts; sealed_manifest is false so toa seal resolves manifest_drafts."
+    },
+    {
+      "id": "lay-yaml-quoting-edges",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  'on': external\n  'no': external\ngds:\n  '00_macro.gds':\n    file: '00_macro.gds'\n    size: 512\n    tops: ['on', 'no', 'Null', 'Y', '=', '<<']\nentries:\n  '01_top.lyk:main':\n    tech: 'Null'\n  main.lyk:main:\n    tech: 'Y'\ntechmap:\n  'Null':\n    abstract: false\n    source: {slot: 'on', path: tech.lyk, symbol: 'Null'}\n    bases: ['Y']\n  'Y':\n    abstract: false\n    source: {slot: 'no', path: tech.lyk, symbol: 'Y'}\n    bases: [BaseTech]\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [
+        "/gds/00_macro.gds/file"
+      ],
+      "sealed_manifest": false,
+      "section": "3.2.3, 20.2",
+      "note": "YAML 3.2.3 quoting edges in lay.yaml: digit-leading keys ('01_top.lyk:main', '00_macro.gds'), unquoted colon key (main.lyk:main), and YAML 1.1 reserved words ('on', 'no', 'Null', 'Y', '=', '<<')."
+    },
+    {
+      "id": "lay-draft-elsewhere",
+      "type": "lay",
+      "text": "kind: gds\npath: macro.gds\nprocess: lay_draft-a\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [
+        "/process"
+      ],
+      "sealed_manifest": false,
+      "draft_outside": [
+        "/process"
+      ],
+      "section": "2.4, 20.2",
+      "note": "process is not a toaName place: lay.schema.json accepts the string, and the object check of 2.4 stops sealing on the draft name."
+    },
+    {
+      "id": "lay-draft-key-in-tops",
+      "type": "lay",
+      "text": "kind: gds\npath: macro.gds\ntops:\n  lay_draft-a: {}\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "draft_outside": [
+        "/tops/lay_draft-a"
+      ],
+      "section": "2.4, 20.2, 20.4",
+      "note": "A mapping key equal to a draft name outside toaName passes the field definition and is rejected at sealing by 2.4."
+    },
+    {
+      "id": "lay-tops-key-1024",
+      "type": "lay",
+      "text": "kind: gds\npath: macro.gds\ntops:\n  SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS: {}\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "3.2.3, 20.2, 20.4",
+      "note": "A 1024-character unquoted STRNAME key reaches the 3.2.3 implicit key limit; 1025 characters fails YAML syntax (manifests.json y3-key-1025)."
+    },
+    {
+      "id": "lay-unknown-kind-oasis",
+      "type": "lay",
+      "text": "kind: oasis\npath: macro.oas\nsize: 1024\n",
+      "valid": true,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "section": "9, 20",
+      "note": "Open kind at the root of lay.schema.json: an unknown future kind passes the root schema without triggering laylark or gds branches."
+    },
+    {
+      "id": "lay-reading-unknown-fields",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nfuture_top_flag: true\nuses:\n  pdk: {file: pdk_tech.lyk, future_hint: fast}\ncells:\n  ota.lyk:OTA: {tech: BaseTech, ifc: ifc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, future_cell_tag: v2}\n",
+      "valid": false,
+      "places": [
+        {
+          "pointer": "/cells/ota.lyk:OTA/ifc",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ifc"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [
+        "/uses/pdk/file"
+      ],
+      "sealed_manifest": false,
+      "reading": true,
+      "section": "3.2.4, 9, 20.3",
+      "note": "Unknown fields fail strict sealing validation (additionalProperties: false) but pass lenient reading without breaking oneOf branch selection."
+    },
+    {
+      "id": "lay-bad-language",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_1\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.3",
+      "note": "kind: laylark aligns exclusively to Laylark 0.2 (language: laylark_0_2)."
+    },
+    {
+      "id": "lay-bad-basetech-key",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\ntechmap:\n  BaseTech: {abstract: true, source: anonymous, bases: [BaseTech]}\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.3",
+      "note": "BaseTech is the built-in root and cannot appear as a key of techmap."
+    },
+    {
+      "id": "lay-bad-classes-basetech",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  tech.lyk:MyTech: {tech: BaseTech}\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.3",
+      "note": "classes.*.tech must name a node of techmap, never BaseTech."
+    },
+    {
+      "id": "lay-bad-entries-basetech",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nentries:\n  main.lyk:main: {tech: BaseTech}\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.3",
+      "note": "entries.*.tech must name a concrete techmap node, never BaseTech."
+    },
+    {
+      "id": "lay-bad-private-cell",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\ncells:\n  _priv/ota.lyk:OTA: {tech: BaseTech}\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.2, 20.3",
+      "note": "Public cells keys forbid underscore-prefixed path segments and symbols."
+    },
+    {
+      "id": "lay-bad-private-class",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  tech.lyk:_Hidden: {}\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.2, 20.3",
+      "note": "Public classes keys forbid underscore-prefixed class names."
+    },
+    {
+      "id": "lay-bad-uses-int",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  pdk: 42\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "9, 20.3",
+      "note": "The object-name branch in uses.* explicitly requires type: string, so non-string scalars cannot slip past pattern."
+    },
+    {
+      "id": "lay-bad-uses-wrong-prefix",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  pdk: ckt_1111111111111111111111111111111111111111\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "9, 20.3",
+      "note": "uses.* accepts only lay_<hash>, lay_draft-<tag>, {file} or external."
+    },
+    {
+      "id": "lay-bad-uses-draft-65",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  pdk: lay_draft-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "2.4, 20.3",
+      "note": "A 65-character draft name exceeds maxLength: 64 in uses.*."
+    },
+    {
+      "id": "lay-bad-netlist-ckt-section",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nentries:\n  main.lyk:main:\n    tech: Pdk\n    netlists:\n      sch: {ckt: ckt_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, format: spectre, section: tt}\ntechmap:\n  Pdk: {abstract: false, source: {self: main.lyk}, bases: [BaseTech]}\n",
+      "valid": false,
+      "places": [
+        {
+          "pointer": "/entries/main.lyk:main/netlists/sch/ckt",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [
+        "/entries/main.lyk:main/netlists/sch/section"
+      ],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.3, 20.6",
+      "note": "ckt netlist bindings forbid section in both sealing and reading modes because portable assembly writes an unsectioned top file."
+    },
+    {
+      "id": "lay-bad-netlist-hybrid",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\nentries:\n  main.lyk:main:\n    tech: Pdk\n    netlists:\n      sch: {ckt: ckt_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, file: top.sp}\ntechmap:\n  Pdk: {abstract: false, source: {self: main.lyk}, bases: [BaseTech]}\n",
+      "valid": false,
+      "places": [
+        {
+          "pointer": "/entries/main.lyk:main/netlists/sch/ckt",
+          "at": "value",
+          "toaName": "object",
+          "toaDependency": true,
+          "toaPrefix": "ckt"
+        }
+      ],
+      "conflicts": [],
+      "disclose": [
+        "/entries/main.lyk:main/netlists/sch/file"
+      ],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.3",
+      "note": "ckt and file branches of entries.*.netlists are mutually exclusive even under lenient reading."
+    },
+    {
+      "id": "lay-bad-techmap-hybrid",
+      "type": "lay",
+      "text": "kind: laylark\nlanguage: laylark_0_2\ntechmap:\n  Pdk:\n    abstract: false\n    source: {self: a.lyk, slot: pdk, path: a.lyk}\n    bases: [BaseTech]\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.3",
+      "note": "techmap.*.source branches forbid mixing discriminator keys from multiple source forms."
+    },
+    {
+      "id": "lay-bad-gds-both-path-file",
+      "type": "lay",
+      "text": "kind: gds\npath: a.gds\nfile: b.gds\nsize: 128\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [
+        "/file"
+      ],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.4",
+      "note": "kind: gds forbids writing both path and file."
+    },
+    {
+      "id": "lay-bad-gds-file-no-size",
+      "type": "lay",
+      "text": "kind: gds\nfile: b.gds\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [
+        "/file"
+      ],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.4",
+      "note": "kind: gds requires size when file is used."
+    },
+    {
+      "id": "lay-bad-gds-neither",
+      "type": "lay",
+      "text": "kind: gds\nsize: 128\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.4",
+      "note": "kind: gds requires either path or file."
+    },
+    {
+      "id": "lay-bad-tops-control",
+      "type": "lay",
+      "text": "kind: gds\npath: a.gds\ntops:\n  \"BAD\\x07NAME\": {}\n",
+      "valid": false,
+      "places": [],
+      "conflicts": [],
+      "disclose": [],
+      "sealed_manifest": false,
+      "reading": false,
+      "section": "20.2, 20.4",
+      "note": "tops keys forbid ASCII and Unicode control characters."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
  "language": "zh",
- "about": "Chinese renderings of the terms of TOA. The English terms are the only normative ones (spec/0.1/en/ch01.md and spec/0.2/en/ch01.md, 1.4); this list is a convention for translating and talking about TOA, not part of the standard. kind: toa (a term of TOA), eda (of circuit design), general.",
+ "about": "Chinese renderings of the terms of TOA. The English terms are the only normative ones (spec/0.3/en/ch01.md, spec/0.2/en/ch01.md and spec/0.1/en/ch01.md, 1.4); this list is a convention for translating and talking about TOA, not part of the standard. kind: toa (a term of TOA), eda (of circuit design), general.",
  "terms": [
   {
    "en": "adapter",
@@ -151,6 +151,12 @@
    "kind": "toa"
   },
   {
+   "en": "defining class identity",
+   "term": "实际定义类身份",
+   "kind": "toa",
+   "note": "0.3 (20.3): (defining_root_id, defining_file, defining_class_name) reached after tracing facade assignment re-exports."
+  },
+  {
    "en": "dependency",
    "term": "依赖",
    "kind": "toa",
@@ -238,6 +244,12 @@
    "en": "external file",
    "term": "外部文件",
    "kind": "toa"
+  },
+  {
+   "en": "facade assignment re-export",
+   "term": "门面赋值再导出",
+   "kind": "toa",
+   "note": "0.3 (20.3): load followed by a top-level public assignment; allowed in classes, forbidden in cells and entries."
   },
   {
    "en": "fetch",
@@ -409,6 +421,13 @@
    "note": "A sandbox, job scheduler or container that only starts the simulator; never written in a record."
   },
   {
+   "en": "layout",
+   "sense": "the type lay",
+   "term": "版图",
+   "kind": "eda",
+   "note": "Type lay of 0.3 (chapter 20), covering parametric Laylark source (kind: laylark) and static GDSII payloads (kind: gds)."
+  },
+  {
    "en": "lenient reading",
    "term": "容错的读法",
    "kind": "toa"
@@ -457,6 +476,12 @@
    "kind": "toa"
   },
   {
+   "en": "load override",
+   "term": "加载覆写",
+   "kind": "toa",
+   "note": "0.3 (20.6): an entry of load_overrides in eval-config.json compiled from --override or --raw-override."
+  },
+  {
    "en": "local file map",
    "term": "本机映射表",
    "avoid": [
@@ -474,6 +499,18 @@
    "en": "local source",
    "term": "本机来源",
    "kind": "toa"
+  },
+  {
+   "en": "locked external file pointer",
+   "term": "锁定外挂文件指针",
+   "kind": "toa",
+   "note": "0.3 (chapter 9, 20.4): an external file whose bytes are fixed by sha256 in dependencies.file together with size in lay.yaml."
+  },
+  {
+   "en": "logical netlist name",
+   "term": "逻辑网表名",
+   "kind": "toa",
+   "note": "0.3 (20.3, 20.6): a key of entries.*.netlists and netlist_map, staged into safe numbered directories nl-0001, nl-0002, …"
   },
   {
    "en": "low-discrepancy sequence",
@@ -524,6 +561,12 @@
    "term": "Monte Carlo 仿真",
    "kind": "eda",
    "note": "Monte Carlo is kept in Latin letters; the evidence records of the kind mc."
+  },
+  {
+   "en": "mount root",
+   "term": "挂载根",
+   "kind": "toa",
+   "note": "0.3 (20.3, 20.6): an entry of roots in eval-config.json; only kind: laylark objects and local Laylark directories are registered as mount roots."
   },
   {
    "en": "netlist",
@@ -602,6 +645,12 @@
    "note": "0.2 (2.4, 3.5): where object names, or draft names in a draft, may be written."
   },
   {
+   "en": "portable relative assembly",
+   "term": "便携相对组装",
+   "kind": "toa",
+   "note": "0.3 (20.7): circuit netlist assembly writing POSIX relative include paths and preserving the single top-level ckt.subckt name."
+  },
+  {
    "en": "prefix",
    "term": "前缀",
    "kind": "toa"
@@ -631,6 +680,12 @@
    "sense": "a semiconductor process",
    "term": "工艺",
    "kind": "eda"
+  },
+  {
+   "en": "process-class projection",
+   "term": "工艺类投影",
+   "kind": "toa",
+   "note": "0.3 (20.3): the BaseTech subclass DAG recorded in techmap, omitting plain non-BaseTech mixin base classes."
   },
   {
    "en": "provenance",
@@ -731,9 +786,22 @@
    "note": "method, sampling, points and seed of statistics (0.2, 16.3)."
   },
   {
+   "en": "sanitize",
+   "sense": "a layout object before publication",
+   "term": "脱敏",
+   "kind": "toa",
+   "note": "0.3 (20.3): creating a new draft that replaces private uses and techmap bindings without mutating a sealed object."
+  },
+  {
    "en": "seal",
    "term": "定稿",
    "kind": "toa"
+  },
+  {
+   "en": "secondary dependency file",
+   "term": "二次依赖文件",
+   "kind": "toa",
+   "note": "0.3 (chapter 9, 20.1, 20.6): an additional file loaded or included inside an external file dependency and verified against dependencies.file by pre- and post-symlink names."
   },
   {
    "en": "seed",
@@ -774,6 +842,19 @@
    "term": "仿真器绑定",
    "kind": "toa",
    "note": "Annex D of 0.2."
+  },
+  {
+   "en": "single-cell mode",
+   "term": "单单元模式",
+   "kind": "toa",
+   "note": "0.3 (20.6): assembling single_cell in eval-config.json directly for a module-top @cell without running an @entry."
+  },
+  {
+   "en": "slot",
+   "sense": "of `uses` in a layout object",
+   "term": "槽位",
+   "kind": "toa",
+   "note": "0.3 (20.3): a local cross-root mount alias referenced as @<slot>/... in Laylark source."
   },
   {
    "en": "socket",
@@ -932,6 +1013,12 @@
    "en": "type specification",
    "term": "类型规格",
    "kind": "toa"
+  },
+  {
+   "en": "unlocked external input",
+   "term": "未锁定外部输入",
+   "kind": "toa",
+   "note": "0.3 (chapter 9, 20.4): an NDA-restricted external file omitting sha256 in dependencies.file; the object name does not fix its bytes."
   },
   {
    "en": "unseal",

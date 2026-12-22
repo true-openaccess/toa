@@ -300,7 +300,7 @@ pub(super) struct Rewritten {
     pub(super) bad: Vec<String>,
 }
 
-fn src_of(f: &Found) -> String {
+pub(super) fn src_of(f: &Found) -> String {
     format!("src/{}-{}", f.prefix(), f.hash())
 }
 

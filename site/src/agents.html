@@ -8,7 +8,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><en>For agents</en> · {{full_name}}</title>
-<meta name="description" content="<en>Guide for AI agents working with TOA 0.2 objects: key files, safety rules, and JSON CLI output.</en>">
+<meta name="description" content="<en>Guide for AI agents working with TOA 0.3 objects: key files, safety rules, and JSON CLI output.</en>">
 {{fonts}}
 <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
@@ -61,7 +61,7 @@
         <div class="card-body">
           <div class="kicker" style="margin:0"><en>For agents</en></div>
           <h1><en>TOA for AI agents</en></h1>
-          <p><en>TOA 0.2 objects store universal YAML manifests, type files, netlists, and notes in plain text—directly readable by agents—while <code>toa</code> and its type tools return structured JSON Lines. Written for agents and their operators.</en></p>
+          <p><en>TOA 0.3 objects store universal YAML manifests, type files, netlists, layout sources, and notes in plain text—directly readable by agents—while <code>toa</code> and its type tools return structured JSON Lines. Written for agents and their operators.</en></p>
           <div class="notice info">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.2M8 4.6v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             <p><en>Agents: start with <a href="../llms.txt">llms.txt</a> (plain-text English summary).</en></p>
@@ -73,13 +73,13 @@
         <h2 id="read"><span class="sec">1</span><en>Key files</en></h2>
         <table>
           <tbody>
-            <tr><td><a href="../llms.txt">llms.txt</a></td><td><en>Plain-text agent entry: TOA 0.2 overview, rules, commands, and links.</en></td></tr>
-            <tr><td><a href="{{href_spec}}"><en>Standard</en></a></td><td><en>Full TOA 0.2 specification (HTML, single Markdown, PDF, or per-chapter). English is normative.</en></td></tr>
+            <tr><td><a href="../llms.txt">llms.txt</a></td><td><en>Plain-text agent entry: TOA 0.3 overview, rules, commands, and links.</en></td></tr>
+            <tr><td><a href="{{href_spec}}"><en>Standard</en></a></td><td><en>Full TOA 0.3 specification (HTML, single Markdown, PDF, or per-chapter). English is normative.</en></td></tr>
             <tr><td><code>toa --help</code></td><td><en>Core commands and options; <code>toa &lt;prefix&gt; --help</code> documents each type tool.</en></td></tr>
             <tr><td><code>toa.yaml</code></td><td><en>Universal object manifest (<code>toa: 1</code>): type, title, license, <code>base</code>, <code>dependencies</code>, and <code>references</code>.</en></td></tr>
-            <tr><td><code>&lt;prefix&gt;.yaml</code></td><td><en>Type-specific file (<code>ifc.yaml</code>, <code>ckt.yaml</code>, <code>tbn.yaml</code>, <code>tpl.yaml</code>, <code>evd.yaml</code>, <code>adp.yaml</code>, <code>lib.yaml</code>).</en></td></tr>
+            <tr><td><code>&lt;prefix&gt;.yaml</code></td><td><en>Type-specific file (<code>ifc.yaml</code>, <code>ckt.yaml</code>, <code>tbn.yaml</code>, <code>tpl.yaml</code>, <code>evd.yaml</code>, <code>adp.yaml</code>, <code>lib.yaml</code>, <code>lay.yaml</code>).</en></td></tr>
             <tr><td><code>*.source.jsonl</code></td><td><en>JSON Lines source lists (<code>source/2</code>) mapping objects to fetch locations and local file dependencies.</en></td></tr>
-            <tr><td><code>toa-run.json</code></td><td><en>Simulation handoff file written by <code>toa-tpl assemble</code>, <code>toa-ckt assemble</code>, and <code>toa-evd assemble</code>.</en></td></tr>
+            <tr><td><code>toa-run.json</code></td><td><en>Handoff file written by <code>toa-tpl assemble</code>, <code>toa-ckt assemble</code>, <code>toa-evd assemble</code>, and <code>toa-lay assemble</code>.</en></td></tr>
           </tbody>
         </table>
 
@@ -104,7 +104,7 @@ $ toa --json fetch ckt_0000000000000000000000000000000000000000 --offline
         <p><en>Both commands report exit codes cleanly: the verify above exits with <code>0</code>, and the offline fetch exits with <code>1</code> with <code>status: "incomplete"</code>. All exit codes are listed on <a href="tools.html#options">the tools page</a>.</en></p>
 
         <h2 id="skill"><span class="sec">4</span><en>Agent skill</en></h2>
-        <p><en>The TOA Agent Skill package follows the <a href="https://agentskills.io/specification">Agent Skills</a> format (<code>toa/SKILL.md</code>, generated command and format references, workflow guides, runnable examples, and <code>LICENSE.md</code>) and bundles the matching <code>toa</code> core binary and all eight type tools (<code>toa-ifc</code> … <code>toa-lib</code>) under <code>bin/</code>. A package is built for each platform on every release; the links below always point to the latest release.</en></p>
+        <p><en>The TOA Agent Skill package follows the <a href="https://agentskills.io/specification">Agent Skills</a> format (<code>toa/SKILL.md</code>, generated command and format references, workflow guides, runnable examples, and <code>LICENSE.md</code>) and bundles the matching <code>toa</code> core binary and all nine type tools (<code>toa-ifc</code> … <code>toa-lay</code>) under <code>bin/</code>. A package is built for each platform on every release; the links below always point to the latest release.</en></p>
         <table>
           <thead><tr><th><en>Platform</en></th><th><en>Skill package (with bundled runtime)</en></th></tr></thead>
           <tbody>

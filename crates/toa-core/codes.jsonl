@@ -43,6 +43,7 @@
 {"code": "E_LIB_HISTORY", "level": "error", "spec": "6.4", "raise": false, "meaning": "the history of an object of a library does not agree with the objects it names"}
 {"code": "E_LIB_LISTING", "level": "error", "spec": "6.4", "raise": false, "meaning": "the files of a library cannot be listed"}
 {"code": "E_LIB_MEMBERS", "level": "error", "spec": "19.5", "raise": false, "meaning": "a frozen library has no member"}
+{"code": "E_LAYOUT", "level": "error", "spec": "20", "raise": false, "meaning": "a layout rule or requested layout operation failed"}
 {"code": "E_LIB_MODE", "level": "error", "spec": "6.1", "raise": false, "meaning": "a file of a library has a mode other than a plain file"}
 {"code": "E_LIB_NAME", "level": "error", "spec": "6.2", "raise": false, "meaning": "a name in a library is not one a library may hold"}
 {"code": "E_LIB_NOTES", "level": "error", "spec": "4.1", "raise": false, "meaning": "a note beside an object is of a wrong form"}
@@ -143,6 +144,7 @@
 {"code": "W_EVD_TEST", "level": "warning", "spec": "16.6", "raise": true, "meaning": "the test plan an evidence record names is not on this machine: whether the record has its inputs is not checked"}
 {"code": "W_FILE_UNCHECKED", "level": "warning", "spec": "3.3.1", "raise": true, "meaning": "a file dependency without match or sha256"}
 {"code": "W_FILE_UNJUDGED", "level": "warning", "spec": "3.5", "raise": true, "meaning": "a file the type does not know, kept as it is"}
+{"code": "W_LAYOUT", "level": "warning", "spec": "20", "raise": true, "meaning": "a layout has an unlocked input or a source or structure that merits attention"}
 {"code": "W_FORMAT_NEWER", "level": "warning", "spec": "3.2.4", "raise": false, "meaning": "toa.yaml is of a newer format than this tool knows"}
 {"code": "W_HOST", "level": "warning", "spec": "11", "raise": false, "meaning": "a host was not connected to"}
 {"code": "W_INDEX_DATES", "level": "warning", "spec": "8.3", "raise": false, "meaning": "the dates of an index cannot all be told"}

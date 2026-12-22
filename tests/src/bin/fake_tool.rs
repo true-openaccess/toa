@@ -59,7 +59,7 @@ fn main() {
             "hangversion" => std::thread::sleep(std::time::Duration::from_secs(60)),
             _ => {}
         }
-        let _ = writeln!(out, "{{\"kind\": \"version\", \"name\": \"{name}\", \"version\": \"0\", \"toa\": \"0.2\"}}");
+        let _ = writeln!(out, "{{\"kind\": \"version\", \"name\": \"{name}\", \"version\": \"0\", \"toa\": \"0.3\"}}");
         let _ = writeln!(out, "{{\"kind\": \"result\", \"status\": \"done\", \"ok\": true, \"errors\": 0, \"warnings\": 0, \"unchecked\": []}}");
         return;
     }

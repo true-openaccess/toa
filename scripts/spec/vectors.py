@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Write and check the test vectors of the TOA standard: spec/vectors/ for 0.1, spec/0.2/vectors/ for 0.2.
+"""Write and check the test vectors of the TOA standard: spec/vectors/ for 0.1, spec/0.2/vectors/ for 0.2,
+spec/0.3/vectors/ for 0.3.
 
     python scripts/spec/vectors.py                 # check the vectors of every version as they are committed
     python scripts/spec/vectors.py --write         # write them again from the definitions below
@@ -603,6 +604,20 @@ def place_vectors() -> list[dict]:
         if i in MANIFEST_OF:
             row["manifest"], row["manifest_drafts"] = MANIFEST_OF[i]
         rows.append({**row, "section": "9", "note": note})
+    for extra in CURRENT.get("extra_places", ()):
+        row = {
+            "id": extra["id"], "type": extra["type"], "text": extra["text"], "valid": extra["valid"],
+            "places": [{"pointer": ptr, "at": at, **marks} for ptr, at, marks in extra["places"]],
+            "conflicts": [], "disclose": extra.get("disclose", []),
+            "sealed_manifest": extra["type"] in SEALED_MANIFEST,
+        }
+        if "reading" in extra:
+            row["reading"] = extra["reading"]
+        if "draft_outside" in extra:
+            row["draft_outside"] = extra["draft_outside"]
+        if "manifest" in extra:
+            row["manifest"], row["manifest_drafts"] = extra["manifest"], extra["manifest_drafts"]
+        rows.append({**row, "section": extra.get("section", "9"), "note": extra["note"]})
     return rows
 
 
@@ -663,9 +678,11 @@ def merge_places(found: list[dict]) -> tuple[list[dict], list[dict]]:
 
 def check_places() -> list[str]:
     """The vectors of places against the field definitions, where jsonschema is installed."""
+    import vectors_03
     try:
         import yaml
         Validator = field_validator()
+        Reading = field_validator(reading=True)
     except ImportError as e:
         if os.environ.get("CI"):
             return [f"the conformance checks need jsonschema and PyYAML: {e}"]
@@ -685,6 +702,8 @@ def check_places() -> list[str]:
         data = yaml_value(row["text"])
         if passes(schema, data) != row["valid"]:
             problems.append(f"places.json {row['id']}: the field definition says {'invalid' if row['valid'] else 'valid'}")
+        if "reading" in row and Reading(schema).is_valid(data) != row["reading"]:
+            problems.append(f"places.json {row['id']}: reading gives {not row['reading']}, expected {row['reading']}")
         found = find_places(schema, data, "", passes)
         disclose = sorted({f["pointer"] for f in found if f["at"] == "disclose"})
         got, conflicts = merge_places([f for f in found if f["at"] != "disclose"])
@@ -698,12 +717,17 @@ def check_places() -> list[str]:
             problems.append(f"places.json {row['id']}: toaSealedManifest of the field definition differs")
         if "manifest" in row and manifest_drafts(yaml_value(row["manifest"])) != row["manifest_drafts"]:
             problems.append(f"places.json {row['id']}: the draft names of the manifest differ")
+        if "draft_outside" in row:
+            got_outside = vectors_03.drafts_outside_places(data, row["places"], draft_02)
+            if got_outside != row["draft_outside"]:
+                problems.append(f"places.json {row['id']}: draft names outside places are {got_outside}")
     return problems
 
 
 def manifest_vectors() -> list[dict]:
     rows = [(i, ty, text, valid, rule, sec, note, YAML_RULE.get(i)) for i, ty, text, valid, rule, sec, note in MANIFESTS]
     rows += [(i, "doc", B3 + text, valid, "yaml", "3.2.3", note, n) for i, text, valid, n, note in YAML]
+    rows += list(CURRENT.get("extra_manifests", ()))
     out = []
     for i, ty, text, valid, rule, sec, note, n in rows:
         row = {"id": i, "type": ty, "text": text, "valid": valid, "reading": READING.get(i, valid), "rule": rule}
@@ -745,10 +769,34 @@ def yaml_value(text: str):
     return yamlsub.load(text.encode())
 
 
+def names_03() -> list:
+    import vectors_03
+    h40 = hash_files(HASH_02[0]["files"])
+    h64 = hash_files(HASH_02[0]["files"], "sha256")
+    return vectors_03.names_03(h40, h64, names_02())
+
+
+def _load_03() -> dict:
+    import vectors_03
+    return {
+        "dir": ROOT / "spec" / "0.3" / "vectors",
+        "types": ROOT / "spec" / "0.3" / "types",
+        "hash": HASH_02,
+        "names": names_03,
+        "draft": draft_02,
+        "manifests": True,
+        "lay": True,
+        "extra_manifests": vectors_03.MANIFESTS_03,
+        "extra_text_only": vectors_03.TEXT_ONLY_03,
+        "extra_places": vectors_03.PLACES_03,
+    }
+
+
 VERSIONS = {
     "0.1": {"dir": ROOT / "spec" / "vectors", "hash": HASH, "names": lambda: NAMES, "draft": None, "manifests": False},
-    "0.2": {"dir": ROOT / "spec" / "0.2" / "vectors", "hash": HASH_02, "names": names_02, "draft": draft_02,
-            "manifests": True},
+    "0.2": {"dir": ROOT / "spec" / "0.2" / "vectors", "types": ROOT / "spec" / "0.2" / "types",
+            "hash": HASH_02, "names": names_02, "draft": draft_02, "manifests": True},
+    "0.3": _load_03(),
 }
 CURRENT = VERSIONS["0.1"]
 HASH_NOW = HASH
@@ -756,10 +804,11 @@ HASH_NOW = HASH
 
 def use(version: str):
     """Make the functions below work on the vectors of one version."""
-    global VECTORS, HASH_NOW, CURRENT
+    global VECTORS, HASH_NOW, CURRENT, FIELD_DEFINITIONS
     CURRENT = VERSIONS[version]
     VECTORS = CURRENT["dir"]
     HASH_NOW = CURRENT["hash"]
+    FIELD_DEFINITIONS = CURRENT.get("types", ROOT / "spec" / "0.2" / "types")
 
 
 # ---------------------------------------------------------------- writing and checking
@@ -1451,9 +1500,10 @@ def pattern_problems(node, where: str) -> list[str]:
     return problems
 
 
-def check_patterns(directory: Path = FIELD_DEFINITIONS) -> list[str]:
+def check_patterns(directory: Path | None = None) -> list[str]:
     """Check the portable pattern rules of chapter 9."""
-    return [p for path in sorted(directory.glob("*.schema.json"))
+    target = FIELD_DEFINITIONS if directory is None else directory
+    return [p for path in sorted(target.glob("*.schema.json"))
             for p in pattern_problems(json.loads(path.read_bytes(), parse_float=Decimal), f"types/{path.name}")]
 
 
@@ -1548,7 +1598,7 @@ def check_assembly() -> list[str]:
                     continue
                 data = yamlsub.load(text.encode())
                 kind = "manifest" if path == "toa.yaml" else prefix
-                schema = json.loads((ROOT / "spec" / "0.2" / "types" / f"{kind}.schema.json").read_bytes(), parse_float=Decimal)
+                schema = json.loads((FIELD_DEFINITIONS / f"{kind}.schema.json").read_bytes(), parse_float=Decimal)
                 for e in Validator(schema).iter_errors(data):
                     problems.append(f"assembly.json {row['id']} {name}/{path}: {e.message}")
         yamlsub.load(row["input"].encode())
@@ -1751,6 +1801,9 @@ def expected() -> dict[str, bytes]:
                                   "vectors": plan_vectors()})
         out["assembly.json"] = dump({"about": "Objects, the input of a run, and the files assembling writes for Spectre and SPICE "
                                               "(7.6, Annex D). See README.md.", "vectors": assembly_vectors()})
+    if CURRENT.get("lay"):
+        import vectors_03
+        out["lay.json"] = dump(vectors_03.lay_doc())
     return out
 
 
@@ -1797,6 +1850,9 @@ def check(with_git: bool) -> list[str]:
         problems += bad_definitions + check_yaml() + check_schema_vectors() + check_source_vectors()
         if not bad_definitions:
             problems += check_manifests() + check_places() + check_assembly()
+            if CURRENT.get("lay"):
+                import vectors_03
+                problems += vectors_03.check_lay(FIELD_DEFINITIONS, field_validator)
     return problems
 
 
@@ -1865,7 +1921,7 @@ def check_manifests() -> list[str]:
     for row in manifest_vectors():
         if row["syntax"]:
             data = yaml_value(row["text"])
-            valid_object = row["id"] not in TEXT_ONLY
+            valid_object = row["id"] not in (TEXT_ONLY | CURRENT.get("extra_text_only", set()))
             got = {
                 "reading": valid_object and Reading(schema).is_valid(data),
                 "valid": valid_object and Sealing(schema).is_valid(data) and data.get("license") != "",

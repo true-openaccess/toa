@@ -52,7 +52,15 @@ impl Stmt {
 
 /// The parts of a line that are not comments, as byte ranges of the file; whether a block
 /// comment is still open after it. Quotes are kept whole: a comment mark inside them is text.
-fn code_of(text: &str, from: usize, to: usize, lang: Lang, in_block: &mut bool) -> Vec<(usize, usize)> {
+fn code_of(
+    text: &str,
+    from: usize,
+    to: usize,
+    lang: Lang,
+    in_block: &mut bool,
+    portable: bool,
+    cdl: bool,
+) -> Vec<(usize, usize)> {
     let b = text.as_bytes();
     let mut out = Vec::new();
     let mut i = from;
@@ -72,6 +80,7 @@ fn code_of(text: &str, from: usize, to: usize, lang: Lang, in_block: &mut bool) 
     let quotes: &[u8] = if lang == Lang::Spice { b"\"'" } else { b"\"" };
     let mut start = from;
     let mut quote: Option<u8> = None;
+    let mut braces = 0usize;
     while i < to {
         let c = b[i];
         if *in_block {
@@ -101,7 +110,23 @@ fn code_of(text: &str, from: usize, to: usize, lang: Lang, in_block: &mut bool) 
             continue;
         }
         let next = if i + 1 < to { b[i + 1] } else { 0 };
+        if portable && lang == Lang::Spice {
+            match c {
+                b'{' => braces += 1,
+                b'}' => braces = braces.saturating_sub(1),
+                _ => {}
+            }
+        }
         let rest_comment = match lang {
+            Lang::Spice if portable => {
+                let cdl_parameter = cdl && c == b'$' && {
+                    let body = &text[i + 1..to];
+                    let after_name = body.trim_start_matches(|x: char| x.is_ascii_alphanumeric() || x == '_');
+                    body.len() > after_name.len() && after_name.trim_start().starts_with('=')
+                };
+                braces == 0
+                    && (c == b';' || (c == b'$' && i > from && b[i - 1].is_ascii_whitespace() && !cdl_parameter))
+            }
             Lang::Spice => (c == b';' || c == b'$') && (i == from || b[i - 1].is_ascii_whitespace()),
             _ => c == b'/' && next == b'/',
         };
@@ -228,18 +253,69 @@ pub fn stmts(path: &str, text: &str) -> Vec<Stmt> {
     if crate::netlist::is_rnl(path) {
         return Vec::new();
     }
-    let mut lg = lang(path);
+    statements_in(text, lang(path), false, false)
+}
+
+/// Structural statements for portable assembly. An include supplies the initial language;
+/// its extension is immaterial. CDL uses SPICE syntax, with its own comment and name rules.
+pub fn portable_stmts(text: &str, initial: Lang, cdl: bool) -> Vec<Stmt> {
+    statements_in(text, initial, true, cdl)
+}
+
+/// The language named by a portable netlist's switch, including languages Laylark skips.
+pub fn portable_language_switch(s: &Stmt) -> Option<&str> {
+    let kw = s.word(0);
+    let is_switch = match s.lang {
+        Lang::Spice => kw.eq_ignore_ascii_case("simulator"),
+        _ => kw == "simulator",
+    };
+    if !is_switch {
+        return None;
+    }
+    s.words
+        .iter()
+        .skip(1)
+        .filter_map(|w| w.text.split_once('='))
+        .find_map(|(key, value)| {
+            (key == "lang" || (s.lang == Lang::Spice && key.eq_ignore_ascii_case("lang"))).then_some(value)
+        })
+        .map(|value| {
+            if s.lang == Lang::Spice && value.eq_ignore_ascii_case("spice") {
+                "spice"
+            } else if s.lang == Lang::Spice && value.eq_ignore_ascii_case("spectre") {
+                "spectre"
+            } else {
+                value
+            }
+        })
+}
+
+fn statements_in(text: &str, mut lg: Lang, portable: bool, mut cdl: bool) -> Vec<Stmt> {
     let mut out: Vec<Stmt> = Vec::new();
     let mut offset = 0usize;
     let mut open_backslash = false;
     let mut open_va = false;
     let (mut va_parens, mut va_semicolon) = (0i64, false);
     let mut in_block = false;
-    for (i, line) in text.split_inclusive('\n').enumerate() {
-        let line_start = offset;
+    let mut skipped_language = false;
+    let mut line_number = 0;
+    let mut previous_cr = false;
+    for line in text.split_inclusive(|ch| ch == '\n' || (portable && ch == '\r')) {
+        let start = offset;
         offset += line.len();
-        let body_len = line.trim_end_matches(['\n', '\r']).len();
-        let parts = code_of(text, line_start, line_start + body_len, lg, &mut in_block);
+        let paired_lf = previous_cr && line == "\n";
+        previous_cr = portable && line.ends_with('\r');
+        if paired_lf {
+            continue;
+        }
+        line_number += 1;
+        let bom = if portable && line_number == 1 && line.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+        let line_start = start + bom;
+        let end_of_line = offset - (line.len() - line.trim_end_matches(['\n', '\r']).len());
+        if skipped_language && !text[line_start..end_of_line].trim_start().starts_with("simulator") {
+            continue;
+        }
+        let parts = code_of(text, line_start, end_of_line, lg, &mut in_block, portable, cdl);
         if parts.is_empty() {
             continue;
         }
@@ -289,7 +365,7 @@ pub fn stmts(path: &str, text: &str) -> Vec<Stmt> {
             words: joined_at_equals(words),
             start: first,
             end: end + usize::from(continues),
-            line: i + 1,
+            line: line_number,
             lang: lg,
             depth: 0,
             braces: 0,
@@ -297,7 +373,23 @@ pub fn stmts(path: &str, text: &str) -> Vec<Stmt> {
             raw: piece,
             parts: ranges,
         };
-        if matches!(lg, Lang::Spectre | Lang::Spice) && s.kw() == "simulator" {
+        if portable {
+            let switch = portable_language_switch(&s);
+            if skipped_language && !matches!(switch, Some("spice" | "spectre")) {
+                continue;
+            }
+            if let Some(next) = switch {
+                match next {
+                    "spice" => lg = Lang::Spice,
+                    "spectre" => lg = Lang::Spectre,
+                    _ => {}
+                }
+                cdl = false;
+                skipped_language = !matches!(next, "spice" | "spectre");
+                open_backslash = false;
+                in_block = false;
+            }
+        } else if matches!(lg, Lang::Spectre | Lang::Spice) && s.kw() == "simulator" {
             if let Some(v) = s.words.iter().find_map(|w| w.text.strip_prefix("lang=")) {
                 lg = if v.eq_ignore_ascii_case("spice") { Lang::Spice } else { Lang::Spectre };
             }
@@ -703,6 +795,63 @@ pub fn include_keyword(s: &Stmt) -> Option<String> {
     ok.then_some(kw)
 }
 
+/// The included path and its whole token, so callers can rewrite it without touching comments.
+pub fn include_place(s: &Stmt) -> Option<Place> {
+    let keyword = include_keyword(s)?;
+    let w = include_word(s)?;
+    let (start, end, text) = unquoted(&w);
+    (!text.is_empty()).then(|| Place {
+        start,
+        end,
+        kind: Kind::Include,
+        text,
+        keyword,
+        word: (w.at, w.at + w.text.len()),
+        lang: s.lang,
+    })
+}
+
+/// An identifiable master and whether a visible subcircuit can bind it. SPICE native device
+/// lines use models directly, whereas X instances and Spectre instances look for subcircuits.
+pub fn portable_master(s: &Stmt) -> Option<(&Word, bool)> {
+    if include_keyword(s).is_some() {
+        return None;
+    }
+    if s.lang == Lang::Spectre {
+        let kw = s.word(0);
+        if SPECTRE_KEYWORDS.contains(&kw) || matches!(kw, "simulatorOptions" | "saveOptions") {
+            return None;
+        }
+        let master = if s.word(1) == "(" { parenthesized_master(s)? } else { plain_master(s)? };
+        if SPECTRE_ANALYSES.contains(&s.word(master)) || matches!(s.word(master), "montecarlo" | "options") {
+            return None;
+        }
+        return s.words.get(master).map(|word| (word, true));
+    }
+    if s.lang != Lang::Spice {
+        return None;
+    }
+    if let Some((_, master, _)) = instance(s) {
+        return s.words.get(master).map(|word| (word, true));
+    }
+    let positional = s.words.iter().position(|w| w.text.contains('=')).unwrap_or(s.words.len());
+    let element = s.word(0).as_bytes().first()?.to_ascii_lowercase();
+    let master = match (element, positional) {
+        (b'm', 6..) => 5,
+        (b'd', 4..) => 3,
+        (b'q', 5..=6) | (b'r' | b'c', 4..=5) => positional - 1,
+        (b'l', 4..) => 3,
+        _ => return None,
+    };
+    let word = &s.words[master];
+    if matches!(element, b'r' | b'c' | b'l')
+        && word.text.starts_with(|ch: char| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | '{' | '"' | '\''))
+    {
+        return None;
+    }
+    Some((word, false))
+}
+
 /// The names of a file at their places: definitions, masters of instances, included files.
 pub fn places(path: &str, text: &str) -> Vec<Place> {
     let mut out = Vec::new();
@@ -722,21 +871,8 @@ pub fn places(path: &str, text: &str) -> Vec<Place> {
                 lang: s.lang,
             })
         };
-        if let Some(keyword) = include_keyword(&s) {
-            if let Some(w) = include_word(&s) {
-                let (start, end, t) = unquoted(&w);
-                if !t.is_empty() {
-                    out.push(Place {
-                        start,
-                        end,
-                        kind: Kind::Include,
-                        text: t,
-                        keyword,
-                        word: (w.at, w.at + w.text.len()),
-                        lang: s.lang,
-                    });
-                }
-            }
+        if include_keyword(&s).is_some() {
+            out.extend(include_place(&s));
             continue;
         }
         match (s.lang, kw.as_str()) {

@@ -1,0 +1,693 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOA 0.3 type lay: layout",
+  "description": "The fields of the type file lay.yaml of an object of type lay (3.5), checked strictly when it is sealed; readers ignore fields they do not know. Text: chapter 20 of the standard. Rules that JSON Schema cannot express are in the text. The places that name objects carry the marks toaName, toaDependency and toaPrefix (chapter 9). Once sealed, an object holds no draft name (2.4); validating against this definition alone does not catch every one. The patterns of the places marked toaName object accept draft names too, so that drafts pass. File dependencies, netlist sections and process names marked toaDisclose are listed to the user before publishing (chapter 11).",
+  "type": "object",
+  "required": [
+    "kind"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_\\-]*$",
+      "description": "laylark or gds in 0.3. A layout of a kind a tool does not know is kept as it is (20.2)."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "laylark"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "language"
+        ],
+        "properties": {
+          "kind": {
+            "const": "laylark"
+          },
+          "language": {
+            "const": "laylark_0_2"
+          },
+          "uses": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_\\-]*$"
+            },
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^lay_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                  "maxLength": 64,
+                  "toaName": "object",
+                  "toaDependency": true,
+                  "toaPrefix": "lay"
+                },
+                {
+                  "const": "external"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "file"
+                  ],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                      "not": {
+                        "enum": [
+                          ".",
+                          ".."
+                        ]
+                      },
+                      "toaDisclose": true
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "gds": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?(/[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?)*$"
+            },
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "object"
+                  ],
+                  "not": {
+                    "required": [
+                      "file"
+                    ]
+                  },
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "pattern": "^lay_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                      "maxLength": 64,
+                      "toaName": "object",
+                      "toaDependency": true,
+                      "toaPrefix": "lay"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "file",
+                    "size"
+                  ],
+                  "not": {
+                    "required": [
+                      "object"
+                    ]
+                  },
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                      "not": {
+                        "enum": [
+                          ".",
+                          ".."
+                        ]
+                      },
+                      "toaDisclose": true
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "md5": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "tops": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "cells": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^([A-Za-z0-9]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?/)*[A-Za-z0-9]([A-Za-z0-9._\\-]{0,59})?\\.lyk:[A-Za-z][A-Za-z0-9_]*$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tech"
+              ],
+              "properties": {
+                "tech": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      }
+                    }
+                  ]
+                },
+                "minreq": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  }
+                },
+                "ifc": {
+                  "type": "string",
+                  "pattern": "^ifc_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                  "maxLength": 64,
+                  "toaName": "object",
+                  "toaDependency": true,
+                  "toaPrefix": "ifc"
+                },
+                "ckt": {
+                  "type": "string",
+                  "pattern": "^ckt_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                  "maxLength": 64,
+                  "toaName": "object",
+                  "toaDependency": true,
+                  "toaPrefix": "ckt"
+                }
+              }
+            }
+          },
+          "classes": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^([A-Za-z0-9]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?/)*[A-Za-z0-9]([A-Za-z0-9._\\-]{0,59})?\\.lyk:[A-Za-z][A-Za-z0-9_]*$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tech": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "not": {
+                    "const": "BaseTech"
+                  }
+                }
+              }
+            }
+          },
+          "entries": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^([A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?/)*[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,59})?\\.lyk:[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tech"
+              ],
+              "properties": {
+                "tech": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "not": {
+                    "const": "BaseTech"
+                  }
+                },
+                "minreq": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  }
+                },
+                "netlists": {
+                  "type": "object",
+                  "propertyNames": {
+                    "minLength": 1,
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$"
+                  },
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^ckt_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                        "maxLength": 64,
+                        "toaName": "object",
+                        "toaDependency": true,
+                        "toaPrefix": "ckt"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "ckt"
+                        ],
+                        "not": {
+                          "anyOf": [
+                            {
+                              "required": [
+                                "file"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "section"
+                              ]
+                            }
+                          ]
+                        },
+                        "properties": {
+                          "ckt": {
+                            "type": "string",
+                            "pattern": "^ckt_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                            "maxLength": 64,
+                            "toaName": "object",
+                            "toaDependency": true,
+                            "toaPrefix": "ckt"
+                          },
+                          "format": {
+                            "type": "string",
+                            "enum": [
+                              "spice",
+                              "cdl",
+                              "spectre"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "file"
+                        ],
+                        "not": {
+                          "required": [
+                            "ckt"
+                          ]
+                        },
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "minLength": 1,
+                            "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                            "not": {
+                              "enum": [
+                                ".",
+                                ".."
+                              ]
+                            },
+                            "toaDisclose": true
+                          },
+                          "format": {
+                            "type": "string",
+                            "enum": [
+                              "spice",
+                              "cdl",
+                              "spectre"
+                            ]
+                          },
+                          "section": {
+                            "type": "string",
+                            "minLength": 1,
+                            "toaDisclose": true,
+                            "pattern": "^[^\\u0000-\\u0020\\u007f-\\u009f\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff\"]+$",
+                            "not": {
+                              "type": "string",
+                              "anyOf": [
+                                {
+                                  "pattern": "^[\\u0000-􏿿]*(//|/\\*)[\\u0000-􏿿]*$"
+                                },
+                                {
+                                  "pattern": "^[\\u0000-􏿿]*\\\\$"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "techmap": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "not": {
+                "const": "BaseTech"
+              }
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "abstract",
+                "source",
+                "bases"
+              ],
+              "properties": {
+                "abstract": {
+                  "type": "boolean"
+                },
+                "source": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "self"
+                      ],
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "object"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "file"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "slot"
+                            ]
+                          }
+                        ]
+                      },
+                      "properties": {
+                        "self": {
+                          "type": "string",
+                          "pattern": "^([A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?/)*[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,59})?\\.lyk$"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "object",
+                        "path"
+                      ],
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "self"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "file"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "slot"
+                            ]
+                          }
+                        ]
+                      },
+                      "properties": {
+                        "object": {
+                          "type": "string",
+                          "pattern": "^lay_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                          "maxLength": 64,
+                          "toaName": "object",
+                          "toaDependency": true,
+                          "toaPrefix": "lay"
+                        },
+                        "path": {
+                          "type": "string",
+                          "pattern": "^([A-Za-z0-9]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?/)*[A-Za-z0-9]([A-Za-z0-9._\\-]{0,59})?\\.lyk$"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "file"
+                      ],
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "self"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "object"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "slot"
+                            ]
+                          }
+                        ]
+                      },
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+                          "not": {
+                            "enum": [
+                              ".",
+                              ".."
+                            ]
+                          },
+                          "toaDisclose": true
+                        },
+                        "path": {
+                          "type": "string",
+                          "pattern": "^([A-Za-z0-9]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?/)*[A-Za-z0-9]([A-Za-z0-9._\\-]{0,59})?\\.lyk$"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "slot",
+                        "path"
+                      ],
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "self"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "object"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "file"
+                            ]
+                          }
+                        ]
+                      },
+                      "properties": {
+                        "slot": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_\\-]*$"
+                        },
+                        "path": {
+                          "type": "string",
+                          "pattern": "^([A-Za-z0-9]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?/)*[A-Za-z0-9]([A-Za-z0-9._\\-]{0,59})?\\.lyk$"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                        }
+                      }
+                    },
+                    {
+                      "const": "anonymous"
+                    }
+                  ]
+                },
+                "bases": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "gds"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "path"
+            ],
+            "not": {
+              "required": [
+                "file"
+              ]
+            }
+          },
+          {
+            "required": [
+              "file",
+              "size"
+            ],
+            "not": {
+              "required": [
+                "path"
+              ]
+            }
+          }
+        ],
+        "properties": {
+          "kind": {
+            "const": "gds"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?(/[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?)*$"
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/\\\\\"\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$",
+            "not": {
+              "enum": [
+                ".",
+                ".."
+              ]
+            },
+            "toaDisclose": true
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "md5": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "tops": {
+            "type": "object",
+            "propertyNames": {
+              "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufeff]+$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ifc": {
+                  "type": "string",
+                  "pattern": "^ifc_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                  "maxLength": 64,
+                  "toaName": "object",
+                  "toaDependency": true,
+                  "toaPrefix": "ifc"
+                },
+                "ckt": {
+                  "type": "string",
+                  "pattern": "^ckt_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+                  "maxLength": 64,
+                  "toaName": "object",
+                  "toaDependency": true,
+                  "toaPrefix": "ckt"
+                }
+              }
+            }
+          },
+          "process": {
+            "type": "string",
+            "toaDisclose": true
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.0
+
+- TOA 0.3 is frozen. Chapter 20 adds `lay`, the ninth standard type.
+  Use `toa lay check` for Laylark 0.2 sources and GDS objects, `toa lay assemble`
+  to prepare a local evaluation, and `toa lay sanitize` to prepare a separate
+  draft for disclosure review. `toa ckt assemble --relative` produces portable
+  circuit inputs. The Agent Skill includes all nine type tools and a runnable
+  layout workflow.
+- **Breaking change:** `toa export rnl` writes only RNL Format 3. Use
+  `library.rnl.json` and a Format 3 reader such as `rnl` 0.7.0. Update scripts
+  that expect Format 2, its filename or its summary. Shared testbenches get
+  distinct entries for each `(tbn, dut)` pair, with isolated bindings even
+  through nested includes.
+- `toa lay export` creates a `laylark.workspace_envelope` 0.1 preview from a
+  layout run. Choose `mixed` for local files, `embed` for inline attachments
+  or `web` for inline text and HTTPS resources. Export never publishes files.
+
 ## v0.2.4
 
 This patch updates `toa` and its eight type tools. The [TOA 0.2 standard](https://true-openaccess.github.io/toa/en/spec/0.2/) and its test vectors are unchanged.

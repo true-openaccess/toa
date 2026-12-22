@@ -30,5 +30,8 @@
   "Release v0.2.3": "v0.2.3 发布页",
   "<code>toa</code> 0.2.4 exports RNL libraries": "<code>toa</code> 0.2.4 支持导出 RNL 库清单",
   "<code>toa export rnl</code> writes an RNL Format 2 manifest (<code>rnl.lib.json</code>) so local circuits, testbenches, and drafts open in place in the RNL viewer, with per-unit bindings, symbol packages, and test-plan entry points. The standard is unchanged.": "新增 <code>toa export rnl</code>，写出 RNL Format 2 库清单（<code>rnl.lib.json</code>），让本地电路、测试用例和草稿可在 RNL Viewer 中原位打开，并带齐逐单元绑定、符号包与按测试计划展开的入口。标准不变。",
-  "Release v0.2.4": "v0.2.4 发布页"
+  "Release v0.2.4": "v0.2.4 发布页",
+  "TOA 0.3 and <code>toa</code> 0.3.0": "TOA 0.3 和 <code>toa</code> 0.3.0",
+  "TOA 0.3 freezes Chapter 20, adding <code>lay</code> as the ninth standard type. <code>toa</code> 0.3.0 ships <code>toa-lay</code> (check, assemble, export, sanitize), portable <code>toa ckt assemble --relative</code>, RNL Format 3 export (<code>library.rnl.json</code>), and an updated Agent Skill with all nine type tools.": "TOA 0.3 冻结第 20 章，新增第 9 种标准类型 <code>lay</code>（版图）。<code>toa</code> 0.3.0 随附 <code>toa-lay</code>（check、assemble、export、sanitize）、便携组装 <code>toa ckt assemble --relative</code>、升级至 RNL Format 3 的导出（<code>library.rnl.json</code>）以及内置全部 9 个类型工具的新版 Agent Skill。",
+  "Release v0.3.0": "v0.3.0 发布页"
 }

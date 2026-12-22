@@ -41,7 +41,8 @@ pub(crate) fn options(prefix: &str, sub: &str) -> Option<&'static [Opt]> {
         value(None, "mode"),
         flag(None, "lang-switch"),
     ];
-    const ASSEMBLE_CKT: &[Opt] = &[value(Some('o'), "out"), flag(Some('n'), "dry-run")];
+    const ASSEMBLE_CKT: &[Opt] =
+        &[value(Some('o'), "out"), flag(Some('n'), "dry-run"), flag(None, "relative"), value(None, "format")];
     const NEW: &[Opt] = &[value(Some('o'), "out")];
     Some(match (prefix, sub) {
         ("tpl", "tests") => &[],
@@ -66,9 +67,9 @@ pub(crate) fn usage_lines(prefix: &str) -> &'static str {
              \x20                          the drafts first, so that the run may make an evidence record\n"
         }
         "ckt" => {
-            "  toa-ckt assemble CKT [-o DIR] [-n]\n\
+            "  toa-ckt assemble CKT [-o DIR] [-n] [--relative [--format spice|spectre|cdl]]\n\
              \x20                          the whole tree of the circuit as one set of netlists, renamed as 7.6 says,\n\
-             \x20                          and its toa-run.json (kind circuit)\n"
+             \x20                          and its toa-run.json (kind circuit). --relative copies the netlists with portable includes\n"
         }
         "evd" => {
             "  toa-evd new RUNDIR [-o DIR]   the draft of the record of an official run, from its toa-run.json\n\
@@ -1084,24 +1085,44 @@ fn ckt_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
         return Err(Fail::Usage("assemble takes one circuit netlist: a directory or an object name".into()));
     };
     let dry = p.has("dry-run");
+    let relative = p.has("relative");
+    let format = match p.value("format") {
+        Some(_) if !relative => return Err(Fail::Usage("--format requires --relative".into())),
+        Some("spectre") => Some(assemble::RelativeFormat::Spectre),
+        Some("spice") => Some(assemble::RelativeFormat::Spice),
+        Some("cdl") => Some(assemble::RelativeFormat::Cdl),
+        Some(_) => return Err(Fail::Usage("--format takes spice, spectre, or cdl".into())),
+        None => None,
+    };
     let (gv, mut objs) = given(ckt, "ckt", g)?;
     if name::is_draft_name(&gv.name) {
         objs.drafts = would_be(out, g, &gv.beside, &gv.name)?;
     }
-    let map = local_files(out, g);
-    let mut hashes = Hashes::new();
     let f = objs.find(&gv.name).map_err(incomplete)?;
     let dir = p
         .value("out")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("toa-runs").join(short_dir(&title_of(&f), "circuit")).join("circuit"));
-    let c = assemble::assemble_circuit(&gv.name, &mut objs, map.as_ref(), &mut hashes, &dir).map_err(Fail::Problems)?;
+    let (c, relative_format) = if relative {
+        let plan = assemble::assemble_circuit_relative(&gv.name, &mut objs, format).map_err(Fail::Problems)?;
+        (plan.circuit, Some(plan.format))
+    } else {
+        let map = local_files(out, g);
+        let c = assemble::assemble_circuit(&gv.name, &mut objs, map.as_ref(), &mut Hashes::new(), &dir)
+            .map_err(Fail::Problems)?;
+        (c, None)
+    };
     for n in &c.notices {
         out.note(n);
     }
     let prepared = rundir::prepare(&dir, "circuit").map_err(incomplete)?;
     let files: Vec<(String, Vec<u8>)> = c.written.iter().map(|(p, t)| (p.clone(), t.clone().into_bytes())).collect();
     let (fj, cj) = files_json(&c.files, &c.check_only);
+    let objects = if relative_format.is_some() {
+        Value::Array(c.objects.iter().map(|(name, object, _)| json!({"name": name, "object": object})).collect())
+    } else {
+        objects_json(&c.objects)
+    };
     let mut h = json!({
         "toa": rundir::FORMAT,
         "kind": "circuit",
@@ -1111,8 +1132,12 @@ fn ckt_assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), Fail> {
         "files": fj,
         "check_only": cj,
         "renamed": c.renamed.iter().map(|(o, a, b)| json!({"object": o, "name": a, "run": b})).collect::<Vec<_>>(),
-        "objects": objects_json(&c.objects),
+        "objects": objects,
     });
+    if let Some(format) = relative_format {
+        h["relative"] = json!(true);
+        h["format"] = json!(format.as_str());
+    }
     if !c.notices.is_empty() {
         h["notices"] = json!(c.notices);
     }

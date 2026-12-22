@@ -1,0 +1,726 @@
+{
+  "about": "Adversarial conformance fixtures for the TOA 0.3 layout type `lay`: portable relative circuit assembly (20.7), overrides and waivers (20.6), full-source C3 versus techmap projection (20.3, 20.5), and external GDS, dual-filename symlink checks, sanitize and run-directory purity (20.3, 20.6). See README.md.",
+  "relative_assembly": [
+    {
+      "id": "bidirectional-mixed-switch",
+      "scope": "complete-object",
+      "valid": true,
+      "target": "ckt_9817e7b663433ce6a4292866af3e6401fd73dab9",
+      "format": null,
+      "objects": {
+        "ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b": {
+          "ifc.yaml": "module: two\npins:\n- {name: a, kind: analog, direction: in}\n- {name: b, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: 'Two-pin block'\n"
+        },
+        "ckt_9817e7b663433ce6a4292866af3e6401fd73dab9": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: ota\nform: transistor\nfiles:\n  netlist: [ota.scs]\nuses:\n  bias_blk: ckt_b6678f0cee32f2d78b05313c7e81a6ad11274664\n",
+          "ota.scs": "subckt ota (a b)\nXB (a b) bias_blk\nends ota\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Spectre top ota calling SPICE child'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n  - ckt_b6678f0cee32f2d78b05313c7e81a6ad11274664\n"
+        },
+        "ckt_b6678f0cee32f2d78b05313c7e81a6ad11274664": {
+          "bias.sp": ".subckt bias_blk a b\nX1 a b ref_leaf\n.ends bias_blk\n",
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: bias_blk\nform: transistor\nfiles:\n  netlist: [bias.sp]\nuses:\n  ref_leaf: ckt_48732758bb238c1b24761cba36f2c250972c36dc\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'SPICE child bias calling Spectre leaf'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n  - ckt_48732758bb238c1b24761cba36f2c250972c36dc\n"
+        },
+        "ckt_48732758bb238c1b24761cba36f2c250972c36dc": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: ref_leaf\nform: transistor\nfiles:\n  netlist: [ref.scs]\n",
+          "ref.scs": "subckt ref_leaf (a b)\nR0 (a b) resistor r=2k\nends ref_leaf\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Spectre leaf ref'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n"
+        }
+      },
+      "entry_name": "input.scs",
+      "entry": "simulator lang=spectre\ninclude \"src/ckt-9817e7b663433ce6a4292866af3e6401fd73dab9/ota.scs\"\ninclude \"src/ckt-48732758bb238c1b24761cba36f2c250972c36dc/ref.scs\"\nsimulator lang=spice\n.include \"src/ckt-b6678f0cee32f2d78b05313c7e81a6ad11274664/bias.sp\"\n",
+      "rewritten": {
+        "src/ckt-9817e7b663433ce6a4292866af3e6401fd73dab9/ota.scs": "subckt ota (a b)\nXB (a b) bias_blk\nends ota\n",
+        "src/ckt-b6678f0cee32f2d78b05313c7e81a6ad11274664/bias.sp": ".subckt bias_blk a b\nX1 a b ref_leaf\n.ends bias_blk\n",
+        "src/ckt-48732758bb238c1b24761cba36f2c250972c36dc/ref.scs": "subckt ref_leaf (a b)\nR0 (a b) resistor r=2k\nends ref_leaf\n"
+      },
+      "section": "20.7",
+      "note": "Spectre top ota calls SPICE bias_blk which calls Spectre ref_leaf: top summary uses relative POSIX paths and emits simulator lang switches with .include in SPICE mode and include in Spectre mode."
+    },
+    {
+      "id": "first-file-switches-lang",
+      "scope": "complete-object",
+      "valid": true,
+      "target": "ckt_6f86c6e282a7e5b20df00d8603f2ba7535029c33",
+      "format": null,
+      "objects": {
+        "ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b": {
+          "ifc.yaml": "module: two\npins:\n- {name: a, kind: analog, direction: in}\n- {name: b, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: 'Two-pin block'\n"
+        },
+        "ckt_6f86c6e282a7e5b20df00d8603f2ba7535029c33": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: top_mix\nform: transistor\nfiles:\n  netlist: [helper.sp, top.scs]\n",
+          "helper.sp": ".subckt helper a b\nR1 a b 1k\n.ends helper\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'SPICE file first then Spectre top'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n",
+          "top.scs": "subckt top_mix (a b)\nXH (a b) helper\nends top_mix\n"
+        }
+      },
+      "entry_name": "input.scs",
+      "entry": "simulator lang=spectre\nsimulator lang=spice\n.include \"src/ckt-6f86c6e282a7e5b20df00d8603f2ba7535029c33/helper.sp\"\nsimulator lang=spectre\ninclude \"src/ckt-6f86c6e282a7e5b20df00d8603f2ba7535029c33/top.scs\"\n",
+      "rewritten": {
+        "src/ckt-6f86c6e282a7e5b20df00d8603f2ba7535029c33/helper.sp": ".subckt helper a b\nR1 a b 1k\n.ends helper\n",
+        "src/ckt-6f86c6e282a7e5b20df00d8603f2ba7535029c33/top.scs": "subckt top_mix (a b)\nXH (a b) helper\nends top_mix\n"
+      },
+      "section": "20.7",
+      "note": "The closure contains .scs so input.scs starts in spectre, and the very first file helper.sp switches to spice with .include and back to spectre with include for top.scs."
+    },
+    {
+      "id": "blackbox-capture-avoided",
+      "scope": "complete-object",
+      "valid": true,
+      "target": "ckt_ac07d074005ad16d50fdaba13722d6089c576ed6",
+      "format": null,
+      "objects": {
+        "ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b": {
+          "ifc.yaml": "module: two\npins:\n- {name: a, kind: analog, direction: in}\n- {name: b, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: 'Two-pin block'\n"
+        },
+        "ckt_ac07d074005ad16d50fdaba13722d6089c576ed6": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: top_bb\nform: transistor\nfiles:\n  netlist: [top.scs]\nuses:\n  AMP: ckt_95051a124c887e733bbf74a57cab858eb5bde6c1\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Spectre top with black-box amp and SPICE child AMP'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n  - ckt_95051a124c887e733bbf74a57cab858eb5bde6c1\n",
+          "top.scs": "subckt top_bb (a b)\nXBB (a mid) amp\nXSUB (mid b) AMP\nends top_bb\n"
+        },
+        "ckt_95051a124c887e733bbf74a57cab858eb5bde6c1": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: AMP\nform: transistor\nfiles:\n  netlist: [sub.sp]\n",
+          "sub.sp": ".subckt AMP a b\nR1 a b 5k\n.ends AMP\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'SPICE subcircuit AMP'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n"
+        }
+      },
+      "entry_name": "input.scs",
+      "entry": "simulator lang=spectre\ninclude \"src/ckt-ac07d074005ad16d50fdaba13722d6089c576ed6/top.scs\"\nsimulator lang=spice\n.include \"src/ckt-95051a124c887e733bbf74a57cab858eb5bde6c1/sub.sp\"\n",
+      "rewritten": {
+        "src/ckt-ac07d074005ad16d50fdaba13722d6089c576ed6/top.scs": "subckt top_bb (a b)\nXBB (a mid) amp\nXSUB (mid b) amp__95051a12\nends top_bb\n",
+        "src/ckt-95051a124c887e733bbf74a57cab858eb5bde6c1/sub.sp": ".subckt amp__95051a12 a b\nR1 a b 5k\n.ends amp__95051a12\n"
+      },
+      "section": "20.7",
+      "note": "SPICE subcircuit AMP folds to lowercase amp in Laylark and would capture Spectre black-box instance amp if unrenamed; pre-rewrite all-instance classification renames SPICE AMP to amp__<8hex>, rewrites the cross-dialect Spectre caller XSUB to amp__<8hex>, and preserves black-box XBB -> amp."
+    },
+    {
+      "id": "spectre-include-inc-inherits-lang",
+      "scope": "complete-object",
+      "valid": true,
+      "target": "ckt_d6bea233083cccb6ed31b6c1f1402c8b10249e16",
+      "format": "spectre",
+      "objects": {
+        "ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b": {
+          "ifc.yaml": "module: two\npins:\n- {name: a, kind: analog, direction: in}\n- {name: b, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: 'Two-pin block'\n"
+        },
+        "ckt_d6bea233083cccb6ed31b6c1f1402c8b10249e16": {
+          "cells.inc": "subckt helper_inc (a b)\nX0 (a b) amp_pdk\nends helper_inc\n",
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: top_inc\nform: transistor\nfiles:\n  netlist: [top.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Spectre file internally including .inc without lang switch'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n",
+          "top.scs": "include \"cells.inc\"\nsubckt top_inc (a b)\nX1 (a b) amp_pdk\nends top_inc\n"
+        }
+      },
+      "inherited_dialect_of_inc": "spectre",
+      "section": "13.2, 20.7",
+      "note": "In top.scs, internal include \"cells.inc\" without simulator lang= inherits spectre case-sensitivity rather than resetting to spice by the .inc extension; per 13.2, only top.scs is listed in files.netlist."
+    },
+    {
+      "id": "stop-top-subckt-case-mismatch",
+      "scope": "complete-object",
+      "valid": false,
+      "stops": "top-case",
+      "target": "ckt_6cd4504af65c8776d0f666bf4d90a8cd8b4331d1",
+      "format": "spectre",
+      "objects": {
+        "ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b": {
+          "ifc.yaml": "module: two\npins:\n- {name: a, kind: analog, direction: in}\n- {name: b, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: 'Two-pin block'\n"
+        },
+        "ckt_6cd4504af65c8776d0f666bf4d90a8cd8b4331d1": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: ota\nform: transistor\nfiles:\n  netlist: [ota.scs]\n",
+          "ota.scs": "subckt OTA (a b)\nR1 (a b) resistor r=1k\nends OTA\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Spectre top subckt case mismatch'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n"
+        }
+      },
+      "section": "20.7",
+      "note": "Under spectre and cdl, ckt.yaml subckt ('ota') must match the subcircuit definition ('OTA') with exact case."
+    },
+    {
+      "id": "stop-verilog-a-rejected",
+      "scope": "complete-object",
+      "valid": false,
+      "stops": "language",
+      "target": "ckt_63a6b7b542963c820d43d1f07f26a9aa5a2658fe",
+      "format": null,
+      "objects": {
+        "ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b": {
+          "ifc.yaml": "module: two\npins:\n- {name: a, kind: analog, direction: in}\n- {name: b, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: 'Two-pin block'\n"
+        },
+        "ckt_63a6b7b542963c820d43d1f07f26a9aa5a2658fe": {
+          "amp.scs": "subckt amp_va (a b)\nG1 (a b) gain\nends amp_va\n",
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: amp_va\nform: mixed\nfiles:\n  netlist: [amp.scs, gain.va]\n",
+          "gain.va": "module gain(a, b);\ninout a, b;\nendmodule\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Circuit with Verilog-A'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n"
+        }
+      },
+      "section": "20.7",
+      "note": "Any .va, .vams, .v or .sv file in the reachable netlist closure fails portable relative assembly immediately."
+    },
+    {
+      "id": "cdl-explicit-valid",
+      "scope": "complete-object",
+      "valid": true,
+      "target": "ckt_99e514681700ce8dfcab4050a74f281c94746149",
+      "format": "cdl",
+      "objects": {
+        "ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b": {
+          "ifc.yaml": "module: two\npins:\n- {name: a, kind: analog, direction: in}\n- {name: b, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: 'Two-pin block'\n"
+        },
+        "ckt_99e514681700ce8dfcab4050a74f281c94746149": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: OTA_CORE\nform: transistor\nfiles:\n  netlist: [ota.cdl]\n",
+          "ota.cdl": ".SUBCKT OTA_CORE a b\nRR1 a b 1k\n.ENDS OTA_CORE\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Pure CDL hierarchy'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n"
+        }
+      },
+      "entry_name": "input.cdl",
+      "entry": "* TOA portable CDL\n.include \"src/ckt-99e514681700ce8dfcab4050a74f281c94746149/ota.cdl\"\n",
+      "rewritten": {
+        "src/ckt-99e514681700ce8dfcab4050a74f281c94746149/ota.cdl": ".SUBCKT OTA_CORE a b\nRR1 a b 1k\n.ENDS OTA_CORE\n"
+      },
+      "section": "20.7",
+      "note": "Explicit format: cdl on a pure CDL closure writes input.cdl without simulator lang statements and checks exact-case top subckt OTA_CORE."
+    },
+    {
+      "id": "stop-cdl-rejects-scs-or-lang-switch",
+      "scope": "complete-object",
+      "valid": false,
+      "stops": "format-cdl",
+      "target": "ckt_9817e7b663433ce6a4292866af3e6401fd73dab9",
+      "format": "cdl",
+      "objects": {
+        "ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b": {
+          "ifc.yaml": "module: two\npins:\n- {name: a, kind: analog, direction: in}\n- {name: b, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: 'Two-pin block'\n"
+        },
+        "ckt_9817e7b663433ce6a4292866af3e6401fd73dab9": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: ota\nform: transistor\nfiles:\n  netlist: [ota.scs]\nuses:\n  bias_blk: ckt_b6678f0cee32f2d78b05313c7e81a6ad11274664\n",
+          "ota.scs": "subckt ota (a b)\nXB (a b) bias_blk\nends ota\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Spectre top ota calling SPICE child'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n  - ckt_b6678f0cee32f2d78b05313c7e81a6ad11274664\n"
+        },
+        "ckt_b6678f0cee32f2d78b05313c7e81a6ad11274664": {
+          "bias.sp": ".subckt bias_blk a b\nX1 a b ref_leaf\n.ends bias_blk\n",
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: bias_blk\nform: transistor\nfiles:\n  netlist: [bias.sp]\nuses:\n  ref_leaf: ckt_48732758bb238c1b24761cba36f2c250972c36dc\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'SPICE child bias calling Spectre leaf'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n  - ckt_48732758bb238c1b24761cba36f2c250972c36dc\n"
+        },
+        "ckt_48732758bb238c1b24761cba36f2c250972c36dc": {
+          "ckt.yaml": "ifc: ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\nsubckt: ref_leaf\nform: transistor\nfiles:\n  netlist: [ref.scs]\n",
+          "ref.scs": "subckt ref_leaf (a b)\nR0 (a b) resistor r=2k\nends ref_leaf\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: 'Spectre leaf ref'\ndependencies:\n  toa:\n  - ifc_cc18c03d3f491f245af97cdf6ee3d33e871ba54b\n"
+        }
+      },
+      "section": "20.7",
+      "note": "Explicit format: cdl fails if any .scs file or simulator lang statement appears in the reachable closure."
+    }
+  ],
+  "overrides_and_waivers": [
+    {
+      "id": "precedence-and-multi-file-merge",
+      "scope": "static-snippet",
+      "valid": true,
+      "objects": {
+        "lay_39449d268acece5e6665e6e5b62c27d3fc62b284": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  std.lyk:StdCmos: {tech: StdCmos}\ntechmap:\n  StdCmos: {abstract: true, source: {self: std.lyk}, bases: [BaseTech]}\n",
+          "src/std.lyk": "from __future__ import laylark_0_2\n@abstract\nclass StdCmos(BaseTech):\n    pass\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Base StdCmos interface'\n"
+        },
+        "lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  std: lay_39449d268acece5e6665e6e5b62c27d3fc62b284\nclasses:\n  sky_a.lyk:SkyA: {tech: SkyA}\ntechmap:\n  SkyA: {abstract: false, source: {self: sky_a.lyk}, bases: [StdCmos]}\n  StdCmos: {abstract: true, source: {object: lay_39449d268acece5e6665e6e5b62c27d3fc62b284, path: std.lyk}, bases: [BaseTech]}\n",
+          "src/sky_a.lyk": "from __future__ import laylark_0_2\nload(\"@std/std.lyk\", \"StdCmos\")\nclass SkyA(StdCmos):\n    dbu = 0.001\n    grid = 0.005\n    @cell(name=\"rule_method\")\n    def RuleMethod(self):\n        m1 = layer(1, 0)\n        place(box((0, 0), (1, 1)), layer=m1)\n        assert_width(m1, 0.2, name=\"width\")\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Concrete process SkyA'\ndependencies:\n  toa:\n  - lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n"
+        },
+        "lay_d33cfa69113d0385f283b47879fd4e39ed922f7b": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  std: lay_39449d268acece5e6665e6e5b62c27d3fc62b284\nclasses:\n  sky_b.lyk:SkyB: {tech: SkyB}\ntechmap:\n  SkyB: {abstract: false, source: {self: sky_b.lyk}, bases: [StdCmos]}\n  StdCmos: {abstract: true, source: {object: lay_39449d268acece5e6665e6e5b62c27d3fc62b284, path: std.lyk}, bases: [BaseTech]}\n",
+          "src/sky_b.lyk": "from __future__ import laylark_0_2\nload(\"@std/std.lyk\", \"StdCmos\")\nclass SkyB(StdCmos):\n    dbu = 0.001\n    grid = 0.005\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Concrete process SkyB'\ndependencies:\n  toa:\n  - lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n"
+        }
+      },
+      "cli_overrides": [
+        "StdCmos=lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1:sky_a.lyk:SkyA",
+        "lay_sub:StdCmos=lay_d33cfa69113d0385f283b47879fd4e39ed922f7b:sky_b.lyk:SkyB"
+      ],
+      "expected_load_overrides": [
+        {
+          "caller_root": "lay_top",
+          "from_path": "@std/std.lyk",
+          "from_symbol": "StdCmos",
+          "to_root": "lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1",
+          "to_path": "sky_a.lyk",
+          "to_symbol": "SkyA"
+        },
+        {
+          "caller_root": "lay_sub",
+          "from_path": "@std/std.lyk",
+          "from_symbol": "StdCmos",
+          "to_root": "lay_d33cfa69113d0385f283b47879fd4e39ed922f7b",
+          "to_path": "sky_b.lyk",
+          "to_symbol": "SkyB"
+        }
+      ],
+      "section": "20.6",
+      "note": "Partial static-assertion scenario: multiple files in lay_top hitting the same whole-tree --override merge into one root-level 4-tuple, while explicit lay_sub:StdCmos=... replaces the whole-tree expansion on lay_sub."
+    },
+    {
+      "id": "stop-same-level-override-conflict",
+      "scope": "static-snippet",
+      "valid": false,
+      "stops": "override-conflict",
+      "cli_overrides": [
+        "StdCmos=lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1:sky_a.lyk:SkyA",
+        "StdCmosAlias=lay_d33cfa69113d0385f283b47879fd4e39ed922f7b:sky_b.lyk:SkyB"
+      ],
+      "section": "20.6",
+      "note": "Partial static-assertion scenario: two whole-tree --override rules whose facade re-export chains resolve to the same defining class identity fail immediately."
+    },
+    {
+      "id": "stop-raw-override-4tuple-conflict",
+      "scope": "static-snippet",
+      "valid": false,
+      "stops": "override-conflict",
+      "cli_overrides": [
+        "lay_top:StdCmos=lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1:sky_a.lyk:SkyA"
+      ],
+      "cli_raw_overrides": [
+        "lay_top::@std/std.lyk:StdCmos=lay_d33cfa69113d0385f283b47879fd4e39ed922f7b:sky_b.lyk:SkyB"
+      ],
+      "section": "20.6",
+      "note": "Partial static-assertion scenario: --raw-override colliding on the exact 4-tuple (lay_top, null, '@std/std.lyk', 'StdCmos') with an expanded --override fails."
+    },
+    {
+      "id": "file-level-exemption-to-original",
+      "scope": "static-snippet",
+      "valid": true,
+      "raw_overrides": [
+        {
+          "caller_root": "lay_7777777777777777777777777777777777777777",
+          "from_path": "./iface.lyk",
+          "from_symbol": "StdIface",
+          "to_root": "lay_6666666666666666666666666666666666666666",
+          "to_path": "new_iface.lyk",
+          "to_symbol": "NewIface"
+        },
+        {
+          "caller_root": "lay_7777777777777777777777777777777777777777",
+          "caller_file": "keep_orig.lyk",
+          "from_path": "./iface.lyk",
+          "from_symbol": "StdIface",
+          "to_root": "lay_7777777777777777777777777777777777777777",
+          "to_path": "iface.lyk",
+          "to_symbol": "StdIface"
+        }
+      ],
+      "section": "20.6",
+      "note": "Partial static-assertion scenario: root-level (caller_file omitted) and file-level (caller_file: 'keep_orig.lyk') rules have distinct 4-tuples and coexist validly, allowing file-level exemption back to the original target."
+    },
+    {
+      "id": "multi-slot-same-origin-and-exclude-target-tree",
+      "scope": "static-snippet",
+      "valid": true,
+      "objects": {
+        "lay_39449d268acece5e6665e6e5b62c27d3fc62b284": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  std.lyk:StdCmos: {tech: StdCmos}\ntechmap:\n  StdCmos: {abstract: true, source: {self: std.lyk}, bases: [BaseTech]}\n",
+          "src/std.lyk": "from __future__ import laylark_0_2\n@abstract\nclass StdCmos(BaseTech):\n    pass\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Base StdCmos interface'\n"
+        },
+        "lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  std: lay_39449d268acece5e6665e6e5b62c27d3fc62b284\nclasses:\n  sky_a.lyk:SkyA: {tech: SkyA}\ntechmap:\n  SkyA: {abstract: false, source: {self: sky_a.lyk}, bases: [StdCmos]}\n  StdCmos: {abstract: true, source: {object: lay_39449d268acece5e6665e6e5b62c27d3fc62b284, path: std.lyk}, bases: [BaseTech]}\n",
+          "src/sky_a.lyk": "from __future__ import laylark_0_2\nload(\"@std/std.lyk\", \"StdCmos\")\nclass SkyA(StdCmos):\n    dbu = 0.001\n    grid = 0.005\n    @cell(name=\"rule_method\")\n    def RuleMethod(self):\n        m1 = layer(1, 0)\n        place(box((0, 0), (1, 1)), layer=m1)\n        assert_width(m1, 0.2, name=\"width\")\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Concrete process SkyA'\ndependencies:\n  toa:\n  - lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n"
+        }
+      },
+      "pre_override_roots": [
+        "lay_top",
+        "lay_39449d268acece5e6665e6e5b62c27d3fc62b284"
+      ],
+      "newly_introduced_override_roots": [
+        "lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1"
+      ],
+      "expected_rewritten_slots_in_lay_top": [
+        "@std_a/std.lyk",
+        "@std_b/std.lyk"
+      ],
+      "override_applied_inside_lay_impl_a": false,
+      "section": "20.6",
+      "note": "Partial static-assertion scenario: both @std_a and @std_b mounted to lay_std in lay_top are rewritten, while newly introduced target root lay_impl_a (which itself loads @std/std.lyk:StdCmos) is excluded from the scan domain to prevent a self-referential E4-5 cycle."
+    },
+    {
+      "id": "waiver-override-before-mount",
+      "scope": "static-snippet",
+      "valid": true,
+      "source_snippet": "from __future__ import laylark_0_2\nload(\"@pdk/tech.lyk\", \"TargetPdk\")\n@cell(name=\"wrap\", tech=TargetPdk)\ndef WRAP():\n    waiver(reason=\"verified\", target=\"@pdk/tech.lyk:TargetPdk.RuleMethod:width\")\n",
+      "unmounted_slots": [
+        "pdk"
+      ],
+      "cli_overrides": [
+        "TargetPdk=lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1:sky_a.lyk:SkyA"
+      ],
+      "expected_load_overrides": [
+        {
+          "caller_root": "lay_top",
+          "from_path": "@pdk/tech.lyk",
+          "from_symbol": "TargetPdk",
+          "to_root": "lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1",
+          "to_path": "sky_a.lyk",
+          "to_symbol": "SkyA"
+        }
+      ],
+      "section": "20.6",
+      "note": "Partial static-assertion snippet: load_overrides takes precedence over mounts for both load and static waiver(reason='verified', target='@pdk/tech.lyk:TargetPdk.RuleMethod:width') inside an active @cell, preserving .RuleMethod and :width and succeeding without --mount pdk=..."
+    },
+    {
+      "id": "stop-partial-unmounted-load",
+      "scope": "static-snippet",
+      "valid": false,
+      "stops": "unmounted-slot",
+      "source_snippet": "from __future__ import laylark_0_2\nload(\"@pdk/tech.lyk\", \"TargetPdk\", \"OtherHelper\")\n",
+      "unmounted_slots": [
+        "pdk"
+      ],
+      "cli_overrides": [
+        "TargetPdk=lay_868a3c9a8bfeb9efce447a39c61e1342ccc1e3e1:sky_a.lyk:SkyA"
+      ],
+      "section": "20.6",
+      "note": "Partial static-assertion snippet: in a multi-symbol load from an unmounted slot, overriding TargetPdk leaves sibling OtherHelper unoverridden on @pdk, failing preflight (E4-9)."
+    },
+    {
+      "id": "stop-dynamic-waiver-unmounted-external",
+      "scope": "static-snippet",
+      "valid": false,
+      "stops": "dynamic-waiver",
+      "source_snippet": "from __future__ import laylark_0_2\ndef apply_w(t):\n    waiver(reason=\"dynamic\", target=t)\n@cell(name=\"wrap\", tech=BaseTech)\ndef WRAP(t):\n    apply_w(t)\n",
+      "unmounted_slots": [
+        "pdk"
+      ],
+      "section": "20.6",
+      "note": "Partial static-assertion snippet: a non-literal dynamic waiver(reason='dynamic', target=t) inside an active @cell helper triggers conservative fallback requiring all external slots in uses to be mounted (or explicitly waived)."
+    }
+  ],
+  "c3_and_projection": [
+    {
+      "id": "full-source-fails-c3-while-projection-looks-valid",
+      "scope": "static-check-object",
+      "target": "lay_b37da1c52b8ee6282dc64f055d9e0e8143d9eedb",
+      "objects": {
+        "lay_b37da1c52b8ee6282dc64f055d9e0e8143d9eedb": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  diamond.lyk:D: {tech: D}\ntechmap:\n  A: {abstract: true, source: {self: diamond.lyk}, bases: [BaseTech]}\n  B: {abstract: true, source: {self: diamond.lyk}, bases: [A]}\n  C: {abstract: true, source: {self: diamond.lyk}, bases: [A]}\n  D: {abstract: false, source: {self: diamond.lyk}, bases: [B, C]}\n",
+          "src/diamond.lyk": "from __future__ import laylark_0_2\nclass M:\n    pass\n@abstract\nclass A(BaseTech):\n    pass\n@abstract\nclass B(A, M):\n    pass\n@abstract\nclass C(M, A):\n    pass\nclass D(B, C):\n    dbu = 0.001\n    grid = 0.005\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Diamond where techmap projection hides plain mixin C3 conflict'\n"
+        }
+      },
+      "projection_looks_linearizable": true,
+      "full_source_readable": true,
+      "c3_result": "error",
+      "valid_content": false,
+      "section": "20.3, 20.5",
+      "note": "In techmap, B([A]), C([A]), D([B, C]) looks linearizable, but in diamond.lyk plain mixin M reverses order between B(A, M) and C(M, A), failing C3 (E3-9)."
+    },
+    {
+      "id": "projection-only-reports-unchecked-not-c3-verdict",
+      "scope": "static-check-object",
+      "target": "lay_5bfa4b65f2cf600943291d5c903f632c722fa071",
+      "objects": {
+        "lay_39449d268acece5e6665e6e5b62c27d3fc62b284": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  std.lyk:StdCmos: {tech: StdCmos}\ntechmap:\n  StdCmos: {abstract: true, source: {self: std.lyk}, bases: [BaseTech]}\n",
+          "src/std.lyk": "from __future__ import laylark_0_2\n@abstract\nclass StdCmos(BaseTech):\n    pass\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Base StdCmos interface'\n"
+        },
+        "lay_5bfa4b65f2cf600943291d5c903f632c722fa071": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  pdk: external\nentries:\n  main.lyk:main: {tech: TargetPdk}\ntechmap:\n  TargetPdk: {abstract: false, source: {slot: pdk, path: tech.lyk}, bases: [AnonMid]}\n  AnonMid: {abstract: true, source: anonymous, bases: [StdCmos]}\n  StdCmos: {abstract: true, source: {object: lay_39449d268acece5e6665e6e5b62c27d3fc62b284, path: std.lyk}, bases: [BaseTech]}\n",
+          "src/main.lyk": "from __future__ import laylark_0_2\nload(\"@pdk/tech.lyk\", \"TargetPdk\")\n@cell(name=\"unit\", tech=BaseTech)\ndef _UNIT():\n    place(box((0, 0), (1, 1)), layer=layer(1, 0))\n@entry(tech=TargetPdk, dbu=0.001, grid=0.005)\ndef main():\n    place(_UNIT())\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Projection with anonymous ancestor reports unchecked C3'\ndependencies:\n  toa:\n  - lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n"
+        }
+      },
+      "full_source_readable": false,
+      "c3_result": "unchecked",
+      "valid_content": true,
+      "section": "20.3, 20.5",
+      "note": "When anonymous or unmounted external nodes leave the full source class graph incomplete, tools record unchecked rather than asserting C3 pass or fail from techmap."
+    },
+    {
+      "id": "class-body-cell-method-in-basetech-allowed",
+      "scope": "complete-object",
+      "target": "lay_62c636529cf6a999e7d0518259f64d94c28ea9f9",
+      "objects": {
+        "lay_62c636529cf6a999e7d0518259f64d94c28ea9f9": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  pdk.lyk:MyPdk: {tech: MyPdk}\ntechmap:\n  MyPdk: {abstract: false, source: {self: pdk.lyk}, bases: [BaseTech]}\n",
+          "src/pdk.lyk": "from __future__ import laylark_0_2\nclass MyPdk(BaseTech):\n    dbu = 0.001\n    grid = 0.005\n    @cell(name=\"via_stack\")\n    def via_stack(self):\n        place(box((0, 0), (1, 1)), layer=layer(1, 0))\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'BaseTech file with class-body @cell method'\n"
+        }
+      },
+      "valid_content": true,
+      "section": "20.5",
+      "note": "Complete Laylark 0.2 concrete BaseTech class (with required dbu and grid) defining a class-body @cell method via_stack: not a module-top @cell function, passes check item 9."
+    },
+    {
+      "id": "stop-module-top-cell-with-traced-basetech-subclass",
+      "scope": "static-check-object",
+      "target": "lay_cdd9f23514b673356995dad287f6c6453a8e8b5b",
+      "objects": {
+        "lay_39449d268acece5e6665e6e5b62c27d3fc62b284": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  std.lyk:StdCmos: {tech: StdCmos}\ntechmap:\n  StdCmos: {abstract: true, source: {self: std.lyk}, bases: [BaseTech]}\n",
+          "src/std.lyk": "from __future__ import laylark_0_2\n@abstract\nclass StdCmos(BaseTech):\n    pass\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Base StdCmos interface'\n"
+        },
+        "lay_cdd9f23514b673356995dad287f6c6453a8e8b5b": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  std: lay_39449d268acece5e6665e6e5b62c27d3fc62b284\ncells:\n  bad.lyk:INV: {tech: LocalTech}\ntechmap:\n  LocalTech: {abstract: false, source: {self: bad.lyk}, bases: [StdCmos]}\n  StdCmos: {abstract: true, source: {object: lay_39449d268acece5e6665e6e5b62c27d3fc62b284, path: std.lyk}, bases: [BaseTech]}\n",
+          "src/bad.lyk": "from __future__ import laylark_0_2\nload(\"@std/std.lyk\", \"StdCmos\")\nclass LocalTech(StdCmos):\n    dbu = 0.001\n    grid = 0.005\n@cell(name=\"inv\", tech=LocalTech)\ndef INV():\n    place(box((0, 0), (1, 1)), layer=layer(1, 0))\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Module-top @cell file embedding BaseTech subclass'\ndependencies:\n  toa:\n  - lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n"
+        }
+      },
+      "valid_content": false,
+      "section": "20.5",
+      "note": "bad.lyk has a module-top @cell INV and defines LocalTech inheriting imported StdCmos (traced via lay_std techmap to BaseTech), failing check item 9."
+    }
+  ],
+  "external_files_sanitize_and_purity": [
+    {
+      "id": "unselected-entry-private-gds-skipped",
+      "scope": "complete-object",
+      "valid": true,
+      "target": "lay_d50523d48d6a654427c2b9c790d9e3ee8b5a3807",
+      "selected_entry": "pub.lyk:main",
+      "objects": {
+        "lay_d50523d48d6a654427c2b9c790d9e3ee8b5a3807": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\ngds:\n  macros/secret.gds: {file: secret.gds, size: 1024}\nclasses:\n  local_pdk.lyk:LocalPdk: {tech: LocalPdk}\nentries:\n  pub.lyk:main: {tech: LocalPdk}\n  priv.lyk:tapeout: {tech: LocalPdk}\ntechmap:\n  LocalPdk: {abstract: false, source: {self: local_pdk.lyk}, bases: [BaseTech]}\n",
+          "src/local_pdk.lyk": "from __future__ import laylark_0_2\nclass LocalPdk(BaseTech):\n    dbu = 0.001\n    grid = 0.005\n    @cell(name=\"unit\")\n    def UNIT(self):\n        place(box((0, 0), (1, 1)), layer=layer(1, 0))\n",
+          "src/priv.lyk": "from __future__ import laylark_0_2\nload(\"./local_pdk.lyk\", \"LocalPdk\")\n@entry(tech=LocalPdk, dbu=0.001, grid=0.005)\ndef tapeout():\n    place(gds_file(\"macros/secret.gds\"))\n",
+          "src/pub.lyk": "from __future__ import laylark_0_2\nload(\"./local_pdk.lyk\", \"LocalPdk\")\n@entry(tech=LocalPdk, dbu=0.001, grid=0.005)\ndef main():\n    place(LocalPdk.UNIT())\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Two entries where only tapeout uses private GDS'\ndependencies:\n  file:\n  - {file: secret.gds, sha256: '3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}\n"
+        }
+      },
+      "staged_gds": [],
+      "section": "20.6",
+      "note": "Complete Laylark 0.2 object (LocalPdk split into local_pdk.lyk with dbu/grid): pub.lyk uses no gds_file calls (and no aliasing), so assembling pub.lyk:main prunes priv.lyk's secret.gds on demand."
+    },
+    {
+      "id": "stop-aliased-gds-file-conservative-fallback",
+      "scope": "static-snippet",
+      "valid": false,
+      "stops": "conservative-gds",
+      "source_snippet": "from __future__ import laylark_0_2\nread_macro = gds_file\n",
+      "declared_gds": {
+        "macros/secret.gds": {
+          "file": "secret.gds",
+          "size": 1024
+        }
+      },
+      "missing_local_files": [
+        "secret.gds"
+      ],
+      "section": "20.6",
+      "note": "Partial static-assertion snippet: aliasing gds_file prevents static pruning and forces conservative staging and byte verification of every declared gds: entry."
+    },
+    {
+      "id": "stop-undeclared-gds-cross-root-isolation",
+      "scope": "static-snippet",
+      "valid": false,
+      "stops": "undeclared-gds-shadow",
+      "root_a_staged_gds": [
+        "macro.gds"
+      ],
+      "root_b_undeclared_literal_call": "gds_file(\"macro.gds\")",
+      "present_in_root_b_src": false,
+      "section": "20.6",
+      "note": "Partial static-assertion scenario: Root B calls gds_file('macro.gds') neither present in Root B's caller directory nor declared in Root B's gds:; assembly blocks it from silently reading Root A's staged DIR/gds/macro.gds."
+    },
+    {
+      "id": "stop-single-source-gds-byte-mismatch",
+      "scope": "assembly-fixture",
+      "valid": false,
+      "stops": "gds-fingerprint",
+      "target": "lay_d50523d48d6a654427c2b9c790d9e3ee8b5a3807",
+      "selected_entry": "priv.lyk:tapeout",
+      "objects": {
+        "lay_d50523d48d6a654427c2b9c790d9e3ee8b5a3807": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\ngds:\n  macros/secret.gds: {file: secret.gds, size: 1024}\nclasses:\n  local_pdk.lyk:LocalPdk: {tech: LocalPdk}\nentries:\n  pub.lyk:main: {tech: LocalPdk}\n  priv.lyk:tapeout: {tech: LocalPdk}\ntechmap:\n  LocalPdk: {abstract: false, source: {self: local_pdk.lyk}, bases: [BaseTech]}\n",
+          "src/local_pdk.lyk": "from __future__ import laylark_0_2\nclass LocalPdk(BaseTech):\n    dbu = 0.001\n    grid = 0.005\n    @cell(name=\"unit\")\n    def UNIT(self):\n        place(box((0, 0), (1, 1)), layer=layer(1, 0))\n",
+          "src/priv.lyk": "from __future__ import laylark_0_2\nload(\"./local_pdk.lyk\", \"LocalPdk\")\n@entry(tech=LocalPdk, dbu=0.001, grid=0.005)\ndef tapeout():\n    place(gds_file(\"macros/secret.gds\"))\n",
+          "src/pub.lyk": "from __future__ import laylark_0_2\nload(\"./local_pdk.lyk\", \"LocalPdk\")\n@entry(tech=LocalPdk, dbu=0.001, grid=0.005)\ndef main():\n    place(LocalPdk.UNIT())\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Two entries where only tapeout uses private GDS'\ndependencies:\n  file:\n  - {file: secret.gds, sha256: '3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}\n"
+        }
+      },
+      "local_file_bytes": {
+        "secret.gds": {
+          "size": 1024,
+          "sha256": "9f1ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "section": "20.6",
+      "note": "Even a single-source external GDS file must verify actual bytes against size, sha256 and md5."
+    },
+    {
+      "id": "stop-symlink-renamed-secondary-lyk",
+      "scope": "assembly-fixture",
+      "valid": false,
+      "stops": "secondary-file-fingerprint",
+      "target": "lay_10e32698f635ebcc576eda36c82968d67d87fd44",
+      "objects": {
+        "lay_39449d268acece5e6665e6e5b62c27d3fc62b284": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  std.lyk:StdCmos: {tech: StdCmos}\ntechmap:\n  StdCmos: {abstract: true, source: {self: std.lyk}, bases: [BaseTech]}\n",
+          "src/std.lyk": "from __future__ import laylark_0_2\n@abstract\nclass StdCmos(BaseTech):\n    pass\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Base StdCmos interface'\n"
+        },
+        "lay_10e32698f635ebcc576eda36c82968d67d87fd44": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  std: lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n  pdk: {file: pdk_tech.lyk}\nentries:\n  pub.lyk:main: {tech: FoundryPdk}\n  tapeout.lyk:full: {tech: FoundryPdk}\ntechmap:\n  FoundryPdk: {abstract: false, source: {file: pdk_tech.lyk, path: pdk_tech.lyk}, bases: [StdCmos]}\n  StdCmos: {abstract: true, source: {object: lay_39449d268acece5e6665e6e5b62c27d3fc62b284, path: std.lyk}, bases: [BaseTech]}\n",
+          "src/pub.lyk": "from __future__ import laylark_0_2\nload(\"@pdk/pdk_tech.lyk\", \"FoundryPdk\")\n@cell(name=\"unit\", tech=BaseTech)\ndef _UNIT():\n    place(box((0, 0), (1, 1)), layer=layer(1, 0))\n@entry(tech=FoundryPdk, dbu=0.001, grid=0.005)\ndef main():\n    place(_UNIT())\n",
+          "src/tapeout.lyk": "from __future__ import laylark_0_2\nload(\"@pdk/pdk_tech.lyk\", \"FoundryPdk\")\n@cell(name=\"full\", tech=BaseTech)\ndef _FULL():\n    place(box((0, 0), (2, 2)), layer=layer(1, 0))\n@entry(tech=FoundryPdk, dbu=0.001, grid=0.005)\ndef full():\n    place(_FULL())\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Mode A internal layout with secondary PDK file'\ndependencies:\n  toa:\n  - lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n  file:\n  - {file: pdk_tech.lyk, sha256: '3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}\n  - {file: layers.lyk, sha256: '9f1ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}\n"
+        }
+      },
+      "mount_dir_files": {
+        "pdk_tech.lyk": {
+          "load_request": "./layers-v2.lyk",
+          "sha256": "3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "layers-v2.lyk": {
+          "symlink_to": "layers.lyk"
+        },
+        "layers.lyk": {
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "section": "20.6",
+      "note": "pdk_tech.lyk loads ./layers-v2.lyk which resolves via symlink to layers.lyk; post-symlink reverse matching hits dependencies.file 'layers.lyk' and catches the tampered SHA-256."
+    },
+    {
+      "id": "secondary-lyk-external-file-line-matching-bytes",
+      "scope": "assembly-fixture",
+      "valid": true,
+      "target": "lay_10e32698f635ebcc576eda36c82968d67d87fd44",
+      "objects": {
+        "lay_39449d268acece5e6665e6e5b62c27d3fc62b284": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  std.lyk:StdCmos: {tech: StdCmos}\ntechmap:\n  StdCmos: {abstract: true, source: {self: std.lyk}, bases: [BaseTech]}\n",
+          "src/std.lyk": "from __future__ import laylark_0_2\n@abstract\nclass StdCmos(BaseTech):\n    pass\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Base StdCmos interface'\n"
+        },
+        "lay_10e32698f635ebcc576eda36c82968d67d87fd44": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  std: lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n  pdk: {file: pdk_tech.lyk}\nentries:\n  pub.lyk:main: {tech: FoundryPdk}\n  tapeout.lyk:full: {tech: FoundryPdk}\ntechmap:\n  FoundryPdk: {abstract: false, source: {file: pdk_tech.lyk, path: pdk_tech.lyk}, bases: [StdCmos]}\n  StdCmos: {abstract: true, source: {object: lay_39449d268acece5e6665e6e5b62c27d3fc62b284, path: std.lyk}, bases: [BaseTech]}\n",
+          "src/pub.lyk": "from __future__ import laylark_0_2\nload(\"@pdk/pdk_tech.lyk\", \"FoundryPdk\")\n@cell(name=\"unit\", tech=BaseTech)\ndef _UNIT():\n    place(box((0, 0), (1, 1)), layer=layer(1, 0))\n@entry(tech=FoundryPdk, dbu=0.001, grid=0.005)\ndef main():\n    place(_UNIT())\n",
+          "src/tapeout.lyk": "from __future__ import laylark_0_2\nload(\"@pdk/pdk_tech.lyk\", \"FoundryPdk\")\n@cell(name=\"full\", tech=BaseTech)\ndef _FULL():\n    place(box((0, 0), (2, 2)), layer=layer(1, 0))\n@entry(tech=FoundryPdk, dbu=0.001, grid=0.005)\ndef full():\n    place(_FULL())\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Mode A internal layout with secondary PDK file'\ndependencies:\n  toa:\n  - lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n  file:\n  - {file: pdk_tech.lyk, sha256: '3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}\n  - {file: layers.lyk, sha256: '9f1ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}\n"
+        }
+      },
+      "mount_dir_files": {
+        "pdk_tech.lyk": {
+          "load_request": "./layers.lyk",
+          "sha256": "3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "layers.lyk": {
+          "sha256": "9f1ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "external_file_line": {
+        "layers.lyk": {
+          "path": "/mirror/pdk/layers.lyk",
+          "sha256": "9f1ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "section": "20.6",
+      "note": "When a local file line maps layers.lyk outside the mount root, assembly checks the actual loaded mount_dir/layers.lyk bytes AND verifies consistency with the file-line target."
+    },
+    {
+      "id": "stop-symlink-renamed-secondary-netlist",
+      "scope": "static-snippet",
+      "valid": false,
+      "stops": "secondary-netlist-fingerprint",
+      "primary_netlist": {
+        "file": "top.sp",
+        "includes": [
+          "sub-v2.sp"
+        ]
+      },
+      "dependencies_file": [
+        {
+          "file": "top.sp",
+          "sha256": "3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "file": "sub.sp",
+          "sha256": "9f1ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "netlist_dir_files": {
+        "top.sp": {
+          "sha256": "3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sub-v2.sp": {
+          "symlink_to": "sub.sp"
+        },
+        "sub.sp": {
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      },
+      "section": "20.6",
+      "note": "Partial static-assertion scenario: dual-filename reverse matching applies equally to included files of external file netlists: sub-v2.sp -> sub.sp hits dependencies.file 'sub.sp' and stops on tampered bytes."
+    },
+    {
+      "id": "sanitize-retains-secondary-file-and-blocks-dangling-load",
+      "scope": "assembly-fixture",
+      "valid": true,
+      "target": "lay_10e32698f635ebcc576eda36c82968d67d87fd44",
+      "objects": {
+        "lay_39449d268acece5e6665e6e5b62c27d3fc62b284": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nclasses:\n  std.lyk:StdCmos: {tech: StdCmos}\ntechmap:\n  StdCmos: {abstract: true, source: {self: std.lyk}, bases: [BaseTech]}\n",
+          "src/std.lyk": "from __future__ import laylark_0_2\n@abstract\nclass StdCmos(BaseTech):\n    pass\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Base StdCmos interface'\n"
+        },
+        "lay_10e32698f635ebcc576eda36c82968d67d87fd44": {
+          "lay.yaml": "kind: laylark\nlanguage: laylark_0_2\nuses:\n  std: lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n  pdk: {file: pdk_tech.lyk}\nentries:\n  pub.lyk:main: {tech: FoundryPdk}\n  tapeout.lyk:full: {tech: FoundryPdk}\ntechmap:\n  FoundryPdk: {abstract: false, source: {file: pdk_tech.lyk, path: pdk_tech.lyk}, bases: [StdCmos]}\n  StdCmos: {abstract: true, source: {object: lay_39449d268acece5e6665e6e5b62c27d3fc62b284, path: std.lyk}, bases: [BaseTech]}\n",
+          "src/pub.lyk": "from __future__ import laylark_0_2\nload(\"@pdk/pdk_tech.lyk\", \"FoundryPdk\")\n@cell(name=\"unit\", tech=BaseTech)\ndef _UNIT():\n    place(box((0, 0), (1, 1)), layer=layer(1, 0))\n@entry(tech=FoundryPdk, dbu=0.001, grid=0.005)\ndef main():\n    place(_UNIT())\n",
+          "src/tapeout.lyk": "from __future__ import laylark_0_2\nload(\"@pdk/pdk_tech.lyk\", \"FoundryPdk\")\n@cell(name=\"full\", tech=BaseTech)\ndef _FULL():\n    place(box((0, 0), (2, 2)), layer=layer(1, 0))\n@entry(tech=FoundryPdk, dbu=0.001, grid=0.005)\ndef full():\n    place(_FULL())\n",
+          "toa.yaml": "toa: 1\ntype: lay\ntitle: 'Mode A internal layout with secondary PDK file'\ndependencies:\n  toa:\n  - lay_39449d268acece5e6665e6e5b62c27d3fc62b284\n  file:\n  - {file: pdk_tech.lyk, sha256: '3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}\n  - {file: layers.lyk, sha256: '9f1ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}\n"
+        }
+      },
+      "sanitize_args": [
+        "--redact-tech",
+        "FoundryPdk",
+        "--strip-entries",
+        "tapeout.lyk"
+      ],
+      "expected_uses_pdk": "external",
+      "expected_retained_dependencies_file": [
+        "layers.lyk"
+      ],
+      "stops_if_pub_loads_stripped_tapeout": "dangling-load",
+      "section": "20.3",
+      "note": "toa-lay sanitize rewrites pdk to external, strips tapeout.lyk (verifying pub.lyk does not load it), and retains unreferenced secondary file layers.lyk by default for human confirmation."
+    },
+    {
+      "id": "stop-reassembly-unmanaged-file-and-written-excludes-self",
+      "scope": "static-snippet",
+      "valid": false,
+      "stops": "unmanaged-search-dir-file",
+      "previous_toa_run": {
+        "toa": "run/1",
+        "kind": "layout",
+        "draft": false,
+        "written": [
+          {
+            "path": "eval-config.json",
+            "sha256": "3b7daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "path": "gds/macros/secret.gds",
+            "sha256": "9f1ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      },
+      "toa_run_excludes_self_from_written": true,
+      "existing_dir_files": [
+        "eval-config.json",
+        "toa-run.json",
+        "gds/macros/secret.gds",
+        "gds/unmanaged_extra.gds",
+        "user_notes.txt"
+      ],
+      "preserves_user_files": true,
+      "section": "20.6",
+      "note": "Partial static-assertion scenario: toa-run.json excludes itself from written; re-assembly into an existing directory refuses when unmanaged files or symlinks exist inside DIR/gds or DIR/netlists/nl-XXXX while leaving user_notes.txt untouched."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "released": true,
+  "types": [
+    "ifc",
+    "ckt",
+    "tbn",
+    "tpl",
+    "evd",
+    "adp",
+    "doc",
+    "lib",
+    "lay"
+  ]
+}

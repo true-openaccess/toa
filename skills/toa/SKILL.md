@@ -1,38 +1,44 @@
 ---
 name: toa
-description: Read, write, verify, fetch, draft, seal, check, index, and publish TOA (True-OpenAccess) 0.2 circuit design objects and libraries, assemble circuit netlists and simulation handoffs (`toa-run.json`), and create, reproduce, fix, or compare evidence records (`evd`). Use when working with `toa.yaml`, `<prefix>.yaml` (`ifc`, `ckt`, `tbn`, `tpl`, `evd`, `adp`, `lib`), `*.source.jsonl`, `toa-run.json`, hash-named TOA directories, or the `toa` CLI and its eight type tools (`toa-ifc` to `toa-lib`).
+description: Read, write, verify, fetch, draft, seal, check, index, and publish TOA (True-OpenAccess) 0.3 circuit design objects and libraries, assemble circuit netlists and simulation handoffs (`toa-run.json`), and create, reproduce, fix, or compare evidence records (`evd`). Use this skill to check for updates or upgrade the bundled TOA tools, or to open a TOA library in place in RNL Viewer with `toa export rnl` and `library.rnl.json`. Use when working with `toa.yaml`, `<prefix>.yaml` (`ifc`, `ckt`, `tbn`, `tpl`, `evd`, `adp`, `lib`, `lay`), `*.source.jsonl`, `toa-run.json`, hash-named TOA directories, or the `toa` CLI and its nine type tools including the layout tool `toa-lay` for Laylark 0.2 and GDS.
 license: See LICENSE.md (MIT, CC-BY-4.0 and CC0-1.0, by file)
-compatibility: Prebuilt skill archives bundle toa 0.2.4 and all eight type tools (toa-ifc to toa-lib) under bin/ for Linux (x86_64/aarch64 musl), Windows (x86_64 MSVC), or macOS (arm64/x86_64); matching toa 0.2.4 on PATH also works. System git 2.24+ is needed only to verify the second-pass hash when sealing inside a git repo (2.29+ for system-git fetch; built-in git fetches otherwise). rnl 0.6.5+ is optional for RNL symbol and netlist checks.
+compatibility: Prebuilt skill archives bundle toa 0.3.0 and all nine type tools including toa-lay under bin/ for Linux (x86_64/aarch64 musl), Windows (x86_64 MSVC), or macOS (arm64/x86_64); matching toa 0.3.0 on PATH also works. System git 2.24+ is needed only to verify the second-pass hash when sealing inside a git repo (2.29+ for system-git fetch; built-in git fetches otherwise). rnl 0.6.5+ is optional for RNL symbol and netlist checks.
 metadata:
-  version: "0.2.4"
-  standard: "0.2"
+  version: "0.3.0"
+  standard: "0.3"
 ---
 
-# TOA (True-OpenAccess) 0.2
+# TOA (True-OpenAccess) 0.3
 
 TOA is a plain-text format standard for circuit design libraries. Every design object is a directory named `<prefix>_<40-hex-sha1>` by the git-compatible tree hash of its files, so a name always stands for the same bytes. Every object has one universal YAML manifest (`toa.yaml`, format `toa: 1`) holding ten common fields (`toa`, `type`, `title`, `description`, `tags`, `author`, `license`, `base`, `dependencies`, `references`) and, for types that define one, a type file `<prefix>.yaml` alongside netlists, symbols, or notes.
 
-Standard 3-letter types in TOA 0.2: `ifc` (interface / module definition), `ckt` (circuit netlist), `tbn` (testbench), `tpl` (test plan), `evd` (evidence record, `sim` or `mc`), `adp` (adapter), `doc` (document, no type file), and `lib` (frozen library). An unsealed editable copy is a draft named `<prefix>_draft-<tag>`.
+Standard 3-letter types in TOA 0.3: `ifc` (interface / module definition), `ckt` (circuit netlist), `tbn` (testbench), `tpl` (test plan), `evd` (evidence record, `sim` or `mc`), `adp` (adapter), `doc` (document, no type file), `lib` (frozen library), and `lay` (layout). An unsealed editable copy is a draft named `<prefix>_draft-<tag>`.
+
+Use [layout handoff](references/workflows.md#layout-handoff-with-toa-lay) for Laylark 0.2 and GDS objects. Use `rnl` 0.7.0 or another Format 3 reader to open `library.rnl.json` from `toa export rnl`.
 
 A TOA library is a git repository with a root `.gitattributes` containing `* -text`, a library source list (`library.source.jsonl`, format `source/2`), and objects placed at any depth (flat at top or grouped in directories), accompanied by optional sidecars (`<name>.source.jsonl`, `<name>.notes/`, `<name>.removed.json`, `<name>.stamps/`). On one machine, objects may also live in plain directories outside git.
 
 ## Using the bundled `toa` runtime
 
-Prebuilt skill packages include `toa` and all eight type tools (`toa-adp`, `toa-ckt`, `toa-doc`, `toa-evd`, `toa-ifc`, `toa-lib`, `toa-tbn`, `toa-tpl`) under `bin/` inside this skill folder.
+Prebuilt skill packages include `toa` and all nine type tools (`toa-adp`, `toa-ckt`, `toa-doc`, `toa-evd`, `toa-ifc`, `toa-lay`, `toa-lib`, `toa-tbn`, `toa-tpl`) under `bin/` inside this skill folder.
 
-1. **Prefer `bin/toa`** (`bin/toa.exe` on Windows) from this skill folder. `toa` automatically locates its eight `toa-<prefix>` type tools in its own directory (and absolute `PATH` entries), so `toa ckt check ...` and `bin/toa-ckt check ...` use the bundled version together.
-2. **`PATH` alternative:** you may use `toa` already on `PATH` only if its version matches `0.2.4` (`TOA 0.2`).
+1. **Prefer `bin/toa`** (`bin/toa.exe` on Windows) from this skill folder. `toa` automatically locates its nine `toa-<prefix>` type tools in its own directory (and absolute `PATH` entries), so `toa ckt check ...` and `bin/toa-ckt check ...` use the bundled version together.
+2. **`PATH` alternative:** you may use `toa` already on `PATH` only if its version matches `0.3.0` (`TOA 0.3`).
 3. **Verify the runtime before starting:**
 
 ```sh
 bin/toa --version --json
 ```
 
-Confirm the `version` record reports `"version":"0.2.4"`, `"toa":"0.2"`, and all eight prefixes (`adp`, `ckt`, `doc`, `evd`, `ifc`, `lib`, `tbn`, `tpl`) in `tools` with matching versions and no errors.
+Confirm the `version` record reports `"version":"0.3.0"`, `"toa":"0.3"`, and all nine prefixes (`adp`, `ckt`, `doc`, `evd`, `ifc`, `lay`, `lib`, `tbn`, `tpl`) in `tools` with matching versions and no errors.
 
 - **Git:** local hashing and verification need no git. Sealing or freezing inside a git repository verifies a second-pass hash with installed git `2.24+` (outside a git repo, `seal` still succeeds and records the skipped git pass in `unchecked`). Fetching and indexing remote repos use system git `2.29+` when available, else fall back to built-in gitoxide (`--git=auto|system|builtin`). Committing and pushing are always done directly with `git` by a human.
 - **Optional `rnl` (not bundled):** `toa-ifc check` and `toa-ckt check` optionally invoke `rnl` 0.6.5+ (from `PATH` or `toa`'s directory) to validate `symbol.rnl` and `@RNL` schematic records in netlists. When `rnl` is absent or older than 0.6.5, RNL checks are reported in `unchecked` rather than silently skipped. Download `rnl` or its companion Agent Skill from <https://github.com/rich-netlist/rnl> and <https://rich-netlist.github.io/rnl/en/agents.html>.
 - **Stateless tool:** `toa` keeps no cache, config file, or remembered host approvals, and never runs simulations or analysis scripts.
+
+## Check for updates
+
+Follow [Check and upgrade the TOA skill](references/workflows.md#check-and-upgrade-the-toa-skill) to compare the installed version with the latest release. Keep `SKILL.md`, `bin/toa` and all nine type tools from the same release. Get user approval before replacing an installation unless already authorized.
 
 ## Agent rules
 
@@ -68,26 +74,35 @@ Always pass `--json` when invoking `toa` programmatically. Stdout emits JSON Lin
 | `toa fetch TARGET... [-r] [-o DIR] [-p FILE] [-n]` | Fetch and verify objects from workspace sources (`-p FILE` prints one verified file; cannot combine with `--json`) |
 | `toa check LIBDIR [--base DIR] [--types] [--rules FILE]` | Run directory-side library checks on a clean checkout |
 | `toa index [-o DIR] [--full] [--follow-includes]` | Build an incremental sharded JSON index of workspace libraries |
-| `toa <prefix> check\|label\|schema\|template` | Standard subcommands on all eight type tools (`ifc`, `ckt`, `tbn`, `tpl`, `evd`, `adp`, `doc`, `lib`) |
-| `toa export rnl [TARGET...] [-o FILE] [--title TEXT] [--entry TARGET]... [--leaf NAME]... [-n]` | Export an RNL Format 2 manifest for local objects and drafts. Check with `-n`, then open `rnl.lib.json` in the RNL viewer. Put it above all units and symbol packages for the web viewer. |
+| `toa <prefix> check\|label\|schema\|template` | Common subcommands on all nine type tools (`ifc`, `ckt`, `tbn`, `tpl`, `evd`, `adp`, `doc`, `lib`, `lay`) |
+| `toa export rnl [TARGET...] [-o FILE] [--title TEXT] [--entry TARGET]... [--leaf NAME]... [-n]` | [Open a local TOA library in RNL Viewer](references/workflows.md#open-a-toa-library-in-rnl-viewer) with a Format 3 manifest (`library.rnl.json`). |
 | `toa ckt assemble CKT [-o DIR] [-n]` | Write renamed circuit netlist tree and `toa-run.json` (`kind: circuit`) |
+| `toa ckt assemble CKT --relative [--format spice\|spectre\|cdl]` | Stage a portable circuit for Laylark |
+| `toa lay check LAY` / `toa lay assemble LAY -o run` / `toa lay sanitize LAY -o lay_draft-public` | Layout checks, configuration handoff and disclosure review |
+| `toa lay export run --mode mixed -o local.json` | [Prepare a preview](references/workflows.md#export-a-layout-preview) as `laylark.workspace_envelope` 0.1 using `mixed`, `embed` or `web` |
 | `toa tpl tests PLAN` / `toa tpl assemble PLAN [-t TEST] [-k]` | Expand test plan / assemble simulation run directory and `toa-run.json` (`-k` freezes drafts into `kind: run`) |
 | `toa evd new RUNDIR` / `assemble RECORD` / `compare A B` / `check --fix DRAFT` | Draft evidence record from official run, reproduce record, compare records, compute Monte Carlo stats from `samples.csv` |
+
+### Laylark 0.2 handoff
+
+Run separately from `run/` with an installed Laylark CLI. Use `laylark check --config eval-config.json [--deep] --json` for a read-only check, `laylark build --config eval-config.json --out-dir out --check --json` for geometry and reports, then `laylark assert out/layout.gds out/check-evidence.json --json` for offline replay. Keep `--out-dir`, `--out` and `--record` separate from all source, netlist and GDS roots and the config file in both directions. Overlap exits 4 without writes.
+
+The default `--check-level auto` can skip subcell assertions and return exit 0 with violations. For subcell and waiver checks, use `--check --check-level full --fail-on violation,unchecked`. See the [workflow](references/workflows.md#layout-handoff-with-toa-lay) for the output files.
 
 ## Files in this skill
 
 | File | Source | Content |
 | --- | --- | --- |
-| [references/commands.md](references/commands.md) | Generated | Complete `--help` text for `toa` and all eight `toa-<prefix>` tools, plus all diagnostic codes (`crates/toa-core/codes.jsonl`) |
-| [references/formats.md](references/formats.md) | Generated | Normative excerpts of TOA 0.2 object trees (3.1), `toa.yaml` fields and strict YAML subset (3.2), source lists (5.1–5.2), and schema summaries for all eight types |
+| [references/commands.md](references/commands.md) | Generated | Complete `--help` text for `toa` and all nine `toa-<prefix>` tools, plus all diagnostic codes (`crates/toa-core/codes.jsonl`) |
+| [references/formats.md](references/formats.md) | Generated | Normative excerpts of TOA 0.3 object trees (3.1), `toa.yaml` fields and strict YAML subset (3.2), source lists (5.1–5.2), and schema summaries for all nine standard types |
 | [references/workflows.md](references/workflows.md) | Hand-written | Step-by-step workflows: fetching and verifying, drafting and sealing, publishing a library, assembling circuits and `toa-run.json` simulation handoffs, evidence records and Monte Carlo stats, JSON Lines record shapes |
 | [references/toa-virtuoso.md](references/toa-virtuoso.md) | Hand-written | The companion tool `toa-virtuoso` (not bundled): exporting Cadence Virtuoso schematics and Maestro views into TOA drafts, its commands, a typical round, and rules for agents |
-| [examples/](examples/) | Mixed | Self-contained TOA 0.2 sample library (synced from `examples/official/`) plus runnable walkthroughs linked from [references/workflows.md](references/workflows.md#examples) |
+| [examples/](examples/) | Mixed | Self-contained sample library (synced from `examples/official/`) plus runnable walkthroughs linked from [references/workflows.md](references/workflows.md#examples) |
 | [LICENSE.md](LICENSE.md) | Hand-written | File-by-file licenses (MIT, CC-BY-4.0, CC0-1.0) and notice for bundled binaries (`LICENSES/` and `THIRD-PARTY-LICENSES.txt`) |
 
 ## Normative standard and companion tools
 
-- **Standard (English is normative):** [TOA 0.2 HTML & PDF](https://true-openaccess.github.io/toa/en/spec/0.2/) · [Single English Markdown](https://true-openaccess.github.io/toa/en/spec/0.2/toa-0.2.md)
+- **Standard (English is normative):** [TOA 0.3 HTML & PDF](https://true-openaccess.github.io/toa/en/spec/0.3/) · [Single English Markdown](https://true-openaccess.github.io/toa/en/spec/0.3/toa-0.3.md)
 - **Project site and repository:** <https://true-openaccess.github.io/toa/> · <https://github.com/true-openaccess/toa>
 - **Gazettoa (public library browser):** <https://true-openaccess.github.io/gazettoa/>
 - **Companion tools:** [`rnl`](https://github.com/rich-netlist/rnl) (optional schematic annotation checker/renderer) and [`toa-virtuoso`](https://github.com/true-openaccess/toa-virtuoso) (exporting Cadence Virtuoso schematics and Maestro views to TOA drafts; see [references/toa-virtuoso.md](references/toa-virtuoso.md)).

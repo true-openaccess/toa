@@ -16,6 +16,7 @@ pub fn files(prefix: &str) -> Option<Vec<(&'static str, String)>> {
         "tpl" => Some("configs:\n  main:\n    tbn: TOA-FILL-IN\n    dut: TOA-FILL-IN\ntests:\n- [main]\n"),
         "evd" => Some("kind: TOA-FILL-IN\n"),
         "adp" => Some("kind: ifc\nifc: [TOA-FILL-IN, TOA-FILL-IN]\npins: TOA-FILL-IN\n"),
+        "lay" => Some("kind: TOA-FILL-IN\n"),
         "doc" | "lib" => None,
         _ => return None,
     };
@@ -27,6 +28,7 @@ pub fn files(prefix: &str) -> Option<Vec<(&'static str, String)>> {
         ("tpl", Some(t)) => out.push(("tpl.yaml", t.to_string())),
         ("evd", Some(t)) => out.push(("evd.yaml", t.to_string())),
         ("adp", Some(t)) => out.push(("adp.yaml", t.to_string())),
+        ("lay", Some(t)) => out.push(("lay.yaml", t.to_string())),
         _ => {}
     }
     if prefix == "doc" {

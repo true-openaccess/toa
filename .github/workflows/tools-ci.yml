@@ -16,11 +16,14 @@ on:
       - "examples/**"
       - "spec/0.2/vectors/**"
       - "spec/0.2/types/**"
+      - "spec/0.3/vectors/**"
+      - "spec/0.3/types/**"
       - "scripts/spec/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rustfmt.toml"
       - "spec/0.2/**"
+      - "spec/0.3/**"
       - ".github/workflows/tools-ci.yml"
   pull_request:
     paths:
@@ -29,11 +32,14 @@ on:
       - "examples/**"
       - "spec/0.2/vectors/**"
       - "spec/0.2/types/**"
+      - "spec/0.3/vectors/**"
+      - "spec/0.3/types/**"
       - "scripts/spec/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rustfmt.toml"
       - "spec/0.2/**"
+      - "spec/0.3/**"
       - ".github/workflows/tools-ci.yml"
   workflow_dispatch:
 
@@ -84,7 +90,8 @@ jobs:
         if: matrix.os == 'ubuntu-24.04' && matrix.git == 'system'
         run: |
           python3 scripts/spec/vectors.py --git
-          python3 scripts/spec/build.py --check
+          python3 scripts/spec/build.py --check --unreleased
+          python3 -m unittest discover -s scripts/spec
 
   # git made unavailable after the example libraries are built: the built-in git stands in
   no-git:

@@ -39,7 +39,7 @@ pub fn relative(base: &Path, path: &Path) -> Result<String> {
     let mut parts = vec![".."; base.strip_prefix(common).unwrap().components().count()];
     for part in path.strip_prefix(common).unwrap().iter() {
         let s = part.to_str().ok_or("paths must be UTF-8")?;
-        if s.contains(['\\', ':']) || s.chars().any(char::is_control) {
+        if s.starts_with('.') || s.contains(['\\', ':']) || s.chars().any(char::is_control) {
             return Err(format!("invalid RNL path component {s:?}"));
         }
         parts.push(s);
@@ -111,6 +111,11 @@ pub fn output(path: &Path) -> Result<PathBuf> {
     }
     let dest = base.join(file);
     if fs::symlink_metadata(&dest).is_ok() {
+        // A shared RNL package can live outside every object directory.
+        // Protect its source even if its referencing record is malformed.
+        if lower.ends_with(".rnl") {
+            return Err(format!("cannot overwrite RNL source {}", dest.display()));
+        }
         check_file(&dest)?;
     }
     Ok(dest)
@@ -141,4 +146,36 @@ pub fn write(dest: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     tmp::done(dir);
     result
+}
+
+/// Give duplicate drafts a portable namespace independent of the output path.
+/// Grow only the suffixes that are still ambiguous.
+pub fn namespaces<'a>(
+    objects: impl Iterator<Item = &'a PathBuf>,
+) -> Result<std::collections::BTreeMap<PathBuf, String>> {
+    use std::collections::BTreeMap;
+    let mut names: BTreeMap<_, _> = objects.map(|p| (p.clone(), leaf(p).to_owned())).collect();
+    let mut n = 1;
+    loop {
+        let mut counts = BTreeMap::new();
+        for key in names.values() {
+            *counts.entry(key.clone()).or_insert(0) += 1;
+        }
+        let mut changed = false;
+        for (p, key) in &mut names {
+            if counts[key] > 1 {
+                let parent = p.ancestors().nth(n).ok_or("ambiguous object directories")?;
+                let name = leaf(parent);
+                if name.is_empty() || name.contains([':', '\\']) {
+                    return Err(format!("cannot disambiguate {key}"));
+                }
+                *key = format!("{name}/{key}");
+                changed = true;
+            }
+        }
+        if !changed {
+            return Ok(names);
+        }
+        n += 1;
+    }
 }

@@ -14,7 +14,7 @@ The standard leaves the layout of an index to the tool that writes it (8.2, 8.3)
 format of the reference tool `toa`. It is the tool's own format: it is versioned, and it may change
 between versions of the tool; a reader checks the version first.
 
-Section numbers such as (8.3) refer to the standard, `toa/spec/0.2/toa-0.2.md`.
+Section numbers such as (8.3) refer to the standard, `toa/spec/0.3/toa-0.3.md`.
 
 ## 1 What the index is
 
@@ -64,8 +64,8 @@ It is derived data: when lost, it can be built again (8.2), with new times of fi
 ```json
 {
   "toa-index": 4,
-  "tool": "toa 0.2.4",
-  "standard": "0.2",
+  "tool": "toa 0.3.0",
+  "standard": "0.3",
   "built": "2026-11-29T12:00:00Z",
   "libraries": [
     {"key": "official", "address": "https://github.com/example/lib", "branch": "main", "objects": 120, "readable": true}

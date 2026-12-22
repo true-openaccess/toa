@@ -14,7 +14,7 @@ pub enum Lang {
     Spectre,
     Spice,
     VerilogA,
-    /// Verilog or SystemVerilog: not taken in 0.2.
+    /// Verilog or SystemVerilog: not taken in 0.3.
     Verilog,
 }
 

@@ -1,5 +1,4 @@
-//! The field definitions of the eight types this standard defines (chapter 9), as published with
-//! it in `spec/0.2/types/`, built in: the one copy the tools have (code review A1). The core takes a
+//! The built-in field definitions of the standard types (chapter 9). The core takes a
 //! field definition as data only: it replaces names and checks by their marks, never by knowing a
 //! type (docs/toa-commands.md 5.1). For other prefixes, the field definition comes from the type
 //! tool `toa-<prefix> schema`.
@@ -16,13 +15,14 @@ use crate::KNOWN;
 /// The text of the field definition of a standard type; `doc` has none (18.2).
 pub fn definition_text(prefix: &str) -> Option<&'static str> {
     Some(match prefix {
-        "ifc" => include_str!("../../../spec/0.2/types/ifc.schema.json"),
-        "ckt" => include_str!("../../../spec/0.2/types/ckt.schema.json"),
-        "tbn" => include_str!("../../../spec/0.2/types/tbn.schema.json"),
-        "tpl" => include_str!("../../../spec/0.2/types/tpl.schema.json"),
-        "evd" => include_str!("../../../spec/0.2/types/evd.schema.json"),
-        "adp" => include_str!("../../../spec/0.2/types/adp.schema.json"),
-        "lib" => include_str!("../../../spec/0.2/types/lib.schema.json"),
+        "ifc" => include_str!("../../../spec/0.3/types/ifc.schema.json"),
+        "ckt" => include_str!("../../../spec/0.3/types/ckt.schema.json"),
+        "tbn" => include_str!("../../../spec/0.3/types/tbn.schema.json"),
+        "tpl" => include_str!("../../../spec/0.3/types/tpl.schema.json"),
+        "evd" => include_str!("../../../spec/0.3/types/evd.schema.json"),
+        "adp" => include_str!("../../../spec/0.3/types/adp.schema.json"),
+        "lib" => include_str!("../../../spec/0.3/types/lib.schema.json"),
+        "lay" => include_str!("../../../spec/0.3/types/lay.schema.json"),
         _ => return None,
     })
 }

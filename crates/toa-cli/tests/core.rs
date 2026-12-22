@@ -359,7 +359,7 @@ fn type_tools_through_the_core() {
     let v = first_record(&o);
     assert_eq!(
         (v["kind"].as_str(), v["version"].as_str(), v["toa"].as_str()),
-        (Some("version"), Some(env!("CARGO_PKG_VERSION")), Some("0.2"))
+        (Some("version"), Some(env!("CARGO_PKG_VERSION")), Some("0.3"))
     );
     let tools = v["tools"].as_array().unwrap();
     let prefixes: Vec<&str> = tools.iter().filter_map(|t| t["prefix"].as_str()).collect();
@@ -367,7 +367,7 @@ fn type_tools_through_the_core() {
         assert!(prefixes.contains(&p), "{prefixes:?}");
         let entry = tools.iter().find(|t| t["prefix"].as_str() == Some(p)).unwrap();
         assert_eq!(entry["version"].as_str(), Some(env!("CARGO_PKG_VERSION")), "{entry:?}");
-        assert_eq!(entry["toa"].as_str(), Some("0.2"), "{entry:?}");
+        assert_eq!(entry["toa"].as_str(), Some("0.3"), "{entry:?}");
     }
     // toa ckt schema is toa-ckt schema (4.1)
     let o = toa(&d, &["ckt", "schema", "--json"]);

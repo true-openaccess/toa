@@ -147,12 +147,7 @@ pub struct Matched {
 /// Match the file dependency `item` of the object `owner` (by the name it is named by) to a file
 /// of this machine, in three tiers (7.6), and check it by the item's `match` and `sha256` and the
 /// line's `sha256`. `Err` says why not. A line whose path is empty is not matched (7.6).
-pub(crate) fn match_file(
-    map: &LocalFiles,
-    owner: &str,
-    item: &FileItem,
-    hashes: &mut Hashes,
-) -> Result<Matched, Unmatched> {
+pub fn match_file(map: &LocalFiles, owner: &str, item: &FileItem, hashes: &mut Hashes) -> Result<Matched, Unmatched> {
     let same_file: Vec<&LocalEntry> = map.entries.iter().filter(|e| e.file == item.file).collect();
     let tier1: Vec<&LocalEntry> =
         same_file.iter().copied().filter(|e| e.object.as_ref().is_some_and(|o| o.iter().any(|x| x == owner))).collect();

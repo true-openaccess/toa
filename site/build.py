@@ -21,7 +21,7 @@ them:
   the language's pages: empty on them), and on the translation page the tables made from
   scripts/i18n/status.py and the glossaries, status_langs, status_<surface> (one row of the table,
   the id of the surface with every run of other characters than a-z and 0-9 as _, such as
-  status_spec_0_2 or status_site_pages),
+  status_spec_0_3 or status_site_pages),
   glossary_head and glossary_rows; timeline (the latest three events, on the home page) and
   timeline_all (every event, on the timeline page), made from site/src/timeline.json, whose texts are
   groups too, translated in i18n/<lang>/site/timeline.json.json and counted with the page that shows
@@ -55,7 +55,7 @@ Usage, from the root of the repository (the folder toa/), standard library only:
     python site/build.py --check              check the sources and catalogs, write nothing
     python site/build.py --out DIR            build into DIR instead
     python site/build.py --incubating         also build the languages not published yet
-    python site/build.py --spec-href URL      where the pages link the standard (default spec/0.2/)
+    python site/build.py --spec-href URL      where the pages link the standard (default spec/0.3/)
     python site/build.py --preview            say on every page that the site is a preview
     python site/build.py --note TEXT          a line at the top of every page, such as "mockup"
     python site/build.py --no-analytics       leave out the analytics tag, as for a local mockup
@@ -126,7 +126,7 @@ def write(path, text):
 
 
 class Site:
-    def __init__(self, incubating=False, spec_href="spec/0.2/", note=None, preview=False, analytics=True):
+    def __init__(self, incubating=False, spec_href="spec/0.3/", note=None, preview=False, analytics=True):
         reg = read_json(I18N / "languages.json")
         self.default = reg.get("default", "en")
         self.all = reg["languages"]
@@ -561,7 +561,7 @@ def main(argv=None):
     p.add_argument("--out", type=Path, default=ROOT / "site" / "dist")
     p.add_argument("--check", action="store_true")
     p.add_argument("--incubating", action="store_true")
-    p.add_argument("--spec-href", default="spec/0.2/")
+    p.add_argument("--spec-href", default="spec/0.3/")
     p.add_argument("--note")
     p.add_argument("--preview", action="store_true")
     p.add_argument("--no-analytics", action="store_true")

@@ -12,7 +12,7 @@ pub(crate) const RESERVED_HASH_LEN: usize = 64;
 pub enum Form {
     /// `prefix_` and 40 lowercase hexadecimal digits (2.1).
     Object,
-    /// `prefix_` and 64 lowercase hexadecimal digits: not an object name in 0.2 (2.1).
+    /// `prefix_` and 64 lowercase hexadecimal digits: not an object name in 0.3 (2.1).
     Reserved,
     /// `prefix_draft-tag` (2.4).
     Draft,

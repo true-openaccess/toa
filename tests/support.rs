@@ -111,13 +111,13 @@ pub fn commit_all(home: &Path, dir: &Path, msg: &str) -> String {
     git(home, dir, &["rev-parse", "HEAD"], None)
 }
 
-/// A module definition draft of TOA 0.2 (chapter 12) in `dir`: its manifest and `ifc.yaml`.
+/// A module definition draft of TOA 0.3 (chapter 12) in `dir`: its manifest and `ifc.yaml`.
 pub fn ifc_draft(dir: &Path, module: &str) {
     write(&dir.join("toa.yaml"), format!("toa: 1\ntype: ifc\ntitle: {module}\nlicense: MIT\n").as_bytes());
     write(&dir.join("ifc.yaml"), format!("module: {module}\npins:\n- {{name: a}}\n").as_bytes());
 }
 
-/// A circuit netlist draft of TOA 0.2 (chapter 13) in `dir`, implementing `ifc` (a draft name or an
+/// A circuit netlist draft of TOA 0.3 (chapter 13) in `dir`, implementing `ifc` (a draft name or an
 /// object name), with `base` when given, and its netlist `n.scs`.
 pub fn ckt_draft(dir: &Path, ifc: &str, base: Option<&str>) {
     let base = base.map(|b| format!("base: {b}\n")).unwrap_or_default();

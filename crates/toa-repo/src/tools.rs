@@ -9,7 +9,7 @@
 //!   writes no last line has not done its check: the check is incomplete and cannot be let pass.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,7 +20,7 @@ use toa_core::problem::{Level, Problem};
 use toa_core::schema::Schema;
 
 /// The version of TOA this tool implements.
-pub const TOA_VERSION: &str = "0.2";
+pub const TOA_VERSION: &str = "0.3";
 
 /// A type tool found and of the right version.
 #[derive(Debug, Clone)]
@@ -443,8 +443,157 @@ fn rnl_rejects_request(stderr: &str) -> bool {
             || stderr.contains("not an option"))
 }
 
+fn laylark_version(text: &str) -> bool {
+    let text = text.trim();
+    let raw = match text.split_once("(language ") {
+        Some((_, tail)) => tail.strip_suffix(')').unwrap_or(""),
+        None => text.split_whitespace().last().unwrap_or("").trim_start_matches('v'),
+    };
+    raw == "0.2" || raw.strip_prefix("0.2.").is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+}
+
+type MissingSlots = BTreeSet<(String, String)>;
+
+// Root numbers vary with the load graph. The innermost load frame identifies
+// the caller by the CLI mount name, even for nested relative imports.
+fn expected_missing_slot(diag: &J, missing: &MissingSlots) -> bool {
+    let Some(slot) = diag["message"].as_str().and_then(|s| s.strip_prefix("unmounted slot ")) else { return false };
+    let Some((root, _)) = diag["context"]["stack"]
+        .as_array()
+        .and_then(|s| s.last())
+        .and_then(|f| f["name"].as_str())
+        .and_then(|s| s.split_once('/'))
+    else {
+        return false;
+    };
+    diag["code"] == "E4-9" && missing.contains(&(root.to_owned(), slot.to_owned()))
+}
+
+fn laylark_report(bytes: &[u8], exit: Option<i32>, missing: &MissingSlots) -> Result<Option<String>, String> {
+    let Some(code @ (0 | 1)) = exit else { return Err(format!("Laylark check aborted (exit {exit:?})")) };
+    let mut lines = std::str::from_utf8(bytes).map_err(|_| "invalid Laylark UTF-8")?.lines();
+    let result: J =
+        serde_json::from_str(lines.next_back().ok_or("empty Laylark report")?).map_err(|_| "invalid Laylark result")?;
+    if result["type"] != "result"
+        || result["status"] != (if code == 0 { "ok" } else { "error" })
+        || result.get("exit_code").is_some_and(|v| v.as_i64() != Some(i64::from(code)))
+    {
+        return Err("unrecognized Laylark result".into());
+    }
+    let mut errors = Vec::new();
+    for line in lines {
+        let record: J = serde_json::from_str(line).map_err(|_| "invalid Laylark JSONL")?;
+        match record["type"].as_str() {
+            Some("progress") => (),
+            Some("diag") => {
+                let diag = record.get("diagnostic").unwrap_or(&record);
+                let level = diag
+                    .get("kind")
+                    .or_else(|| diag.get("severity"))
+                    .and_then(J::as_str)
+                    .ok_or("invalid Laylark diagnostic")?;
+                if level.eq_ignore_ascii_case("error") || level.eq_ignore_ascii_case("fatal") {
+                    errors.push(diag.clone());
+                }
+            }
+            _ => return Err("unexpected Laylark record".into()),
+        }
+    }
+    if (code == 0) != errors.is_empty() {
+        return Err("inconsistent Laylark diagnostics and exit status".into());
+    }
+    if errors.is_empty() {
+        return Ok(None);
+    }
+    let unavailable = errors.iter().all(|e| expected_missing_slot(e, missing));
+    let message = format!("Laylark check: {}", J::Array(errors));
+    if unavailable {
+        Err(message)
+    } else {
+        Ok(Some(message))
+    }
+}
+
+fn checker_path(path: &Path) -> Result<PathBuf, String> {
+    let real = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
+    #[cfg(windows)]
+    if let Some(s) = real.to_str() {
+        if let Some(unc) = s.strip_prefix(r"\\?\UNC\") {
+            return Ok(format!(r"\\{unc}").into());
+        }
+        if let Some(drive) = s.strip_prefix(r"\\?\").filter(|d| d.as_bytes().get(1) == Some(&b':')) {
+            return Ok(drive.into());
+        }
+    }
+    Ok(real)
+}
+
+fn laylark_command(path: &Path, source: &Path, root: &Path, mounts: &[(String, PathBuf)]) -> Command {
+    let mut cmd = Command::new(path);
+    cmd.args(["check", "--json", "--workspace-root"]).arg(root);
+    for (slot, dir) in mounts {
+        let mut value = OsString::from(format!("{slot}="));
+        value.push(dir);
+        cmd.arg("--mount").arg(value);
+    }
+    cmd.arg(source).stdin(std::process::Stdio::null());
+    cmd
+}
+
+/// A version-checked read-only Laylark runner shared by one object's modules.
+pub struct LaylarkChecker {
+    runner: Tools,
+    path: PathBuf,
+}
+
+impl LaylarkChecker {
+    /// A failed file check leaves the remaining modules eligible for checking.
+    pub fn check(
+        &self,
+        source: &Path,
+        root: &Path,
+        mounts: &[(String, PathBuf)],
+        missing: &MissingSlots,
+    ) -> Result<Option<String>, String> {
+        let root = checker_path(root)?;
+        let source = checker_path(source)?;
+        if !source.starts_with(&root) || !source.is_file() {
+            return Err("Laylark source outside workspace root".into());
+        }
+        let mounts = mounts
+            .iter()
+            .map(|(slot, dir)| Ok((slot.clone(), checker_path(dir)?)))
+            .collect::<Result<Vec<_>, String>>()?;
+        let cmd = laylark_command(&self.path, &source, &root, &mounts);
+        let out = self.runner.output(cmd, &self.path)?;
+        laylark_report(&out.stdout, out.status.code(), missing)
+    }
+}
+
 impl Tools {
-    /// `rnl`, the one program a type tool calls (5.2): in the same places as the type tools, only
+    /// Locate and probe the checker once, independently of per-file failures.
+    pub fn laylark_checker(&self) -> Result<LaylarkChecker, String> {
+        let exe = if cfg!(windows) { "laylark.exe" } else { "laylark" };
+        let path = self
+            .dirs
+            .iter()
+            .filter(|p| p.is_absolute())
+            .map(|p| p.join(exe))
+            .find(|p| runnable(p))
+            .ok_or("laylark is not installed")?;
+        let mut runner = Tools::in_dirs(Vec::new());
+        runner.timeout = self.timeout.or(Some(std::time::Duration::from_secs(30)));
+        let mut version = Command::new(&path);
+        version.arg("--version").stdin(std::process::Stdio::null());
+        let v = runner.output(version, &path)?;
+        let text = String::from_utf8_lossy(&v.stdout);
+        if !v.status.success() || !laylark_version(&text) {
+            return Err("expected Laylark 0.2".into());
+        }
+        Ok(LaylarkChecker { runner, path })
+    }
+
+    /// `rnl`, in the same places as the type tools, only
     /// `rnl.exe` on Windows.
     pub(crate) fn locate_rnl(&self) -> Option<PathBuf> {
         let f = if cfg!(windows) { "rnl.exe" } else { "rnl" };
@@ -696,5 +845,70 @@ mod check_output {
         assert!(rnl_rejects_request("error: RNL8033 cli-unknown-option: unknown option --request\n"));
         assert!(!rnl_rejects_request("toa-doc: unknown command: dump\n"));
         assert!(!rnl_rejects_request("error: RNL8000 cli-cannot-read: cannot read request.json\n"));
+    }
+}
+
+#[cfg(test)]
+mod laylark_tests {
+    use super::*;
+    #[test]
+    fn checker_handshake() {
+        for v in ["laylark 0.0.0 (language 0.2)", "laylark 0.0.0 (language 0.2.3)", "laylark 0.2", "laylark 0.2.4"] {
+            assert!(laylark_version(v));
+        }
+        assert!(!laylark_version("laylark 0.2 (language 0.3)"));
+        let cmd = laylark_command(
+            Path::new("laylark"),
+            Path::new("src/a.lyk"),
+            Path::new("src"),
+            &[("pdk".into(), "some dir/src".into())],
+        );
+        assert_eq!(
+            cmd.get_args().collect::<Vec<_>>(),
+            ["check", "--json", "--workspace-root", "src", "--mount", "pdk=some dir/src", "src/a.lyk"]
+        );
+    }
+
+    #[test]
+    fn checker_json_lines() {
+        let ok = "{\"type\":\"progress\"}\n{\"type\":\"result\",\"status\":\"ok\",\"steps\":2}\n";
+        let fail = "{\"type\":\"result\",\"status\":\"error\",\"exit_code\":1}\n";
+        let other = "{\"type\":\"diag\",\"kind\":\"error\",\"message\":\"bad\"}\n";
+        let check = |s: &str, code| laylark_report(s.as_bytes(), Some(code), &MissingSlots::new());
+        assert_eq!(check(ok, 0), Ok(None));
+        assert!(check(&format!("{other}{fail}"), 1).unwrap().is_some());
+        for code in [0, 1, 2, 4] {
+            assert!(check(fail, code).is_err());
+            assert!(check(&format!("{other}{ok}"), code).is_err());
+        }
+        assert!(check(ok, 1).is_err());
+        assert!(check(&format!("{other}{}", fail.replace(":1", ":0")), 1).is_err());
+        assert!(check("{\"type\":\"result\",\"status\":\"ok\",\"exit_code\":1}", 0).is_err());
+        for invalid in [other, "oops\n", &format!("oops\n{ok}")] {
+            assert!(check(invalid, 0).is_err());
+        }
+    }
+
+    #[test]
+    fn missing_slots_are_specific_to_the_loading_root() {
+        let missing = MissingSlots::from([
+            ("workspace".into(), "external".into()),
+            ("pdk".into(), "base".into()),
+            ("workspace".into(), "workspace".into()),
+        ]);
+        let diag = |root: &str, slot: &str| {
+            serde_json::json!({"type":"diag","diagnostic":{"kind":"error","code":"E4-9",
+            "message":format!("unmounted slot {slot}"), "context":{"stack":[{"name":"workspace/main.lyk"},{"name":format!("{root}/sub/a.lyk")}]}}}).to_string()
+        };
+        let check = |s: String| {
+            laylark_report(format!("{s}\n{{\"type\":\"result\",\"status\":\"error\"}}\n").as_bytes(), Some(1), &missing)
+        };
+        for (root, slot) in &missing {
+            assert!(check(diag(root, slot)).is_err());
+        }
+        for (root, slot) in [("workspace", "typo"), ("workspace", "base"), ("pdk", "external"), ("pdk", "typo")] {
+            assert!(check(diag(root, slot)).unwrap().is_some());
+        }
+        assert!(check(format!("{}\n{}", diag("workspace", "external"), diag("workspace", "typo"))).unwrap().is_some());
     }
 }

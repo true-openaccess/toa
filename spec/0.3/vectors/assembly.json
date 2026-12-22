@@ -1,0 +1,406 @@
+{
+  "about": "Objects, the input of a run, and the files assembling writes for Spectre and SPICE (7.6, Annex D). See README.md.",
+  "vectors": [
+    {
+      "id": "basic",
+      "simulator": "spectre",
+      "objects": {
+        "ckt_7da31c623f11eab7330948a25f271c03f4fb2b43": {
+          "amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nR2 (mid out) resistor r=1k\nends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: An amplifier of two resistors\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "tbn_5956eafea5ae33c432ba7b382fb7ab740408e081": {
+          "analyze.py": "print('gain')\n",
+          "tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.mid\ntran1 tran stop=tramp\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_7da31c623f11eab7330948a25f271c03f4fb2b43\ntbn: tbn_5956eafea5ae33c432ba7b382fb7ab740408e081\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n",
+      "entry": "simulator lang=spectre\ninclude \"<file:models.scs>\" section=tt\ninclude \"<object:ckt_7da31c623f11eab7330948a25f271c03f4fb2b43>/amp.scs\"\nsubckt amp_socket (p1 p2 p3 p4)\ntoa_dut (p1 p2 p3 p4) amp\nends amp_socket\ninclude \"<run>/src/tbn-5956eafea5ae33c432ba7b382fb7ab740408e081/tb.scs\"\nparameters tramp=1.0e-6 vdd=1.2\ntoaConditions options temp=27\n",
+      "rewritten": {
+        "src/tbn-5956eafea5ae33c432ba7b382fb7ab740408e081/tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.toa_dut.mid\ntran1 tran stop=tramp\n"
+      },
+      "section": "7.6, D.2",
+      "note": "No name clashes. The first netlist of the testbench is always copied, here for its probe; the parameter not given takes its default, written as the testbench writes it; parameters and options are sorted by name."
+    },
+    {
+      "id": "clash",
+      "simulator": "spectre",
+      "objects": {
+        "ckt_3b8b2941bc279ba124487823ec9e1d31dcb50e90": {
+          "bias.scs": "subckt bias (out vdd vss)\nR1 (vdd out) resistor r=10k\nR2 (out vss) resistor r=10k\nends bias\n",
+          "ckt.yaml": "ifc: ifc_db10fb943104962f4a1c9891c3a171e283e23e84\nsubckt: bias\nform: transistor\nfiles:\n  netlist: [bias.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A divider\ndependencies:\n  toa:\n  - ifc_db10fb943104962f4a1c9891c3a171e283e23e84\n"
+        },
+        "ckt_8385e5a4e3846732e61801a8878412c25b978d68": {
+          "amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nR2 (mid out) resistor r=1k\nB1 (mid vdd vss) bias\nends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.scs]\nuses:\n  bias: ckt_3b8b2941bc279ba124487823ec9e1d31dcb50e90\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: An amplifier with a bias\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n  - ckt_3b8b2941bc279ba124487823ec9e1d31dcb50e90\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "ifc_db10fb943104962f4a1c9891c3a171e283e23e84": {
+          "ifc.yaml": "module: bias\npins:\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: A bias\n"
+        },
+        "tbn_1fd5adca3a4bad41360ea33d6017905bf593d2da": {
+          "analyze.py": "print('gain')\n",
+          "tb.scs": "subckt bias (a b)\nR0 (a b) resistor r=1\nends bias\nV0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.mid\ntran1 tran stop=tramp\nXF (out 0) bias\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_8385e5a4e3846732e61801a8878412c25b978d68\ntbn: tbn_1fd5adca3a4bad41360ea33d6017905bf593d2da\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n",
+      "entry": "simulator lang=spectre\ninclude \"<file:models.scs>\" section=tt\ninclude \"<run>/src/ckt-8385e5a4e3846732e61801a8878412c25b978d68/amp.scs\"\ninclude \"<run>/src/ckt-3b8b2941bc279ba124487823ec9e1d31dcb50e90/bias.scs\"\nsubckt amp_socket (p1 p2 p3 p4)\ntoa_dut (p1 p2 p3 p4) amp\nends amp_socket\ninclude \"<run>/src/tbn-1fd5adca3a4bad41360ea33d6017905bf593d2da/tb.scs\"\nparameters tramp=1.0e-6 vdd=1.2\ntoaConditions options temp=27\n",
+      "rewritten": {
+        "src/ckt-3b8b2941bc279ba124487823ec9e1d31dcb50e90/bias.scs": "subckt bias__3b8b2941 (out vdd vss)\nR1 (vdd out) resistor r=10k\nR2 (out vss) resistor r=10k\nends bias__3b8b2941\n",
+        "src/ckt-8385e5a4e3846732e61801a8878412c25b978d68/amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nR2 (mid out) resistor r=1k\nB1 (mid vdd vss) bias__3b8b2941\nends amp\n",
+        "src/tbn-1fd5adca3a4bad41360ea33d6017905bf593d2da/tb.scs": "subckt bias__1fd5adca (a b)\nR0 (a b) resistor r=1\nends bias__1fd5adca\nV0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.toa_dut.mid\ntran1 tran stop=tramp\nXF (out 0) bias__1fd5adca\n"
+      },
+      "section": "7.6, D.2",
+      "note": "The circuit below and the testbench both define bias: each is renamed with the first 8 digits of its own object, and so are their instances, the key of uses included; amp is defined once and stays. The circuit tested comes first, then the others by object name, each from its rewritten copy."
+    },
+    {
+      "id": "spectre-verilog-a",
+      "simulator": "spectre",
+      "objects": {
+        "ckt_8b8047790267129785b0968423fd16d0b2e16a25": {
+          "amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nG1 (mid out) gain\nends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.scs, gain.va]\n",
+          "gain.va": "`include \"disciplines.vams\"\nmodule gain(a, b);\ninout a, b;\nelectrical a, b;\nanalog V(b) <+ 2.0 * V(a);\nendmodule\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "tbn_95d66b33991987755e73a5f69a38a17bfbca49b8": {
+          "analyze.py": "print('gain')\n",
+          "tb.scs": "ahdl_include \"tb_gain.va\"\nsubckt Resistor (a b)\nR0 (a b) resistor r=1\nends Resistor\nV0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nXG (out 0) gain\nXR (out 0) Resistor\nsimulator lang=spice\nXS out 0 GAIN\nsimulator lang=spectre\nsave I0.mid\ntran1 tran stop=tramp\n",
+          "tb_gain.va": "`include \"disciplines.vams\"\nmodule gain(a, b);\ninout a, b;\nelectrical a, b;\nanalog V(b) <+ 3.0 * V(a);\nendmodule\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs, tb_gain.va]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_8b8047790267129785b0968423fd16d0b2e16a25\ntbn: tbn_95d66b33991987755e73a5f69a38a17bfbca49b8\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n",
+      "entry": "simulator lang=spectre\ninclude \"<file:models.scs>\" section=tt\ninclude \"<run>/src/ckt-8b8047790267129785b0968423fd16d0b2e16a25/amp.scs\"\nahdl_include \"<run>/src/ckt-8b8047790267129785b0968423fd16d0b2e16a25/gain.va\"\nsubckt amp_socket (p1 p2 p3 p4)\ntoa_dut (p1 p2 p3 p4) amp\nends amp_socket\ninclude \"<run>/src/tbn-95d66b33991987755e73a5f69a38a17bfbca49b8/tb.scs\"\nparameters tramp=1.0e-6 vdd=1.2\ntoaConditions options temp=27\n",
+      "rewritten": {
+        "src/ckt-8b8047790267129785b0968423fd16d0b2e16a25/amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nG1 (mid out) gain__8b804779\nends amp\n",
+        "src/ckt-8b8047790267129785b0968423fd16d0b2e16a25/gain.va": "`include \"disciplines.vams\"\nmodule gain__8b804779(a, b);\ninout a, b;\nelectrical a, b;\nanalog V(b) <+ 2.0 * V(a);\nendmodule\n",
+        "src/tbn-95d66b33991987755e73a5f69a38a17bfbca49b8/tb.scs": "ahdl_include \"tb_gain.va\"\nsubckt Resistor (a b)\nR0 (a b) resistor r=1\nends Resistor\nV0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nXG (out 0) gain__95d66b33\nXR (out 0) Resistor\nsimulator lang=spice\nXS out 0 gain__95d66b33\nsimulator lang=spectre\nsave I0.toa_dut.mid\ntran1 tran stop=tramp\n",
+        "src/tbn-95d66b33991987755e73a5f69a38a17bfbca49b8/tb_gain.va": "`include \"disciplines.vams\"\nmodule gain__95d66b33(a, b);\ninout a, b;\nelectrical a, b;\nanalog V(b) <+ 3.0 * V(a);\nendmodule\n"
+      },
+      "section": "7.6, D.2",
+      "note": "The circuit and the testbench both define the Verilog-A module gain, and both are renamed; the netlist of Verilog-A is included by ahdl_include, and the testbench's own by its first netlist, by the relative path that still works between rewritten copies. Between simulator lang=spice and lang=spectre, GAIN is matched without regard to case; Resistor, defined once, and the primitive resistor stay as they are."
+    },
+    {
+      "id": "spice-clash",
+      "simulator": "spice",
+      "objects": {
+        "ckt_8d3da9d42560c32358d0215ba3d74aefb257d904": {
+          "bias.sp": ".subckt bias out vdd vss\nR1 vdd out 10k\nR2 out vss 10k\n.ends bias\n",
+          "ckt.yaml": "ifc: ifc_db10fb943104962f4a1c9891c3a171e283e23e84\nsubckt: bias\nform: transistor\nfiles:\n  netlist: [bias.sp]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit bias\ndependencies:\n  toa:\n  - ifc_db10fb943104962f4a1c9891c3a171e283e23e84\n"
+        },
+        "ckt_abf37a579e0165ec138ee082782efee7c5bf6c26": {
+          "amp.sp": ".subckt amp inp out vdd vss\nR1 inp mid 1k\nR2 mid out 1k\nXB1 mid vdd vss BIAS\n.ends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.sp]\nuses:\n  bias: ckt_8d3da9d42560c32358d0215ba3d74aefb257d904\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n  - ckt_8d3da9d42560c32358d0215ba3d74aefb257d904\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "ifc_db10fb943104962f4a1c9891c3a171e283e23e84": {
+          "ifc.yaml": "module: bias\npins:\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: A bias\n"
+        },
+        "tbn_26a7616531d9cf0e678a227cbc7e636811e0482e": {
+          "analyze.py": "print('gain')\n",
+          "tb.sp": ".subckt Bias a b\nR0 a b 1\n.ends Bias\nV0 vdd 0 dc {vdd}\nV1 inp 0 pwl(0 0 {tramp} {vdd})\nXI0 inp out vdd 0 amp_socket\nXF out 0 bias\n.save v(XI0.mid)\n.tran 1n {tramp}\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.sp]\nanalyze: {entry: analyze.py, python: '>=3.10', results: nutascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_abf37a579e0165ec138ee082782efee7c5bf6c26\ntbn: tbn_26a7616531d9cf0e678a227cbc7e636811e0482e\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.lib, section: tt}\n",
+      "entry": "<title>\n.lib \"<file:models.lib>\" tt\n.include \"<run>/src/ckt-abf37a579e0165ec138ee082782efee7c5bf6c26/amp.sp\"\n.include \"<run>/src/ckt-8d3da9d42560c32358d0215ba3d74aefb257d904/bias.sp\"\n.subckt amp_socket p1 p2 p3 p4\nXtoa_dut p1 p2 p3 p4 amp\n.ends\n.include \"<run>/src/tbn-26a7616531d9cf0e678a227cbc7e636811e0482e/tb.sp\"\n.param tramp=1.0e-6 vdd=1.2\n.temp 27\n.end\n",
+      "rewritten": {
+        "src/ckt-8d3da9d42560c32358d0215ba3d74aefb257d904/bias.sp": ".subckt bias__8d3da9d4 out vdd vss\nR1 vdd out 10k\nR2 out vss 10k\n.ends bias__8d3da9d4\n",
+        "src/ckt-abf37a579e0165ec138ee082782efee7c5bf6c26/amp.sp": ".subckt amp inp out vdd vss\nR1 inp mid 1k\nR2 mid out 1k\nXB1 mid vdd vss bias__8d3da9d4\n.ends amp\n",
+        "src/tbn-26a7616531d9cf0e678a227cbc7e636811e0482e/tb.sp": ".subckt Bias__26a76165 a b\nR0 a b 1\n.ends Bias__26a76165\nV0 vdd 0 dc {vdd}\nV1 inp 0 pwl(0 0 {tramp} {vdd})\nXI0 inp out vdd 0 amp_socket\nXF out 0 Bias__26a76165\n.save v(XI0.Xtoa_dut.mid)\n.tran 1n {tramp}\n"
+      },
+      "section": "7.6, D.3",
+      "note": "SPICE ignores case: Bias of the testbench and bias of the circuit below clash, and each is renamed from its own spelling; BIAS and bias, their instances, are matched without regard to case and rewritten. The first line, the title, is a comment whose text is for the tool."
+    },
+    {
+      "id": "spice-ambiguous-probe",
+      "simulator": "spice",
+      "objects": {
+        "ckt_8d3da9d42560c32358d0215ba3d74aefb257d904": {
+          "bias.sp": ".subckt bias out vdd vss\nR1 vdd out 10k\nR2 out vss 10k\n.ends bias\n",
+          "ckt.yaml": "ifc: ifc_db10fb943104962f4a1c9891c3a171e283e23e84\nsubckt: bias\nform: transistor\nfiles:\n  netlist: [bias.sp]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit bias\ndependencies:\n  toa:\n  - ifc_db10fb943104962f4a1c9891c3a171e283e23e84\n"
+        },
+        "ckt_abf37a579e0165ec138ee082782efee7c5bf6c26": {
+          "amp.sp": ".subckt amp inp out vdd vss\nR1 inp mid 1k\nR2 mid out 1k\nXB1 mid vdd vss BIAS\n.ends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.sp]\nuses:\n  bias: ckt_8d3da9d42560c32358d0215ba3d74aefb257d904\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n  - ckt_8d3da9d42560c32358d0215ba3d74aefb257d904\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "ifc_db10fb943104962f4a1c9891c3a171e283e23e84": {
+          "ifc.yaml": "module: bias\npins:\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: A bias\n"
+        },
+        "tbn_382fef50c34e9fc59c25ee2302955f898379fade": {
+          "analyze.py": "print('gain')\n",
+          "tb.sp": ".subckt Bias a b\nR0 a b 1\n.ends Bias\nV0 vdd 0 dc {vdd}\nV1 inp 0 pwl(0 0 {tramp} {vdd})\nXI0 inp out vdd 0 amp_socket\nXF out 0 bias\n.save v(XI0.Mid)\n.tran 1n {tramp}\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\n- {name: MID, description: Output}\nfiles:\n  netlist: [tb.sp]\nanalyze: {entry: analyze.py, python: '>=3.10', results: nutascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_abf37a579e0165ec138ee082782efee7c5bf6c26\ntbn: tbn_382fef50c34e9fc59c25ee2302955f898379fade\nprobes: {mid: mid, MID: out}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.lib, section: tt}\n",
+      "stops": "probe",
+      "section": "7.6, D.3",
+      "note": "A SPICE reference XI0.Mid matches both mid and MID, so no netlist is written."
+    },
+    {
+      "id": "spectre-mc",
+      "simulator": "spectre",
+      "objects": {
+        "ckt_a10664ac138f10ae6be943de783aadb17d361d4d": {
+          "amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nR2 (mid out) resistor r=1k\nends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "tbn_5bec7cb04b567f5df654772adf21b463c8d4a61e": {
+          "analyze.py": "print('gain')\n",
+          "tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nR5 noise 0 resistor r=1k\nsave I0.mid\ntran1 tran stop=tramp\nnoise1 (out 0) noise start=1 stop=1G\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_a10664ac138f10ae6be943de783aadb17d361d4d\ntbn: tbn_5bec7cb04b567f5df654772adf21b463c8d4a61e\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n  statistics: {method: mismatch, sampling: lds, points: 200, seed: 12345, mode: batch}\n",
+      "entry": "simulator lang=spectre\ninclude \"<file:models.scs>\" section=tt\ninclude \"<object:ckt_a10664ac138f10ae6be943de783aadb17d361d4d>/amp.scs\"\nsubckt amp_socket (p1 p2 p3 p4)\ntoa_dut (p1 p2 p3 p4) amp\nends amp_socket\ninclude \"<run>/src/tbn-5bec7cb04b567f5df654772adf21b463c8d4a61e/tb.scs\"\nparameters tramp=1.0e-6 vdd=1.2\ntoaConditions options temp=27\n",
+      "rewritten": {
+        "src/tbn-5bec7cb04b567f5df654772adf21b463c8d4a61e/tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nR5 noise 0 resistor r=1k\nsave I0.toa_dut.mid\ntoaMonteCarlo montecarlo variations=mismatch sampling=lds seed=12345 firstrun=1 numruns=200 donominal=no savefamilyplots=yes dut=[I0] {\ntran1 tran stop=tramp\nnoise1 (out 0) noise start=1 stop=1G\n}\n"
+      },
+      "section": "7.6, D.2",
+      "note": "The braces go from the first analysis statement to the last; noise1, with its list of nodes, is an analysis, and R5, whose first node is named noise, is not. The parameters are written in the order of Annex D.2."
+    },
+    {
+      "id": "spectre-adapter",
+      "simulator": "spectre",
+      "objects": {
+        "adp_3430546d65217b3af72a698009f144d74f2dca47": {
+          "adp.yaml": "kind: ifc\nifc: [ifc_5d1f18b4d4277f042eae7118486971bf15974488, ifc_ae1cbd78eac4425aeb02cdd744d2b0547cba98e3]\npins: {inp: in, out: o, vdd: vdd, vss: vss}\n",
+          "toa.yaml": "toa: 1\ntype: adp\ntitle: From amp to amp2\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n  - ifc_ae1cbd78eac4425aeb02cdd744d2b0547cba98e3\n"
+        },
+        "ckt_7abf6ee70484d1d085a48f9c27c4f93e480a8289": {
+          "amp2.scs": "subckt amp2 (vdd vss in o)\nR1 (in o) resistor r=1k\nends amp2\n",
+          "ckt.yaml": "ifc: ifc_ae1cbd78eac4425aeb02cdd744d2b0547cba98e3\nsubckt: amp2\nform: transistor\nfiles:\n  netlist: [amp2.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp2\ndependencies:\n  toa:\n  - ifc_ae1cbd78eac4425aeb02cdd744d2b0547cba98e3\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "ifc_ae1cbd78eac4425aeb02cdd744d2b0547cba98e3": {
+          "ifc.yaml": "module: amp2\npins:\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n- {name: in, kind: analog, direction: in}\n- {name: o, kind: analog, direction: out}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier, pins in another order\n"
+        },
+        "tbn_5956eafea5ae33c432ba7b382fb7ab740408e081": {
+          "analyze.py": "print('gain')\n",
+          "tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.mid\ntran1 tran stop=tramp\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_7abf6ee70484d1d085a48f9c27c4f93e480a8289\ntbn: tbn_5956eafea5ae33c432ba7b382fb7ab740408e081\nadp: adp_3430546d65217b3af72a698009f144d74f2dca47\nprobes: {mid: o}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n",
+      "entry": "simulator lang=spectre\ninclude \"<file:models.scs>\" section=tt\ninclude \"<object:ckt_7abf6ee70484d1d085a48f9c27c4f93e480a8289>/amp2.scs\"\nsubckt amp_socket (p1 p2 p3 p4)\ntoa_dut (p3 p4 p1 p2) amp2\nends amp_socket\ninclude \"<run>/src/tbn-5956eafea5ae33c432ba7b382fb7ab740408e081/tb.scs\"\nparameters tramp=1.0e-6 vdd=1.2\ntoaConditions options temp=27\n",
+      "rewritten": {
+        "src/tbn-5956eafea5ae33c432ba7b382fb7ab740408e081/tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.toa_dut.o\ntran1 tran stop=tramp\n"
+      },
+      "section": "7.6, D.2",
+      "note": "The circuit tested has the pins vdd, vss, in and o; the adapter matches them with vdd, vss, inp and out of the testbench, its ports p3, p4, p1 and p2, so the wrapper connects them in that order."
+    },
+    {
+      "id": "stop-probe-included",
+      "simulator": "spectre",
+      "objects": {
+        "ckt_a10664ac138f10ae6be943de783aadb17d361d4d": {
+          "amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nR2 (mid out) resistor r=1k\nends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "tbn_d1d40bb2de9b9d4088af01be8312f891c71b33cc": {
+          "analyze.py": "print('gain')\n",
+          "sub.scs": "save I0.mid\n",
+          "tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\ninclude \"sub.scs\"\ntran1 tran stop=tramp\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs, sub.scs]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_a10664ac138f10ae6be943de783aadb17d361d4d\ntbn: tbn_d1d40bb2de9b9d4088af01be8312f891c71b33cc\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n",
+      "stops": "probe",
+      "section": "7.6, D.2",
+      "note": "The probe is in a file the first netlist includes, not at its top level (7.6, 14.4)."
+    },
+    {
+      "id": "stop-value-backslash",
+      "simulator": "spectre",
+      "objects": {
+        "ckt_a10664ac138f10ae6be943de783aadb17d361d4d": {
+          "amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nR2 (mid out) resistor r=1k\nends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "tbn_5956eafea5ae33c432ba7b382fb7ab740408e081": {
+          "analyze.py": "print('gain')\n",
+          "tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.mid\ntran1 tran stop=tramp\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_a10664ac138f10ae6be943de783aadb17d361d4d\ntbn: tbn_5956eafea5ae33c432ba7b382fb7ab740408e081\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2, tramp: 'slow\\'}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n",
+      "stops": "value",
+      "section": "7.6, D.2",
+      "note": "A string value ends with a backslash. In the assembled line, tramp comes first, so a backslash would precede the space before vdd=1.2. Assembly stops on the trailing backslash in the value (7.6)."
+    },
+    {
+      "id": "stop-path-quote",
+      "simulator": "spectre",
+      "objects": {
+        "ckt_a10664ac138f10ae6be943de783aadb17d361d4d": {
+          "amp.scs": "subckt amp (inp out vdd vss)\nR1 (inp mid) resistor r=1k\nR2 (mid out) resistor r=1k\nends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "tbn_5956eafea5ae33c432ba7b382fb7ab740408e081": {
+          "analyze.py": "print('gain')\n",
+          "tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.mid\ntran1 tran stop=tramp\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_a10664ac138f10ae6be943de783aadb17d361d4d\ntbn: tbn_5956eafea5ae33c432ba7b382fb7ab740408e081\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n",
+      "file_lines": {
+        "models.scs": "/pdk/a\"b/models.scs"
+      },
+      "stops": "path",
+      "section": "7.6, D.2",
+      "note": "The local path of a model file holds a double quote, which would close the quotes it is written in (7.6)."
+    },
+    {
+      "id": "stop-case-collision",
+      "simulator": "spectre",
+      "objects": {
+        "ckt_ec9116e1062f56e614f2b03696d5353ae5b8722a": {
+          "amp.scs": "subckt stage (a b)\nR1 (a b) resistor r=1k\nends stage\nsubckt Stage (a b)\nR1 (a b) resistor r=2k\nends Stage\nsubckt amp (inp out vdd vss)\nX1 (inp mid) stage\nX2 (mid out) Stage\nends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.scs]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "tbn_5956eafea5ae33c432ba7b382fb7ab740408e081": {
+          "analyze.py": "print('gain')\n",
+          "tb.scs": "V0 (vdd 0) vsource dc=vdd\nV1 (inp 0) vsource type=pwl wave=[0 0 tramp vdd]\nI0 (inp out vdd 0) amp_socket\nsave I0.mid\ntran1 tran stop=tramp\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.scs]\nanalyze: {entry: analyze.py, python: '>=3.10', results: psfascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_ec9116e1062f56e614f2b03696d5353ae5b8722a\ntbn: tbn_5956eafea5ae33c432ba7b382fb7ab740408e081\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.scs, section: tt}\n",
+      "stops": "names",
+      "section": "7.6, D.2",
+      "note": "One object defines stage and Stage, which differ only in case: Spectre tells them apart, but they collide when names are judged without regard to case (7.6, 13.4)."
+    },
+    {
+      "id": "stop-spice-mc",
+      "simulator": "spice",
+      "objects": {
+        "ckt_8d3da9d42560c32358d0215ba3d74aefb257d904": {
+          "bias.sp": ".subckt bias out vdd vss\nR1 vdd out 10k\nR2 out vss 10k\n.ends bias\n",
+          "ckt.yaml": "ifc: ifc_db10fb943104962f4a1c9891c3a171e283e23e84\nsubckt: bias\nform: transistor\nfiles:\n  netlist: [bias.sp]\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit bias\ndependencies:\n  toa:\n  - ifc_db10fb943104962f4a1c9891c3a171e283e23e84\n"
+        },
+        "ckt_abf37a579e0165ec138ee082782efee7c5bf6c26": {
+          "amp.sp": ".subckt amp inp out vdd vss\nR1 inp mid 1k\nR2 mid out 1k\nXB1 mid vdd vss BIAS\n.ends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.sp]\nuses:\n  bias: ckt_8d3da9d42560c32358d0215ba3d74aefb257d904\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n  - ckt_8d3da9d42560c32358d0215ba3d74aefb257d904\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "ifc_db10fb943104962f4a1c9891c3a171e283e23e84": {
+          "ifc.yaml": "module: bias\npins:\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: A bias\n"
+        },
+        "tbn_26a7616531d9cf0e678a227cbc7e636811e0482e": {
+          "analyze.py": "print('gain')\n",
+          "tb.sp": ".subckt Bias a b\nR0 a b 1\n.ends Bias\nV0 vdd 0 dc {vdd}\nV1 inp 0 pwl(0 0 {tramp} {vdd})\nXI0 inp out vdd 0 amp_socket\nXF out 0 bias\n.save v(XI0.mid)\n.tran 1n {tramp}\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.sp]\nanalyze: {entry: analyze.py, python: '>=3.10', results: nutascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_abf37a579e0165ec138ee082782efee7c5bf6c26\ntbn: tbn_26a7616531d9cf0e678a227cbc7e636811e0482e\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.lib, section: tt}\n  statistics: {method: mismatch, sampling: lds, points: 200, seed: 12345, mode: batch}\n",
+      "stops": "simulator",
+      "section": "7.6, D.3",
+      "note": "Annex D.3 defines no form of Monte Carlo for SPICE."
+    },
+    {
+      "id": "stop-spice-verilog-a",
+      "simulator": "spice",
+      "objects": {
+        "ckt_268a16cb2432cb091413f3eb42fcafab6981de75": {
+          "amp.sp": ".subckt amp inp out vdd vss\nR1 inp mid 1k\nXG1 mid out gain\n.ends amp\n",
+          "ckt.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsubckt: amp\nform: transistor\nfiles:\n  netlist: [amp.sp, gain.va]\n",
+          "gain.va": "`include \"disciplines.vams\"\nmodule gain(a, b);\ninout a, b;\nelectrical a, b;\nanalog V(b) <+ 2.0 * V(a);\nendmodule\n",
+          "toa.yaml": "toa: 1\ntype: ckt\ntitle: A circuit amp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        },
+        "ifc_5d1f18b4d4277f042eae7118486971bf15974488": {
+          "ifc.yaml": "module: amp\npins:\n- {name: inp, kind: analog, direction: in}\n- {name: out, kind: analog, direction: out}\n- {name: vdd, kind: supply}\n- {name: vss, kind: ground}\n",
+          "toa.yaml": "toa: 1\ntype: ifc\ntitle: An amplifier\n"
+        },
+        "tbn_26a7616531d9cf0e678a227cbc7e636811e0482e": {
+          "analyze.py": "print('gain')\n",
+          "tb.sp": ".subckt Bias a b\nR0 a b 1\n.ends Bias\nV0 vdd 0 dc {vdd}\nV1 inp 0 pwl(0 0 {tramp} {vdd})\nXI0 inp out vdd 0 amp_socket\nXF out 0 bias\n.save v(XI0.mid)\n.tran 1n {tramp}\n",
+          "tbn.yaml": "ifc: ifc_5d1f18b4d4277f042eae7118486971bf15974488\nsocket: amp_socket\nprobes:\n- {name: mid, description: The middle node}\nfiles:\n  netlist: [tb.sp]\nanalyze: {entry: analyze.py, python: '>=3.10', results: nutascii}\nmetrics:\n- {id: gain, unit: '1', better: higher, tolerance: {abs: 1.0e-3}}\nparameters:\n  vdd: {unit: V, description: Supply voltage, default: 1.8}\n  tramp: {unit: s, description: Duration of the ramp, default: 1.0e-6}\noptions:\n  temp: {description: Temperature in degrees Celsius, default: 27}\n",
+          "toa.yaml": "toa: 1\ntype: tbn\ntitle: A ramp\ndependencies:\n  toa:\n  - ifc_5d1f18b4d4277f042eae7118486971bf15974488\n"
+        }
+      },
+      "input": "dut: ckt_268a16cb2432cb091413f3eb42fcafab6981de75\ntbn: tbn_26a7616531d9cf0e678a227cbc7e636811e0482e\nprobes: {mid: mid}\nconditions:\n  parameters: {vdd: 1.2}\n  options: {}\n  models:\n  - {file: models.lib, section: tt}\n",
+      "stops": "language",
+      "section": "7.6, D.3",
+      "note": "A run in SPICE cannot include a netlist in Verilog-A (Annex D.3)."
+    }
+  ]
+}

@@ -92,7 +92,7 @@ fn an_index_of_one_library() {
     assert_eq!((r.libraries[0].ok, r.libraries[0].objects, r.libraries[0].new, r.libraries[0].gone), (true, 4, 4, 0));
     let root = read_json(&out.join("index.json"));
     assert_eq!(root["toa-index"], 4);
-    assert_eq!(root["standard"], "0.2");
+    assert_eq!(root["standard"], "0.3");
     assert_eq!(root["built"], at(T1));
     assert_eq!(root["libraries"][0]["address"], Value::Null, "no local paths in an index");
     assert!(root["libraries"][0].get("commit").is_none(), "no commits are read");

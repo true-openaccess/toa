@@ -86,6 +86,14 @@
       "text": "<en><code>toa export rnl</code> writes an RNL Format 2 manifest (<code>rnl.lib.json</code>) so local circuits, testbenches, and drafts open in place in the RNL viewer, with per-unit bindings, symbol packages, and test-plan entry points. The standard is unchanged.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.2.4",
       "link": "<en>Release v0.2.4</en>"
+    },
+    {
+      "id": "toa-0.3",
+      "date": "2026-12-22",
+      "title": "<en>TOA 0.3 and <code>toa</code> 0.3.0</en>",
+      "text": "<en>TOA 0.3 freezes Chapter 20, adding <code>lay</code> as the ninth standard type. <code>toa</code> 0.3.0 ships <code>toa-lay</code> (check, assemble, export, sanitize), portable <code>toa ckt assemble --relative</code>, RNL Format 3 export (<code>library.rnl.json</code>), and an updated Agent Skill with all nine type tools.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.0",
+      "link": "<en>Release v0.3.0</en>"
     }
   ]
 }

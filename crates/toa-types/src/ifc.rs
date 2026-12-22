@@ -116,6 +116,16 @@ fn terminal_value(s: &str, i: usize) -> Option<(Terminal, usize)> {
 /// Recognize a symbol declaration in a package, ignoring comments and quoted text.
 /// The RNL reader remains responsible for checking the symbol's drawing.
 pub fn defines_symbol(text: &str) -> bool {
+    !declarations(text, false).is_empty()
+}
+
+/// Names on actual symbol declarations, without the binding prefix.
+pub fn symbol_names(text: &str) -> Vec<String> {
+    declarations(text, true)
+}
+
+fn declarations(text: &str, package_only: bool) -> Vec<String> {
+    let mut names = Vec::new();
     let mut code = without_comments(text).into_bytes();
     let mut i = 0;
     while i < code.len() {
@@ -127,12 +137,12 @@ pub fn defines_symbol(text: &str) -> bool {
             i += 1;
         }
     }
-    let Ok(code) = std::str::from_utf8(&code) else { return false };
+    let Ok(code) = std::str::from_utf8(&code) else { return names };
     const KEY: &str = "@DEFINE-SYMBOL";
     for (at, _) in code.match_indices(KEY) {
         let Some(lhs) = code[..at].trim_end().strip_suffix('=') else { continue };
         let name = lhs.trim_end().rsplit([';', '{', '}', ' ', '\t', '\n', '\r']).next().unwrap_or("");
-        if !name.starts_with(['$', '%']) || name.len() == 1 {
+        if !(name.starts_with('$') || !package_only && name.starts_with('%')) || name.len() == 1 {
             continue;
         }
         let mut rest = code[at + KEY.len()..].trim_start();
@@ -152,10 +162,10 @@ pub fn defines_symbol(text: &str) -> bool {
             }
         }
         if rest.strip_prefix('{').is_some_and(|body| body.contains('}')) {
-            return true;
+            names.push(name[1..].to_owned());
         }
     }
-    false
+    names
 }
 
 fn skip_spaces(b: &[u8], mut i: usize) -> usize {
@@ -434,7 +444,7 @@ mod tests {
         assert!(codes(ok, &["toa.yaml", "ifc.yaml", "README.md", "LICENSE"]).is_empty());
         // a symbol with no terminal joins no pin (12.4 item 3)
         assert_eq!(codes(ok, &["toa.yaml", "ifc.yaml", "symbol.rnl"]), ["E_SYMBOL_PINS"]);
-        assert_eq!(codes(ok, &["toa.yaml", "ifc.yaml", "block.png"]), ["E_FILES_EXTRA"], "no pictures in 0.2");
+        assert_eq!(codes(ok, &["toa.yaml", "ifc.yaml", "block.png"]), ["E_FILES_EXTRA"], "no pictures in 0.3");
         // the terminals of the symbol are the pins, by count: a bus by one pin of as many
         // terminals, or by terminals that do not name a scalar pin (12.2)
         let m = parse(b"toa: 1\ntype: ifc\ntitle: x\n").unwrap();

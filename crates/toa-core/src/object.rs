@@ -187,7 +187,7 @@ pub fn check_manifest(prefix: &str, root: &Node, files: &[&str], how: Strictness
             "E_FORMAT",
             "3.2.4",
             "toa",
-            "a manifest has the field toa (toa: 1); without it the directory is not an object of 0.2",
+            "a manifest has the field toa (toa: 1); without it the directory is not an object of 0.3",
         )),
     }
     // type

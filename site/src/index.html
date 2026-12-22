@@ -69,7 +69,7 @@
     <div class="wrap" style="display:block">
       <div class="hero-top">
         <div class="hero-lead">
-          <div class="kicker">{{full_name}}<span class="chip ok">TOA 0.2</span></div>
+          <div class="kicker">{{full_name}}<span class="chip ok">TOA 0.3</span></div>
           <h1><en>TOA: a truly open standard for circuit design objects</en></h1>
           <p class="def"><en>Design objects that agents read natively, built for safe, tamper-evident public sharing.</en></p>
           <div class="actions">
@@ -82,9 +82,9 @@
         <dl class="plate" aria-label="<en>Project status</en>">
           <div class="main"><dt><en ctx=plate>Project</en></dt><dd>TOA <small>{{full_name}}</small></dd></div>
           <div><dt><en ctx=plate>Summary</en></dt><dd><en>Circuit design object standard</en></dd></div>
-          <div><dt><en ctx=plate>Standard</en></dt><dd>TOA 0.2 <span class="pill ok"><en ctx=plate>released</en></span></dd></div>
-          <div><dt><en ctx=plate>Tool</en></dt><dd><code>toa</code> 0.2.4</dd></div>
-          <div><dt><en ctx=plate>Releases</en></dt><dd><a href="https://github.com/true-openaccess/toa/releases/tag/v0.2.4">v0.2.4</a></dd></div>
+          <div><dt><en ctx=plate>Standard</en></dt><dd>TOA 0.3 <span class="pill ok"><en ctx=plate>released</en></span></dd></div>
+          <div><dt><en ctx=plate>Tool</en></dt><dd><code>toa</code> 0.3.0</dd></div>
+          <div><dt><en ctx=plate>Releases</en></dt><dd><a href="https://github.com/true-openaccess/toa/releases/tag/v0.3.0">v0.3.0</a></dd></div>
           <div><dt><en ctx=plate>License</en></dt><dd><en>Code MIT · text CC-BY-4.0 · data CC0-1.0</en></dd></div>
         </dl>
       </div>
@@ -673,89 +673,89 @@
                   <p class="part h"><en>same hash rule for all types</en></p>
                 </div>
                 <div class="key">
-                  <p class="when">TOA 0.2</p>
-                  <p class="types"><code>ifc</code> <code>ckt</code> <code>tbn</code> <code>tpl</code> <code>evd</code> <code>adp</code> <code>doc</code> <code>lib</code> <code class="later fade" data-at="1">lay</code></p>
-                  <p class="when fade" data-at="1">lay: <en>layout (reserved); more planned</en></p>
+                  <p class="when">TOA 0.3</p>
+                  <p class="types"><code>ifc</code> <code>ckt</code> <code>tbn</code> <code>tpl</code> <code>evd</code> <code>adp</code> <code>doc</code> <code>lib</code> <code>lay</code></p>
+                  <p class="when fade" data-at="1"><en>nine standard types; more planned</en></p>
                 </div>
               </div>
             </div>
             <div class="tpanel tfig">
               <div class="ph"><span><en>Diagram</en></span></div>
-              <svg class="dg fig-w" viewBox="0 0 600 410" role="img" aria-labelledby="ts5-t">
-                <title id="ts5-t"><en>Eight TOA 0.2 types, planned future types, extensible evidence kinds, and an unknown private type handled transparently.</en></title>
-                <text class="sm b" x="20" y="24">TOA 0.2</text>
+              <svg class="dg fig-w" viewBox="0 0 600 436" role="img" aria-labelledby="ts5-t">
+                <title id="ts5-t"><en>Nine TOA 0.3 types, planned future types, extensible evidence kinds, and an unknown private type handled transparently.</en></title>
+                <text class="sm b" x="20" y="24">TOA 0.3</text>
                 <g>
-                  <rect class="abox" x="20" y="34" width="134" height="50" rx="8"/><text class="mono b" x="87" y="56" text-anchor="middle">ifc</text><text class="xs mu" x="87" y="75" text-anchor="middle"><en>interface</en></text>
-                  <rect class="abox" x="162" y="34" width="134" height="50" rx="8"/><text class="mono b" x="229" y="56" text-anchor="middle">ckt</text><text class="xs mu" x="229" y="75" text-anchor="middle"><en>circuit</en></text>
-                  <rect class="abox" x="304" y="34" width="134" height="50" rx="8"/><text class="mono b" x="371" y="56" text-anchor="middle">tbn</text><text class="xs mu" x="371" y="75" text-anchor="middle"><en>testbench</en></text>
-                  <rect class="abox" x="446" y="34" width="134" height="50" rx="8"/><text class="mono b" x="513" y="56" text-anchor="middle">tpl</text><text class="xs mu" x="513" y="75" text-anchor="middle"><en>test plan</en></text>
-                  <rect class="abox" x="20" y="92" width="134" height="50" rx="8"/><text class="mono b" x="87" y="114" text-anchor="middle">evd</text><text class="xs mu" x="87" y="133" text-anchor="middle"><en>evidence</en></text>
-                  <rect class="abox" x="162" y="92" width="134" height="50" rx="8"/><text class="mono b" x="229" y="114" text-anchor="middle">adp</text><text class="xs mu" x="229" y="133" text-anchor="middle"><en>adapter</en></text>
-                  <rect class="abox" x="304" y="92" width="134" height="50" rx="8"/><text class="mono b" x="371" y="114" text-anchor="middle">doc</text><text class="xs mu" x="371" y="133" text-anchor="middle"><en>document</en></text>
-                  <rect class="abox" x="446" y="92" width="134" height="50" rx="8"/><text class="mono b" x="513" y="114" text-anchor="middle">lib</text><text class="xs mu" x="513" y="133" text-anchor="middle"><en>frozen library</en></text>
+                  <rect class="abox" x="20" y="34" width="180" height="44" rx="8"/><text class="mono b" x="110" y="53" text-anchor="middle">ifc</text><text class="xs mu" x="110" y="70" text-anchor="middle"><en>interface</en></text>
+                  <rect class="abox" x="210" y="34" width="180" height="44" rx="8"/><text class="mono b" x="300" y="53" text-anchor="middle">ckt</text><text class="xs mu" x="300" y="70" text-anchor="middle"><en>circuit</en></text>
+                  <rect class="abox" x="400" y="34" width="180" height="44" rx="8"/><text class="mono b" x="490" y="53" text-anchor="middle">tbn</text><text class="xs mu" x="490" y="70" text-anchor="middle"><en>testbench</en></text>
+                  <rect class="abox" x="20" y="84" width="180" height="44" rx="8"/><text class="mono b" x="110" y="103" text-anchor="middle">tpl</text><text class="xs mu" x="110" y="120" text-anchor="middle"><en>test plan</en></text>
+                  <rect class="abox" x="210" y="84" width="180" height="44" rx="8"/><text class="mono b" x="300" y="103" text-anchor="middle">evd</text><text class="xs mu" x="300" y="120" text-anchor="middle"><en>evidence</en></text>
+                  <rect class="abox" x="400" y="84" width="180" height="44" rx="8"/><text class="mono b" x="490" y="103" text-anchor="middle">adp</text><text class="xs mu" x="490" y="120" text-anchor="middle"><en>adapter</en></text>
+                  <rect class="abox" x="20" y="134" width="180" height="44" rx="8"/><text class="mono b" x="110" y="153" text-anchor="middle">doc</text><text class="xs mu" x="110" y="170" text-anchor="middle"><en>document</en></text>
+                  <rect class="abox" x="210" y="134" width="180" height="44" rx="8"/><text class="mono b" x="300" y="153" text-anchor="middle">lib</text><text class="xs mu" x="300" y="170" text-anchor="middle"><en>frozen library</en></text>
+                  <rect class="abox" x="400" y="134" width="180" height="44" rx="8"/><text class="mono b" x="490" y="153" text-anchor="middle">lay</text><text class="xs mu" x="490" y="170" text-anchor="middle"><en>layout</en></text>
                 </g>
                 <g class="fade move" data-at="1" style="--dy:-40px">
-                  <text class="sm wt b" x="20" y="176"><en>planned types (prefixes TBD)</en></text>
-                  <rect class="ghost" x="20" y="188" width="184" height="32" rx="8"/><text class="sm" x="112" y="209" text-anchor="middle"><en>layout</en> <tspan class="mono b">lay</tspan></text>
-                  <rect class="ghost" x="212" y="188" width="184" height="32" rx="8"/><text class="sm" x="304" y="209" text-anchor="middle"><en>post-layout netlist</en></text>
-                  <rect class="ghost" x="404" y="188" width="184" height="32" rx="8"/><text class="sm" x="496" y="209" text-anchor="middle"><en>characterized model</en></text>
-                  <rect class="ghost" x="20" y="226" width="184" height="32" rx="8"/><text class="sm" x="112" y="247" text-anchor="middle"><en>back-end interface</en></text>
-                  <rect class="ghost" x="212" y="226" width="184" height="32" rx="8"/><text class="sm" x="304" y="247" text-anchor="middle"><en>generator</en></text>
-                  <rect class="ghost" x="404" y="226" width="184" height="32" rx="8"/><text class="sm" x="496" y="247" text-anchor="middle"><en>and more</en></text>
+                  <text class="sm wt b" x="20" y="206"><en>planned types (prefixes TBD)</en></text>
+                  <rect class="ghost" x="20" y="216" width="180" height="32" rx="8"/><text class="sm" x="110" y="237" text-anchor="middle"><en>post-layout netlist</en></text>
+                  <rect class="ghost" x="210" y="216" width="180" height="32" rx="8"/><text class="sm" x="300" y="237" text-anchor="middle"><en>characterized model</en></text>
+                  <rect class="ghost" x="400" y="216" width="180" height="32" rx="8"/><text class="sm" x="490" y="237" text-anchor="middle"><en>back-end interface</en></text>
+                  <rect class="ghost" x="20" y="254" width="275" height="32" rx="8"/><text class="sm" x="157.5" y="275" text-anchor="middle"><en>generator</en></text>
+                  <rect class="ghost" x="305" y="254" width="275" height="32" rx="8"/><text class="sm" x="442.5" y="275" text-anchor="middle"><en>and more</en></text>
                 </g>
                 <g class="fade" data-at="2">
-                  <text class="sm mu" x="20" y="298"><en>evidence kinds</en></text>
-                  <rect class="abox" x="20" y="310" width="46" height="28" rx="14"/><text class="mono xs" x="43" y="329" text-anchor="middle">sim</text>
-                  <rect class="abox" x="72" y="310" width="42" height="28" rx="14"/><text class="mono xs" x="93" y="329" text-anchor="middle">mc</text>
-                  <rect class="ghost" x="120" y="310" width="68" height="28" rx="14"/><text class="xs" x="154" y="329" text-anchor="middle"><en>sign-off</en></text>
-                  <rect class="ghost" x="194" y="310" width="64" height="28" rx="14"/><text class="xs" x="226" y="329" text-anchor="middle"><en>silicon</en></text>
-                  <rect class="ghost" x="264" y="310" width="34" height="28" rx="14"/><text class="xs" x="281" y="329" text-anchor="middle">…</text>
-                  <text class="xs mu" x="20" y="362"><en>new kinds, not new types</en></text>
+                  <text class="sm mu" x="20" y="324"><en>evidence kinds</en></text>
+                  <rect class="abox" x="20" y="336" width="46" height="28" rx="14"/><text class="mono xs" x="43" y="355" text-anchor="middle">sim</text>
+                  <rect class="abox" x="72" y="336" width="42" height="28" rx="14"/><text class="mono xs" x="93" y="355" text-anchor="middle">mc</text>
+                  <rect class="ghost" x="120" y="336" width="68" height="28" rx="14"/><text class="xs" x="154" y="355" text-anchor="middle"><en>sign-off</en></text>
+                  <rect class="ghost" x="194" y="336" width="64" height="28" rx="14"/><text class="xs" x="226" y="355" text-anchor="middle"><en>silicon</en></text>
+                  <rect class="ghost" x="264" y="336" width="34" height="28" rx="14"/><text class="xs" x="281" y="355" text-anchor="middle">…</text>
+                  <text class="xs mu" x="20" y="388"><en>new kinds, not new types</en></text>
                 </g>
                 <g class="fade" data-at="3">
-                  <rect class="box" x="326" y="292" width="262" height="100" rx="8"/>
-                  <text class="mono hs b" x="342" y="318">xrf_8a1c07e2…</text>
-                  <text class="xs mu" x="342" y="338"><en>unrecognized private type</en></text>
-                  <circle class="okc" cx="352" cy="366" r="10"/><path class="mk" d="M347 366l4 4 7-8"/>
-                  <text class="sm okt b" x="370" y="371"><en>fetched, verified, preserved</en></text>
+                  <rect class="box" x="318" y="318" width="262" height="100" rx="8"/>
+                  <text class="mono hs b" x="334" y="344">xrf_8a1c07e2…</text>
+                  <text class="xs mu" x="334" y="364"><en>unrecognized private type</en></text>
+                  <circle class="okc" cx="344" cy="392" r="10"/><path class="mk" d="M339 392l4 4 7-8"/>
+                  <text class="sm okt b" x="362" y="397"><en>fetched, verified, preserved</en></text>
                 </g>
               </svg>
-              <svg class="dg fig-n" viewBox="0 0 340 440" role="img" aria-labelledby="ts5-n">
-                <title id="ts5-n"><en>Eight TOA 0.2 types, planned future types, extensible evidence kinds, and an unknown private type handled transparently.</en></title>
-                <text class="xs b" x="4" y="14">TOA 0.2</text>
+              <svg class="dg fig-n" viewBox="0 0 340 448" role="img" aria-labelledby="ts5-n">
+                <title id="ts5-n"><en>Nine TOA 0.3 types, planned future types, extensible evidence kinds, and an unknown private type handled transparently.</en></title>
+                <text class="xs b" x="4" y="14">TOA 0.3</text>
                 <g>
-                  <rect class="abox" x="4" y="22" width="80" height="44" rx="7"/><text class="mono b sm" x="44" y="40" text-anchor="middle">ifc</text><text class="xs mu" x="44" y="58" text-anchor="middle"><en>interface</en></text>
-                  <rect class="abox" x="88" y="22" width="80" height="44" rx="7"/><text class="mono b sm" x="128" y="40" text-anchor="middle">ckt</text><text class="xs mu" x="128" y="58" text-anchor="middle"><en>circuit</en></text>
-                  <rect class="abox" x="172" y="22" width="80" height="44" rx="7"/><text class="mono b sm" x="212" y="40" text-anchor="middle">tbn</text><text class="xs mu" x="212" y="58" text-anchor="middle"><en>testbench</en></text>
-                  <rect class="abox" x="256" y="22" width="80" height="44" rx="7"/><text class="mono b sm" x="296" y="40" text-anchor="middle">tpl</text><text class="xs mu" x="296" y="58" text-anchor="middle"><en>test plan</en></text>
-                  <rect class="abox" x="4" y="72" width="80" height="44" rx="7"/><text class="mono b sm" x="44" y="90" text-anchor="middle">evd</text><text class="xs mu" x="44" y="108" text-anchor="middle"><en>evidence</en></text>
-                  <rect class="abox" x="88" y="72" width="80" height="44" rx="7"/><text class="mono b sm" x="128" y="90" text-anchor="middle">adp</text><text class="xs mu" x="128" y="108" text-anchor="middle"><en>adapter</en></text>
-                  <rect class="abox" x="172" y="72" width="80" height="44" rx="7"/><text class="mono b sm" x="212" y="90" text-anchor="middle">doc</text><text class="xs mu" x="212" y="108" text-anchor="middle"><en>document</en></text>
-                  <rect class="abox" x="256" y="72" width="80" height="44" rx="7"/><text class="mono b sm" x="296" y="90" text-anchor="middle">lib</text><text class="xs mu" x="296" y="108" text-anchor="middle"><en>frozen library</en></text>
+                  <rect class="abox" x="4" y="22" width="106" height="42" rx="7"/><text class="mono b sm" x="57" y="39" text-anchor="middle">ifc</text><text class="xs mu" x="57" y="56" text-anchor="middle"><en>interface</en></text>
+                  <rect class="abox" x="117" y="22" width="106" height="42" rx="7"/><text class="mono b sm" x="170" y="39" text-anchor="middle">ckt</text><text class="xs mu" x="170" y="56" text-anchor="middle"><en>circuit</en></text>
+                  <rect class="abox" x="230" y="22" width="106" height="42" rx="7"/><text class="mono b sm" x="283" y="39" text-anchor="middle">tbn</text><text class="xs mu" x="283" y="56" text-anchor="middle"><en>testbench</en></text>
+                  <rect class="abox" x="4" y="70" width="106" height="42" rx="7"/><text class="mono b sm" x="57" y="87" text-anchor="middle">tpl</text><text class="xs mu" x="57" y="104" text-anchor="middle"><en>test plan</en></text>
+                  <rect class="abox" x="117" y="70" width="106" height="42" rx="7"/><text class="mono b sm" x="170" y="87" text-anchor="middle">evd</text><text class="xs mu" x="170" y="104" text-anchor="middle"><en>evidence</en></text>
+                  <rect class="abox" x="230" y="70" width="106" height="42" rx="7"/><text class="mono b sm" x="283" y="87" text-anchor="middle">adp</text><text class="xs mu" x="283" y="104" text-anchor="middle"><en>adapter</en></text>
+                  <rect class="abox" x="4" y="118" width="106" height="42" rx="7"/><text class="mono b sm" x="57" y="135" text-anchor="middle">doc</text><text class="xs mu" x="57" y="152" text-anchor="middle"><en>document</en></text>
+                  <rect class="abox" x="117" y="118" width="106" height="42" rx="7"/><text class="mono b sm" x="170" y="135" text-anchor="middle">lib</text><text class="xs mu" x="170" y="152" text-anchor="middle"><en>frozen library</en></text>
+                  <rect class="abox" x="230" y="118" width="106" height="42" rx="7"/><text class="mono b sm" x="283" y="135" text-anchor="middle">lay</text><text class="xs mu" x="283" y="152" text-anchor="middle"><en>layout</en></text>
                 </g>
                 <g class="fade move" data-at="1" style="--dy:-30px">
-                  <text class="xs wt b" x="4" y="144"><en>planned types (prefixes TBD)</en></text>
-                  <rect class="ghost" x="4" y="152" width="164" height="28" rx="7"/><text class="xs" x="86" y="171" text-anchor="middle"><en>layout</en> <tspan class="mono b">lay</tspan></text>
-                  <rect class="ghost" x="172" y="152" width="164" height="28" rx="7"/><text class="xs" x="254" y="171" text-anchor="middle"><en>post-layout netlist</en></text>
-                  <rect class="ghost" x="4" y="184" width="164" height="28" rx="7"/><text class="xs" x="86" y="203" text-anchor="middle"><en>characterized model</en></text>
-                  <rect class="ghost" x="172" y="184" width="164" height="28" rx="7"/><text class="xs" x="254" y="203" text-anchor="middle"><en>back-end interface</en></text>
-                  <rect class="ghost" x="4" y="216" width="164" height="28" rx="7"/><text class="xs" x="86" y="235" text-anchor="middle"><en>generator</en></text>
-                  <rect class="ghost" x="172" y="216" width="164" height="28" rx="7"/><text class="xs" x="254" y="235" text-anchor="middle"><en>and more</en></text>
+                  <text class="xs wt b" x="4" y="186"><en>planned types (prefixes TBD)</en></text>
+                  <rect class="ghost" x="4" y="194" width="163" height="28" rx="7"/><text class="xs" x="85.5" y="213" text-anchor="middle"><en>post-layout netlist</en></text>
+                  <rect class="ghost" x="173" y="194" width="163" height="28" rx="7"/><text class="xs" x="254.5" y="213" text-anchor="middle"><en>characterized model</en></text>
+                  <rect class="ghost" x="4" y="226" width="146" height="28" rx="7"/><text class="xs" x="77" y="245" text-anchor="middle"><en>back-end interface</en></text>
+                  <rect class="ghost" x="156" y="226" width="96" height="28" rx="7"/><text class="xs" x="204" y="245" text-anchor="middle"><en>generator</en></text>
+                  <rect class="ghost" x="258" y="226" width="78" height="28" rx="7"/><text class="xs" x="297" y="245" text-anchor="middle"><en>and more</en></text>
                 </g>
                 <g class="fade" data-at="2">
-                  <text class="xs mu" x="4" y="276"><en>evidence kinds</en></text>
-                  <rect class="abox" x="4" y="284" width="46" height="26" rx="13"/><text class="mono xs" x="27" y="301" text-anchor="middle">sim</text>
-                  <rect class="abox" x="56" y="284" width="42" height="26" rx="13"/><text class="mono xs" x="77" y="301" text-anchor="middle">mc</text>
-                  <rect class="ghost" x="104" y="284" width="68" height="26" rx="13"/><text class="xs" x="138" y="301" text-anchor="middle"><en>sign-off</en></text>
-                  <rect class="ghost" x="178" y="284" width="64" height="26" rx="13"/><text class="xs" x="210" y="301" text-anchor="middle"><en>silicon</en></text>
-                  <rect class="ghost" x="248" y="284" width="34" height="26" rx="13"/><text class="xs" x="265" y="301" text-anchor="middle">…</text>
+                  <text class="xs mu" x="4" y="284"><en>evidence kinds</en></text>
+                  <rect class="abox" x="4" y="292" width="46" height="26" rx="13"/><text class="mono xs" x="27" y="309" text-anchor="middle">sim</text>
+                  <rect class="abox" x="56" y="292" width="42" height="26" rx="13"/><text class="mono xs" x="77" y="309" text-anchor="middle">mc</text>
+                  <rect class="ghost" x="104" y="292" width="68" height="26" rx="13"/><text class="xs" x="138" y="309" text-anchor="middle"><en>sign-off</en></text>
+                  <rect class="ghost" x="178" y="292" width="64" height="26" rx="13"/><text class="xs" x="210" y="309" text-anchor="middle"><en>silicon</en></text>
+                  <rect class="ghost" x="248" y="292" width="34" height="26" rx="13"/><text class="xs" x="265" y="309" text-anchor="middle">…</text>
                 </g>
                 <g class="fade" data-at="3">
-                  <rect class="box" x="4" y="330" width="332" height="96" rx="8"/>
-                  <text class="mono hs b sm" x="18" y="354">xrf_8a1c07e2…</text>
-                  <text class="xs mu" x="18" y="374"><en>unrecognized private type</en></text>
-                  <circle class="okc" cx="28" cy="402" r="9"/><path class="mk" d="M24 402l3 3 6-7"/>
-                  <text class="xs okt b" x="44" y="406"><en>fetched, verified, preserved</en></text>
+                  <rect class="box" x="4" y="338" width="332" height="96" rx="8"/>
+                  <text class="mono hs b sm" x="18" y="362">xrf_8a1c07e2…</text>
+                  <text class="xs mu" x="18" y="382"><en>unrecognized private type</en></text>
+                  <circle class="okc" cx="28" cy="410" r="9"/><path class="mk" d="M24 410l3 3 6-7"/>
+                  <text class="xs okt b" x="44" y="414"><en>fetched, verified, preserved</en></text>
                 </g>
               </svg>
             </div>
@@ -803,7 +803,7 @@
         <span class="no" aria-hidden="true">03</span>
         <span class="kick"><en>Quick start</en></span>
         <h2><en>One manifest, a few commands</en></h2>
-        <p><en>StrongARM comparator TOA 0.2 manifest and core <code>toa</code> commands.</en></p>
+        <p><en>StrongARM comparator TOA 0.3 manifest and core <code>toa</code> commands.</en></p>
       </header>
       <div class="grid c2 start">
         <div class="card">
@@ -853,7 +853,7 @@
             <span class="l">ckt_2aed8d24…  objs/ckt_2aed8d24…  (from …)</span>
           </div>
           <div class="card-body">
-            <p class="muted"><en><a href="tools.html">Download <code>toa</code> 0.2.4</a> or build from source. Uses system or built-in git; local sealing and verifying need no git.</en></p>
+            <p class="muted"><en><a href="tools.html">Download <code>toa</code> 0.3.0</a> or build from source. Uses system or built-in git; local sealing and verifying need no git.</en></p>
           </div>
         </div>
       </div>
@@ -913,17 +913,17 @@
       <header class="sec-head">
         <span class="no" aria-hidden="true">05</span>
         <span class="kick"><en>Status</en></span>
-        <h2><en>TOA 0.2 and <code>toa</code> 0.2.4</en></h2>
+        <h2><en>TOA 0.3 and <code>toa</code> 0.3.0</en></h2>
       </header>
       <div class="status-grid">
         <div class="table-wrap">
           <table class="data">
             <thead><tr><th><en>Component</en></th><th><en>Status</en></th><th><en>Link</en></th></tr></thead>
             <tbody>
-              <tr><td><en>TOA 0.2 standard</en></td><td><span class="pill ok">0.2</span></td><td><a href="{{href_spec}}"><en>Read standard</en></a></td></tr>
-              <tr><td><en><code>toa</code> 0.2.4 CLI (Windows, Linux, macOS)</en></td><td><span class="pill ok">0.2.4</span></td><td><a href="tools.html"><en>Download &amp; commands</en></a></td></tr>
+              <tr><td><en>TOA 0.3 standard</en></td><td><span class="pill ok">0.3</span></td><td><a href="{{href_spec}}"><en>Read standard</en></a></td></tr>
+              <tr><td><en><code>toa</code> 0.3.0 CLI (Windows, Linux, macOS)</en></td><td><span class="pill ok">0.3.0</span></td><td><a href="tools.html"><en>Download &amp; commands</en></a></td></tr>
               <tr><td><en><code>toa-virtuoso</code> 0.1.1 (Cadence Virtuoso export)</en></td><td><span class="pill ok">0.1.1</span></td><td><a href="tools.html#virtuoso"><en>Download &amp; commands</en></a></td></tr>
-              <tr><td><en>Test vectors and conformance tests</en></td><td><span class="pill ok">0.2</span></td><td><a href="https://github.com/true-openaccess/toa"><en>Repository</en></a></td></tr>
+              <tr><td><en>Test vectors and conformance tests</en></td><td><span class="pill ok">0.3</span></td><td><a href="https://github.com/true-openaccess/toa"><en>Repository</en></a></td></tr>
               <tr><td><en>Gazettoa (web library browser)</en></td><td><span class="pill plain"><en>Preview</en></span></td><td><a href="https://true-openaccess.github.io/gazettoa/"><en>Browse libraries</en></a></td></tr>
               <tr><td><en>Chinese translation (site &amp; standard)</en></td><td><span class="pill ok"><en>Published</en></span></td><td><a href="translation.html">{{translation}}</a></td></tr>
             </tbody>
@@ -950,8 +950,8 @@
         <h2><en>Documentation &amp; resources</en></h2>
       </header>
       <div class="grid c4">
-        <a class="card" href="{{href_spec}}"><div class="card-head"><h3><en>Standard</en></h3></div><div class="card-body"><p><en>TOA 0.2 chapters, type specifications, and annexes.</en></p><span class="go"><en>Read →</en></span></div></a>
-        <a class="card" href="tools.html"><div class="card-head"><h3>{{tools}}</h3></div><div class="card-body"><p><en><code>toa</code> 0.2.4 and <code>toa-virtuoso</code> 0.1.1 downloads, commands, and build guide.</en></p><span class="go"><en>Open →</en></span></div></a>
+        <a class="card" href="{{href_spec}}"><div class="card-head"><h3><en>Standard</en></h3></div><div class="card-body"><p><en>TOA 0.3 chapters, type specifications, and annexes.</en></p><span class="go"><en>Read →</en></span></div></a>
+        <a class="card" href="tools.html"><div class="card-head"><h3>{{tools}}</h3></div><div class="card-body"><p><en><code>toa</code> 0.3.0 and <code>toa-virtuoso</code> 0.1.1 downloads, commands, and build guide.</en></p><span class="go"><en>Open →</en></span></div></a>
         <a class="card" href="agents.html"><div class="card-head"><h3><en>For agents</en></h3></div><div class="card-body"><p><en>Agent workflow, rules, and <code>llms.txt</code>.</en></p><span class="go"><en>Open →</en></span></div></a>
         <a class="card" href="https://github.com/true-openaccess/toa"><div class="card-head"><h3><en>Source</en></h3></div><div class="card-body"><p><en>Standard, CLI, and site source.</en></p><span class="go">{{github}} →</span></div></a>
       </div>

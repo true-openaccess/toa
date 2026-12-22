@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOA 0.2 type lib: frozen library",
+  "description": "The fields of the type file lib.yaml of an object of type lib (3.5), checked strictly when it is sealed; readers ignore fields they do not know. Text: chapter 19 of the standard. Rules that JSON Schema cannot express are in the text. The keys of members name objects, and carry the marks toaName and toaDependency (chapter 9). Once sealed, an object holds no draft name (2.4); validating against this definition alone does not catch every one. The patterns of the places marked toaName object accept draft names too, so that drafts pass.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "members": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]{1,7}_([0-9a-f]{40}|draft-[a-z0-9][a-z0-9\\-]*)$",
+        "toaName": "object",
+        "toaDependency": true,
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?(/[A-Za-z0-9_]([A-Za-z0-9._\\-]{0,62}[A-Za-z0-9_\\-])?)*$"
+          }
+        }
+      }
+    }
+  }
+}

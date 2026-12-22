@@ -1,4 +1,4 @@
-//! The rules of TOA 0.2 as pure computation.
+//! The rules of TOA 0.3 as pure computation.
 //!
 //! Nothing here reads files, starts processes or opens connections, so the crate builds for
 //! WebAssembly as it is. Section numbers such as (2.2) refer to the standard.

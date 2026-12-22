@@ -3,25 +3,25 @@
 TOA is a plain-text format standard for circuit design libraries where every design object is a directory named by the content hash of its files, making designs self-organizing, tamper-evident, and agent-native.
 
 - **Website:** <https://true-openaccess.github.io/toa/>
-- **Standard (TOA 0.2):** [HTML & PDF](https://true-openaccess.github.io/toa/en/spec/0.2/) · [English Markdown](spec/0.2/toa-0.2.md) (normative) · [Chinese Markdown](spec/0.2/toa-0.2.zh.md)
+- **Standard (TOA 0.3):** [HTML & PDF](https://true-openaccess.github.io/toa/en/spec/0.3/) · [English Markdown](spec/0.3/toa-0.3.md) (normative) · [Chinese Markdown](spec/0.3/toa-0.3.zh.md)
 - **Tools reference:** <https://true-openaccess.github.io/toa/en/tools.html> · [Changelog](CHANGELOG.md)
 - **Gazettoa (library browser):** <https://true-openaccess.github.io/gazettoa/>
 
 ## Install
 
-`toa` ships with eight type tools (`toa-ifc`, `toa-ckt`, `toa-tbn`, `toa-tpl`, `toa-evd`, `toa-adp`, `toa-doc`, `toa-lib`) implementing TOA 0.2. Keep `toa` and `toa-<prefix>` in the same directory on your `PATH`.
+`toa` ships with nine type tools (`toa-ifc`, `toa-ckt`, `toa-tbn`, `toa-tpl`, `toa-evd`, `toa-adp`, `toa-doc`, `toa-lib`, `toa-lay`) implementing TOA 0.3. Keep `toa` and `toa-<prefix>` in the same directory on your `PATH`.
 
 ### Prebuilt binaries
 
-Download the archive for your platform from [GitHub Releases (`v0.2.4`)](https://github.com/true-openaccess/toa/releases/tag/v0.2.4) and verify it against `SHA256SUMS`:
+Download the archive for your platform from [GitHub Releases (`v0.3.0`)](https://github.com/true-openaccess/toa/releases/tag/v0.3.0) and verify it against `SHA256SUMS`:
 
 | Platform | Archive |
 | --- | --- |
-| Linux (x86_64, static musl) | `toa-v0.2.4-x86_64-unknown-linux-musl.tar.gz` |
-| Linux (aarch64, static musl) | `toa-v0.2.4-aarch64-unknown-linux-musl.tar.gz` |
-| Windows (x86_64, static MSVC) | `toa-v0.2.4-x86_64-pc-windows-msvc.zip` |
-| macOS (Apple Silicon) | `toa-v0.2.4-aarch64-apple-darwin.tar.gz` |
-| macOS (Intel) | `toa-v0.2.4-x86_64-apple-darwin.tar.gz` |
+| Linux (x86_64, static musl) | `toa-v0.3.0-x86_64-unknown-linux-musl.tar.gz` |
+| Linux (aarch64, static musl) | `toa-v0.3.0-aarch64-unknown-linux-musl.tar.gz` |
+| Windows (x86_64, static MSVC) | `toa-v0.3.0-x86_64-pc-windows-msvc.zip` |
+| macOS (Apple Silicon) | `toa-v0.3.0-aarch64-apple-darwin.tar.gz` |
+| macOS (Intel) | `toa-v0.3.0-x86_64-apple-darwin.tar.gz` |
 
 ### Build from source
 
@@ -84,7 +84,7 @@ git push
 
 ## The reference tool
 
-`toa` organizes objects; it never runs simulations or analysis scripts. The core `toa` handles the common rules (chapters 1 to 11); each type tool `toa-<prefix>` checks and assembles its type (chapters 12 to 19), and `toa <prefix> ...` forwards directly to it. Every command supports `--help` and `--json`.
+`toa` organizes objects; it never runs simulations or analysis scripts. The core `toa` handles the common rules (chapters 1 to 11); each type tool `toa-<prefix>` checks and assembles its type (chapters 12 to 20), and `toa <prefix> ...` forwards directly to it. Every command supports `--help` and `--json`.
 
 | Command | What it does |
 | --- | --- |
@@ -97,7 +97,13 @@ git push
 | `toa fetch TARGET...` | fetch and verify objects by name (`-r` tree, `-o` target dir, `-p` print one file) |
 | `toa check LIBDIR` | run the library check on a checkout (`--base`, `--types`, `--rules`) |
 | `toa index` | build a sharded JSON index of the libraries in a workspace |
-| `toa export rnl [TARGET...]` | write an RNL Format 2 manifest (`rnl.lib.json`) to open local circuits, testbenches, and drafts in place |
+| `toa ckt assemble CKT --relative` | prepare portable circuit netlists for layout |
+| `toa lay check LAY` / `toa lay sanitize LAY -o lay_draft-public` | check a Laylark 0.2 or GDS object and prepare a separate draft for disclosure review |
+| `toa lay assemble LAY -o run` | write `eval-config.json` and `toa-run.json` for a separate Laylark invocation |
+| `toa lay export run --mode mixed -o local.json` | export a `laylark.workspace_envelope` 0.1 preview in `mixed`, `embed` or `web` mode |
+| `toa export rnl [TARGET...]` | write an RNL Format 3 manifest (`library.rnl.json`) to open local circuits, testbenches, and drafts in place |
+
+Use `rnl` 0.7.0 or another Format 3 reader for `library.rnl.json`. For a layout walkthrough see the [five-object example](skills/toa/examples/lay-workflow.md) and [preview export guide](crates/toa-cli/doc/lay-export.md).
 
 Every type tool implements `check`, `label`, `schema`, and `template`. In addition: `toa-ckt assemble`, `toa-tpl tests`, `toa-tpl assemble` (`-k` freezes drafts first), `toa-evd check --fix` (computes Monte Carlo statistics from `samples.csv`), `toa-evd new`, `toa-evd assemble`, and `toa-evd compare`. Assembling writes `toa-run.json` for whichever simulator or script runs the job.
 
@@ -107,16 +113,17 @@ Short options may be combined (`-drc`), and each letter keeps the same meaning a
 
 | Path | Content |
 | --- | --- |
-| `spec/0.2/` | The TOA 0.2 standard in English and Chinese, field definitions (`types/`), and test vectors (`vectors/`) |
+| `spec/0.3/` | The TOA 0.3 standard in English and Chinese, field definitions (`types/`), and test vectors (`vectors/`) |
+| `spec/0.2/` | The previous standard and its compatibility test vectors |
 | `spec/0.1/` | The earlier TOA 0.1 draft standard (retained for reference) |
-| `crates/` | Reference tool workspace: `toa-core`, `toa-types`, `toa-repo`, `toa-cli` (`toa` and `toa-ifc` … `toa-lib`) |
+| `crates/` | Reference tool workspace: `toa-core`, `toa-types`, `toa-repo`, `toa-cli` (`toa` and its nine type tools) |
 | `tests/` | Conformance tests, network/git tests, and library CI script (`tests/ci/library-ci.sh`) |
 | `examples/` | Small TOA 0.2 sample libraries |
-| `skills/toa/` | Agent Skill package source for TOA 0.2 (`SKILL.md`, references, and runnable examples) |
+| `skills/toa/` | Agent Skill package source for TOA 0.3 (`SKILL.md`, references, and runnable examples) |
 | `site/` | Project website source and build script |
 | `i18n/` | Translations and glossaries; English is the only core language |
 | `scripts/` | Build and verification scripts for the standard, i18n, and Agent Skill |
 
 ## Licenses
 
-Code is under MIT. The specification text and documentation (`spec/`, `docs/`, `crates/**/doc/`) are under CC-BY-4.0. Test data and examples (`spec/vectors/`, `spec/0.2/vectors/`, `tests/`, `examples/`) are under CC0-1.0, except the Rust/shell/Python test runner code under `tests/` which is MIT. [`REUSE.toml`](REUSE.toml) gives the full mapping and [`LICENSES/`](LICENSES/) holds the license texts.
+Code is under MIT. The specification text and documentation (`spec/`, `docs/`, `crates/**/doc/`) are under CC-BY-4.0. Test data and examples (`spec/vectors/`, `spec/0.2/vectors/`, `spec/0.3/vectors/`, `tests/`, `examples/`) are under CC0-1.0, except the Rust/shell/Python test runner code under `tests/` which is MIT. [`REUSE.toml`](REUSE.toml) gives the full mapping and [`LICENSES/`](LICENSES/) holds the license texts.

@@ -1,10 +1,10 @@
 # Builds the release packages of the tool `toa` and the per-platform Agent Skill packages
-# (`toa-skill-<target>.zip`, bundling `skills/toa/`, `bin/toa` + the eight type tools, and
+# (`toa-skill-<target>.zip`, bundling `skills/toa/`, `bin/toa` + the nine type tools, and
 # `THIRD-PARTY-LICENSES.txt`) when a tag `v<version>` is pushed, and puts them in a DRAFT release:
 # a maintainer reads it and publishes it by hand. Started by hand, it builds, verifies the skill
 # packages, and reports the sizes, with no release.
 #
-# Each tool archive: the executables (`toa` and the eight type tools `toa-ifc` .. `toa-lib`, with
+# Each tool archive: the executables (`toa` and the nine type tools `toa-adp` .. `toa-tpl`, with
 # the built-in git, docs/lines/tools.md 3.1), LICENSE, README.md, CHANGELOG.md and
 # THIRD-PARTY-LICENSES.txt, written by cargo-about (crates/toa-cli/about.toml); and a SHA256SUMS
 # file over all tool and skill packages. Release notes are taken from the matching section of
@@ -141,7 +141,7 @@ jobs:
           skill_pkg="toa-skill-$TARGET.zip"
           mkdir -p "dist/$name"
           ext=; [[ "$TARGET" == *windows* ]] && ext=.exe
-          bins=(toa toa-adp toa-ckt toa-doc toa-evd toa-ifc toa-lib toa-tbn toa-tpl)
+          bins=(toa toa-adp toa-ckt toa-doc toa-evd toa-ifc toa-lay toa-lib toa-tbn toa-tpl)
           total=0
           for b in "${bins[@]}"; do
             f="target/$TARGET/release/$b$ext"
@@ -167,7 +167,7 @@ jobs:
           "$py" scripts/skill/build.py "${verify_args[@]}"
           toa_bytes=$(wc -c < "target/$TARGET/release/toa$ext" | tr -d ' ')
           skill_bytes=$(wc -c < "dist/$skill_pkg" | tr -d ' ')
-          echo "| $TARGET | toa: $toa_bytes bytes ($(awk "BEGIN {printf \"%.1f\", $toa_bytes / 1000000}") MB); all 9 binaries: $total bytes ($(awk "BEGIN {printf \"%.1f\", $total / 1000000}") MB); $skill_pkg: $skill_bytes bytes ($(awk "BEGIN {printf \"%.1f\", $skill_bytes / 1000000}") MB) |" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "| $TARGET | toa: $toa_bytes bytes ($(awk "BEGIN {printf \"%.1f\", $toa_bytes / 1000000}") MB); all 10 binaries: $total bytes ($(awk "BEGIN {printf \"%.1f\", $total / 1000000}") MB); $skill_pkg: $skill_bytes bytes ($(awk "BEGIN {printf \"%.1f\", $skill_bytes / 1000000}") MB) |" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ -n "$TAG" ]; then
             cd dist
             case "$TARGET" in

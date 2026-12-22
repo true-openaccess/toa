@@ -32,7 +32,7 @@ fn cli(dir: &Path, args: &[&str], code: i32) -> String {
 }
 
 fn read(dir: &Path) -> Value {
-    let bytes = fs::read(dir.join("rnl.lib.json")).unwrap();
+    let bytes = fs::read(dir.join("library.rnl.json")).unwrap();
     assert!(bytes.ends_with(b"\n") && !bytes.contains(&b'\r') && !bytes.contains(&0));
     serde_json::from_slice(&bytes).unwrap()
 }
@@ -66,10 +66,11 @@ fn original_files_aliases_packages_and_entries() {
     let lib = root.join("lib");
     draft(&lib, "ifc_draft-face", "Face", "module: face\n");
     draft(&lib, "ifc_draft-rule", "Rule", "module: rule\n");
-    write(&lib.join("ifc_draft-face/symbol.rnl"), b"$FACE = @DEFINE-SYMBOL(box=[0,0,1,1]) { };\n");
+    write(&lib.join("ifc_draft-face/symbol.rnl"), b"@RNL(type=\"header\") { @PACKAGE(name=\"face\", version=\"1.0\") }\n@RNL { $FACE = @DEFINE-SYMBOL(box=[-1,-1,1,1]) { (-1,0) @PIN(terminal=\"a\",direction=\"left\"); (1,0) @PIN(terminal=\"b\",direction=\"right\") } }\n");
     write(
         &lib.join("ifc_draft-rule/symbol.rnl"),
-        br#"/* $FAKE = @DEFINE-SYMBOL { }; */
+        br#"@RNL(type="header") { @PACKAGE(name="rule", version="1.0") }
+/* $FAKE = @DEFINE-SYMBOL { }; */
 // $FAKE = @DEFINE-SYMBOL { };
 # @TEXT("$Z = @DEFINE-SYMBOL { };");
 # @SET-SYMBOL $S;
@@ -106,20 +107,29 @@ fn original_files_aliases_packages_and_entries() {
     assert!(!lib.join("out").exists());
     cli(&lib, &["export", "rnl"], 0);
     let m = read(&lib);
-    assert_eq!(m["format"], 2);
-    assert_eq!(m["entries"], json!(["ckt_draft-top"]));
+    assert_eq!(m["format"], 3);
+    assert_eq!(m["kind"], "library");
+    assert_eq!(m["config"]["autoInclude"], false);
+    assert!(m.get("units").is_none());
+    assert_eq!(m["entries"], json!(["ckt_draft-top/main.scs"]));
     assert_eq!(m["leaves"], json!(["nch_mac", "nfet"]));
-    assert_eq!(m["packageDirs"], json!(["ifc_draft-face", "ifc_draft-rule"]));
-    let u = &m["units"];
-    assert_eq!(u["ckt_draft-top"]["uses"]["mid"], "ckt_draft-mid");
-    assert_eq!(u["ckt_draft-mid"]["uses"]["local"], json!({"unit":"ckt_draft-child","definition":"cell"}));
-    assert_eq!(u["ckt_draft-mid"]["definitions"], json!(["mid"]));
-    assert!(u["ckt_draft-mid"].get("symbol").is_none());
-    assert_eq!(u["ckt_draft-child"]["symbol"], "ifc_draft-face/symbol.rnl");
-    assert_eq!(u["ckt_draft-child"]["definitions"], json!(["cell", "extra"]));
-    let original = fs::read(lib.join("rnl.lib.json")).unwrap();
+    assert_eq!(
+        m["paths"],
+        json!([{"path":"ifc_draft-face","for":["package"]},{"path":"ifc_draft-rule","for":["package"]}])
+    );
+    let u = &m["files"];
+    let mid = &u["ckt_draft-mid/main.scs"];
+    assert_eq!(u["ckt_draft-top/main.scs"]["redirects"]["subckt"]["mid"]["to"], "ckt_draft-mid/main.scs");
+    assert_eq!(mid["redirects"]["subckt"]["local"], json!({"to":"ckt_draft-child/main.scs","definition":"cell"}));
+    assert_eq!(mid["definitions"], json!(["mid"]));
+    assert_eq!(u["ckt_draft-mid/parts.scs"]["definitions"], json!(["inner"]));
+    assert!(mid.get("symbol").is_none());
+    assert_eq!(u["ifc_draft-rule/symbol.rnl"]["format"], "rnl");
+    assert_eq!(u["ckt_draft-child/main.scs"]["symbol"], "ifc_draft-face/symbol.rnl");
+    assert_eq!(u["ckt_draft-child/main.scs"]["definitions"], json!(["cell", "extra"]));
+    let original = fs::read(lib.join("library.rnl.json")).unwrap();
     cli(&lib, &["export", "rnl"], 0);
-    assert_eq!(original, fs::read(lib.join("rnl.lib.json")).unwrap());
+    assert_eq!(original, fs::read(lib.join("library.rnl.json")).unwrap());
     cli(
         &lib,
         &[
@@ -142,10 +152,10 @@ fn original_files_aliases_packages_and_entries() {
         0,
     );
     let custom = read(&lib);
-    assert_eq!(custom["entries"], json!(["ckt_draft-mid", "ckt_draft-child"]));
-    assert_eq!(custom["title"], "Test library");
+    assert_eq!(custom["entries"], json!(["ckt_draft-mid/main.scs", "ckt_draft-child/main.scs"]));
+    assert_eq!(custom["name"], "Test library");
     assert_eq!(custom["leaves"], json!(["nch_mac", "nfet", "z"]));
-    fs::remove_file(lib.join("rnl.lib.json")).unwrap();
+    fs::remove_file(lib.join("library.rnl.json")).unwrap();
     assert_eq!(files(&lib), before);
 }
 
@@ -168,39 +178,50 @@ fn a_shared_bench_bound_per_plan() {
     bench(&root);
     cli(&root, &["export", "rnl"], 0);
     let first = read(&root);
-    assert_eq!(first["entries"], json!(["ckt_draft-a", "tbn_draft-tb"]));
-    assert_eq!(first["units"]["tbn_draft-tb"]["uses"]["dut"]["unit"], "ckt_draft-a");
+    assert_eq!(first["entries"], json!(["ckt_draft-a/main.scs", "tbn_draft-tb/tb.scs"]));
+    assert_eq!(first["files"]["tbn_draft-tb/tb.scs"]["redirects"]["subckt"]["dut"]["to"], "ckt_draft-a/main.scs");
     circuit(&root, "ckt_draft-b", "cell", "ifc_draft-i", "", "subckt cell (a b)\nends cell\n");
     let unbound = cli(&root, &["export", "rnl", "--json"], 0);
     assert!(unbound.contains("no unique DUT"));
     assert_eq!(read(&root)["leaves"], json!(["dut"]));
     plan(&root, "tpl_draft-one", "ckt_draft-a");
     cli(&root, &["export", "rnl"], 0);
-    assert_eq!(read(&root)["units"]["tbn_draft-tb"]["uses"]["dut"]["unit"], "ckt_draft-a");
+    assert_eq!(read(&root)["files"]["tbn_draft-tb/tb.scs"]["redirects"]["subckt"]["dut"]["to"], "ckt_draft-a/main.scs");
+    write(&root.join("tbn_draft-tb/tb.scs"), b"include \"dir/level.scs\"\n");
+    write(&root.join("tbn_draft-tb/dir/level.scs"), b"include \"call.scs\"\n");
+    write(&root.join("tbn_draft-tb/dir/call.scs"), b"I1 (a b) dut\n");
     plan(&root, "tpl_draft-two", "ckt_draft-b");
     cli(&root, &["export", "rnl"], 0);
     let m = read(&root);
     assert_eq!(m["entries"].as_array().unwrap().len(), 4);
     for c in ["a", "b"] {
         let alias = format!("tbn_draft-tb@ckt_draft-{c}");
-        let unit = &m["units"][&alias];
-        assert_eq!(unit["dir"], "tbn_draft-tb");
-        assert_eq!(unit["entry"], "tb.scs");
+        let unit = &m["files"][format!("{alias}/tb.scs")];
+        assert_eq!(unit["src"], "tbn_draft-tb/tb.scs");
+        assert_eq!(unit["redirects"]["include"]["dir/level.scs"], format!("{alias}/dir/level.scs"));
         assert!(unit.get("symbol").is_none());
-        assert_eq!(unit["uses"]["dut"]["unit"], format!("ckt_draft-{c}"));
+        let middle = &m["files"][format!("{alias}/dir/level.scs")];
+        assert_eq!(middle["redirects"]["include"]["call.scs"], format!("{alias}/dir/call.scs"));
+        let call = &m["files"][format!("{alias}/dir/call.scs")];
+        assert_eq!(call["src"], "tbn_draft-tb/dir/call.scs");
+        assert_eq!(
+            call["redirects"]["subckt"]["dut"],
+            json!({"to":format!("ckt_draft-{c}/main.scs"),"definition":"cell"})
+        );
     }
     cli(&root, &["export", "rnl", "--entry", "tpl_draft-two"], 0);
-    assert_eq!(read(&root)["entries"], json!(["tbn_draft-tb@ckt_draft-b"]));
+    assert_eq!(read(&root)["entries"], json!(["tbn_draft-tb@ckt_draft-b/tb.scs"]));
     cli(&root, &["export", "rnl", "tpl_draft-one"], 0);
     let selected = read(&root);
-    assert_eq!(selected["entries"], json!(["tbn_draft-tb"]));
-    assert_eq!(selected["units"].as_object().unwrap().len(), 2);
+    assert_eq!(selected["entries"], json!(["tbn_draft-tb/tb.scs"]));
+    assert_eq!(selected["files"].as_object().unwrap().values().filter(|f| f.get("label").is_some()).count(), 2);
 }
 
 #[test]
 fn failures_leave_the_old_manifest_and_objects_intact() {
     let root = temp("rnl-errors");
     cli(&root, &["export"], 2);
+    cli(&root, &["export", "rnl", "--format", "2"], 2);
     cli(&root, &["export", "other"], 2);
     cli(&root, &["export", "rnl", "-o", "."], 2);
     cli(&root, &["export", "rnl", "--json"], 1);
@@ -211,13 +232,13 @@ fn failures_leave_the_old_manifest_and_objects_intact() {
     };
     ckt("ckt_draft-a", "ckt_draft-b");
     ckt("ckt_draft-b", "ckt_draft-a");
-    write(&root.join("rnl.lib.json"), b"old\n");
+    write(&root.join("library.rnl.json"), b"old\n");
     let msg = cli(&root, &["export", "rnl", "--json"], 1);
     assert!(msg.contains("ckt_draft-a -> ckt_draft-b -> ckt_draft-a"), "{msg}");
     write(&root.join("ckt_draft-a/main.scs"), b"include \"inside.scs\"\n");
     write(&root.join("ckt_draft-a/inside.scs"), b"subckt cell (a b)\nends cell\n");
     assert!(cli(&root, &["export", "rnl"], 1).contains("subckt cell"));
-    assert_eq!(fs::read(root.join("rnl.lib.json")).unwrap(), b"old\n");
+    assert_eq!(fs::read(root.join("library.rnl.json")).unwrap(), b"old\n");
     fs::rename(root.join("ckt_draft-a"), root.join(".hidden")).unwrap();
     cli(&root, &["export", "rnl", ".hidden"], 1);
     cli(&root, &["export", "rnl", "-o", "ckt_draft-b/other.json"], 1);
@@ -234,8 +255,8 @@ fn two_local_libraries_with_the_same_draft_names() {
     cli(&root, &["export", "rnl"], 0);
     let m = read(&root);
     for dir in ["one", "two"] {
-        let id = format!("{dir}/tbn_draft-tb");
-        assert_eq!(m["units"][id]["uses"]["dut"]["unit"], format!("{dir}/ckt_draft-a"));
+        let id = format!("{dir}/tbn_draft-tb/tb.scs");
+        assert_eq!(m["files"][id]["redirects"]["subckt"]["dut"]["to"], format!("{dir}/ckt_draft-a/main.scs"));
     }
     cli(&root, &["export", "rnl", "--entry", "ckt_draft-a"], 1);
 }
@@ -252,8 +273,8 @@ fn examples_by_directory_list_and_workspace_name() {
     let here = examples.to_str().unwrap();
     cli(&root, &["export", "rnl", here], 0);
     let m = read(&root);
-    let units = m["units"].as_object().unwrap();
-    assert_eq!(units.len(), 6);
+    let units = m["files"].as_object().unwrap();
+    assert_eq!(units.values().filter(|f| f.get("label").is_some()).count(), 6);
     let same: Vec<_> = units.values().filter(|v| v["definitions"] == json!(["strongarm_comp"])).collect();
     assert!(same.len() >= 2);
     assert!(same.iter().any(|u| u["label"] != same[0]["label"]));
@@ -266,7 +287,7 @@ fn examples_by_directory_list_and_workspace_name() {
         .unwrap();
     cli(&root, &["export", "rnl", frozen.to_str().unwrap(), "--entry", "strongarm-comp/offset.g1"], 0);
     let selected = read(&root);
-    assert_eq!(selected["units"].as_object().unwrap().len(), 2);
+    assert_eq!(selected["files"].as_object().unwrap().values().filter(|f| f.get("label").is_some()).count(), 2);
     assert_eq!(selected["entries"].as_array().unwrap().len(), 1);
     assert!(selected["entries"][0].as_str().unwrap().starts_with("tbn_"));
     let lee = examples.join("lee");
@@ -274,8 +295,20 @@ fn examples_by_directory_list_and_workspace_name() {
     cli(&root, &["export", "rnl", list.to_str().unwrap()], 0);
     let m = read(&root);
     let id = m["entries"][0].as_str().unwrap();
-    assert_eq!(m["units"][id]["definitions"], json!(["dyn_latch_cmp"]));
-    cli(&root, &["--no-workspace", "-w", lee.to_str().unwrap(), "export", "rnl", id, id], 0);
+    assert_eq!(m["files"][id]["definitions"], json!(["dyn_latch_cmp"]));
+    cli(
+        &root,
+        &[
+            "--no-workspace",
+            "-w",
+            lee.to_str().unwrap(),
+            "export",
+            "rnl",
+            id.split_once('/').unwrap().0,
+            id.split_once('/').unwrap().0,
+        ],
+        0,
+    );
     assert_eq!(read(&root)["entries"], json!([id]));
 }
 
@@ -295,8 +328,8 @@ fn spice_models_and_case_and_spectre_escapes() {
     cli(&root, &["export", "rnl"], 0);
     let m = read(&root);
     assert_eq!(m["leaves"], json!(["ext_cell", "nfet"]));
-    assert_eq!(m["units"]["ckt_draft-top"]["uses"]["a-b"]["definition"], "Amp");
-    assert_eq!(m["units"]["ckt_draft-amp"]["definitions"], json!(["Amp"]));
+    assert_eq!(m["files"]["ckt_draft-top/main.scs"]["redirects"]["subckt"]["a-b"]["definition"], "Amp");
+    assert_eq!(m["files"]["ckt_draft-amp/amp.sp"]["definitions"], json!(["Amp"]));
 }
 
 #[test]
@@ -328,8 +361,10 @@ fn only_the_marked_implementation_is_inferred() {
     write(&lib.join("library.source.jsonl"), list.as_bytes());
     cli(&root, &["export", "rnl", "lib"], 0);
     let m = read(&root);
-    let (_, bench) = m["units"].as_object().unwrap().iter().find(|(id, _)| id.starts_with("tbn_")).unwrap();
-    assert_eq!(bench["uses"]["strongarm_comp"], json!({"unit":chosen,"definition":"strongarm_comp"}));
+    let (_, bench) = m["files"].as_object().unwrap().iter().find(|(id, _)| id.starts_with("tbn_")).unwrap();
+    let rule = &bench["redirects"]["subckt"]["strongarm_comp"];
+    assert_eq!(rule["definition"], "strongarm_comp");
+    assert!(rule["to"].as_str().unwrap().starts_with(&format!("{chosen}/")));
 }
 
 #[test]
@@ -349,9 +384,183 @@ fn shared_include_and_verilog_only_child() {
     let output = cli(&root, &["export", "rnl", "--json"], 0);
     assert!(output.contains("Verilog"));
     let m = read(&root);
-    assert_eq!(m["searchPaths"], json!(["models"]));
+    assert_eq!(m["paths"], json!([{"path":"models","for":["include"]}]));
     assert_eq!(m["leaves"], json!(["device"]));
-    assert_eq!(m["units"].as_object().unwrap().len(), 1);
+    assert_eq!(m["files"].as_object().unwrap().len(), 2);
+    let key = m["files"]["ckt_draft-p/main.scs"]["redirects"]["include"]["shared.scs"].as_str().unwrap();
+    assert_eq!(m["files"][key]["src"], "models/shared.scs");
+    cli(&root, &["export", "rnl", "-o", "models/shared.scs"], 1);
     fs::hard_link(root.join("models/shared.scs"), root.join("other.scs")).unwrap();
     cli(&root, &["export", "rnl", "-n"], 1);
+}
+
+#[test]
+fn rejects_duplicate_definitions_ambiguous_bindings_and_recursive_includes() {
+    let root = temp("rnl-conflicts");
+    bench(&root);
+    let main = root.join("ckt_draft-a/main.scs");
+    write(&main, b"subckt cell (a b)\nends cell\nsubckt cell (x y)\nends cell\n");
+    assert!(cli(&root, &["export", "rnl"], 1).contains("duplicate definition"));
+    write(&main, b"include \"more.scs\"\nsubckt cell (a b)\nends cell\n");
+    write(&root.join("ckt_draft-a/more.scs"), b"include \"main.scs\"\n");
+    assert!(cli(&root, &["export", "rnl"], 1).contains("include cycle"));
+    write(&root.join("ckt_draft-a/more.scs"), b"// ok\n");
+    circuit(
+        &root,
+        "ckt_draft-top",
+        "top",
+        "ifc_draft-i",
+        "uses:\n  Foo: ckt_draft-a\n  foo: ckt_draft-a\n",
+        "subckt top (a b)\nx (a b) Foo\ny (a b) foo\nends top\n",
+    );
+    assert!(cli(&root, &["export", "rnl"], 1).contains("case-colliding"));
+}
+
+#[test]
+fn named_and_explicit_packages_follow_dependencies() {
+    let root = temp("rnl-package");
+    bench(&root);
+    let symbol = root.join("ifc_draft-i/symbol.rnl");
+    write(&symbol, b"// @RNL(type=\"header\") { @PACKAGE(name=\"ignored\") }\n$S = @DEFINE-SYMBOL { };\n");
+    assert!(cli(&root, &["export", "rnl"], 1).contains("missing @PACKAGE"));
+    write(
+        &symbol,
+        br#"@RNL(type="header") { @PACKAGE(name="sym",version="1.0") }
+@RNL {
+  $A = @DEFINE-SYMBOL(box=[-1,-1,1,1]) {
+    (-1,0) @PIN(terminal="a",direction="left");
+    (1,0) @PIN(terminal="b",direction="right")
+  };
+  $B = @DEFINE-SYMBOL(box=[-1,-1,1,1]) { (-1,0) @PIN(terminal="x",direction="left") }
+}
+"#,
+    );
+    assert!(cli(&root, &["export", "rnl"], 1).contains("ambiguous symbol"));
+    write(
+        &symbol,
+        br#"@RNL(type="header") { @PACKAGE(name="sym",version="1.0") }
+@RNL {
+  $cell = @DEFINE-SYMBOL(box=[-1,-1,1,1]) {
+    (-1,0) @PIN(terminal="a",direction="left");
+    (1,0) @PIN(terminal="b",direction="right")
+  };
+  $B = @DEFINE-SYMBOL(box=[-1,-1,1,1]) { (-1,0) @PIN(terminal="x",direction="left") }
+}
+"#,
+    );
+    write(
+        &root.join("ckt_draft-a/main.scs"),
+        br#"simulator lang=spectre
+// @RNL(type="header") { @USE-PACKAGE(name="sym",version="1.0");
+// @USE-PACKAGE(name="styles",path="style.rnl") }
+subckt cell (a b)
+ends cell
+"#,
+    );
+    write(&root.join("ckt_draft-a/style.rnl"),br#"@RNL(type="header") { @PACKAGE(name="styles",version="1.0"); @USE-ALIASES(name="base",version="2.0",path="sub/base.rnl") }
+@RNL { $STYLE = @DEFINE-SYMBOL(box=[-1,-1,1,1]) { (-1,0) @PIN(terminal="x",direction="left") } }
+"#);
+    write(&root.join("ckt_draft-a/sub/base.rnl"), br#"@RNL(type="header") { @PACKAGE(name="base",version="2.0") }"#);
+    cli(&root, &["export", "rnl", "--entry", "ckt_draft-a/main.scs"], 0);
+    let m = read(&root);
+    let file = &m["files"]["ckt_draft-a/main.scs"];
+    assert_eq!(file["symbol"], "ifc_draft-i/symbol.rnl");
+    assert_eq!(file["redirects"]["package"]["sym"]["versions"]["1.0"], file["symbol"]);
+    assert_eq!(file["redirects"]["package"]["styles"]["versions"]["*"], "ckt_draft-a/style.rnl");
+    assert_eq!(
+        m["files"]["ckt_draft-a/style.rnl"]["redirects"]["package"]["base"]["versions"]["2.0"],
+        "ckt_draft-a/sub/base.rnl"
+    );
+    assert_eq!(m["files"]["ckt_draft-a/sub/base.rnl"]["format"], "rnl");
+}
+
+#[test]
+fn drafts_do_not_bind_to_another_library() {
+    let root = temp("rnl-local-drafts");
+    for dir in ["one", "two"] {
+        bench(&root.join(dir));
+    }
+    plan(&root.join("two"), "tpl_draft-plan", "ckt_draft-a");
+    fs::rename(root.join("two/ckt_draft-a"), root.join("two/ckt_draft-b")).unwrap();
+    assert!(cli(&root, &["export", "rnl"], 1).contains("missing local DUT"));
+}
+
+#[test]
+fn mixed_include_and_package_protection() {
+    let root = temp("rnl-mixed");
+    bench(&root);
+    write(&root.join("tbn_draft-tb/tb.scs"), b"simulator lang=spectre\ninclude \"stage.inc\"\n");
+    write(
+        &root.join("models/stage.inc"),
+        br#"simulator lang=spectre
+// @RNL(type="header") { @USE-ALIASES("name"="p", "path"="p." "rnl",version="01.0") }
+I1 (a b) dut
+"#,
+    );
+    let pkg = root.join("models/p.rnl");
+    let content = br#"@RNL(type="header") { @PACKAGE(name="p",version="1.1") }"#;
+    write(&pkg, content);
+    cli(&root, &["export", "rnl"], 0);
+    let m = read(&root);
+    let stage = &m["files"]["tbn_draft-tb/_shared/stage.inc"];
+    assert_eq!(stage["format"], "spectre");
+    assert_eq!(stage["redirects"]["subckt"]["dut"]["definition"], "cell");
+    let key = stage["redirects"]["package"]["p"]["versions"]["01.0"].as_str().unwrap();
+    assert_eq!(m["files"][key]["src"], "models/p.rnl");
+    cli(&root, &["export", "rnl", "-o", "models/p.rnl"], 1);
+    assert_eq!(fs::read(pkg).unwrap(), content);
+}
+
+#[test]
+fn spice_title_is_not_a_statement() {
+    let root = temp("rnl-title");
+    draft(&root, "ckt_draft-a", "Amp", "subckt: cell\nfiles:\n  netlist: [amp.sp]\n");
+    for first in [".subckt cell a b", ".include more.sp", "X1 a b dut"] {
+        write(&root.join("ckt_draft-a/amp.sp"), format!("{first}\n.subckt cell a b\n.ends cell\n").as_bytes());
+        assert!(cli(&root, &["export", "rnl"], 1).contains("title"));
+    }
+}
+
+#[test]
+fn package_versions_and_conflicts_are_scoped() {
+    let root = temp("rnl-versions");
+    bench(&root);
+    let package = |dir: &str, version: &str, extra: &str| {
+        draft(&root, dir, dir, "module: demo\n");
+        write(&root.join(dir).join("symbol.rnl"),format!("@RNL(type=\"header\") {{ @VERSION(\"0.4\"); @PACKAGE(name=\"demo\",version=\"{version}\") }}\n/* {extra} */\n").as_bytes());
+    };
+    package("ifc_draft-v1", "1.2", "one");
+    package("ifc_draft-v2", "1.10", "two");
+    let main = root.join("ckt_draft-a/main.scs");
+    let net = |args: &str| {
+        write(&main,format!("simulator lang=spectre\n// @RNL(type=\"header\") {{ @USE-ALIASES(name=\"demo\"{args}) }}\nsubckt cell (a b)\nends cell\n").as_bytes())
+    };
+    for (v, selected) in [("01.02", "v1"), ("1.0", "v1"), ("", "v2")] {
+        if v.is_empty() {
+            net("")
+        } else {
+            net(&format!(",version=\"{v}\""))
+        }
+        cli(&root, &["export", "rnl"], 0);
+        let m = read(&root);
+        let key = if v.is_empty() { "*" } else { v };
+        assert_eq!(
+            m["files"]["ckt_draft-a/main.scs"]["redirects"]["package"]["demo"]["versions"][key],
+            format!("ifc_draft-{selected}/symbol.rnl")
+        );
+    }
+    package("ifc_draft-v3", "1.010", "other");
+    assert!(cli(&root, &["export", "rnl"], 1).contains("ambiguous named package"));
+    write(&main, b"simulator lang=spectre\nsubckt cell (a b)\nends cell\n");
+    cli(&root, &["export", "rnl"], 0);
+    let sym = root.join("ifc_draft-v3/symbol.rnl");
+    for body in [
+        r#"@RNL(type="header") { @PACKAGE(name="p",version="1") }"#,
+        r#"@RNL(type="header") { @PACKAGE(name="p") }"#,
+        "@RNL { }\n@RNL(type=\"header\") { @PACKAGE(name=\"p\",version=\"1.0\") }",
+        r#"@RNL(type="header") { @PACKAGE(name="p",version="1.0"); @PACKAGE(name="q",version="1.0") }"#,
+    ] {
+        write(&sym, body.as_bytes());
+        cli(&root, &["export", "rnl"], 1);
+    }
 }

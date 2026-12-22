@@ -1,6 +1,6 @@
 [package]
 name = "toa-types"
-description = "The types of TOA 0.2 (ifc, ckt, tbn, tpl, evd, adp, doc, lib): their type checks, readable names and the reading of netlists. Pure: no files, no processes."
+description = "The standard TOA types: their type checks, readable names and the reading of netlists. Pure: no files, no processes."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 toa-core.workspace = true
 serde_json.workspace = true
+md5 = "0.8"
 
 [lints]
 workspace = true

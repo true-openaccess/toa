@@ -1,4 +1,5 @@
-//! The test vectors of TOA 0.2, `spec/0.2/vectors/`, run against the reference tool's library.
+//! The test vectors of TOA 0.2 (`spec/0.2/vectors/`) and TOA 0.3 (`spec/0.3/vectors/`),
+//! run against the reference tool's library.
 //!
 //! The vectors give only whether an input is valid and which section it tests, never a problem
 //! code (see `spec/0.2/vectors/README.md`), so these tests check results, not messages.
@@ -13,19 +14,25 @@ use toa_core::hash::{self, Algorithm};
 use toa_core::name::{self, Form};
 use toa_core::object;
 
-fn vectors_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../spec/0.2/vectors")
+fn vectors_dir_v(version: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../spec/{version}/vectors"))
 }
 
-fn load(file: &str) -> Value {
-    let path = vectors_dir().join(file);
+fn vectors_dir() -> PathBuf {
+    vectors_dir_v("0.2")
+}
+
+fn load_v(version: &str, file: &str) -> Value {
+    let path = vectors_dir_v(version).join(file);
     let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     serde_json::from_slice(&bytes).unwrap()
 }
 
-#[test]
-fn names() {
-    let doc = load("names.json");
+fn load(file: &str) -> Value {
+    load_v("0.2", file)
+}
+
+fn check_names_doc(doc: &Value) {
     let vectors = doc["vectors"].as_array().unwrap();
     assert!(!vectors.is_empty());
     let mut failed = Vec::new();
@@ -45,6 +52,16 @@ fn names() {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn names() {
+    check_names_doc(&load("names.json"));
+}
+
+#[test]
+fn names_03() {
+    check_names_doc(&load_v("0.3", "names.json"));
 }
 
 #[test]
@@ -93,9 +110,7 @@ fn hashes_from_json_and_from_files() {
 /// failure of syntax said as one (`E_MANIFEST_*`), a failure of the fields as one of the fields;
 /// valid when sealing (`valid`, the checks of content errors, as without `-f`) and when reading
 /// (`reading`).
-#[test]
-fn manifests() {
-    let doc = load("manifests.json");
+fn check_manifests_doc(doc: &Value) {
     let vectors = doc["vectors"].as_array().unwrap();
     assert!(!vectors.is_empty());
     let mut failed = Vec::new();
@@ -154,6 +169,16 @@ fn manifests() {
 }
 
 #[test]
+fn manifests() {
+    check_manifests_doc(&load("manifests.json"));
+}
+
+#[test]
+fn manifests_03() {
+    check_manifests_doc(&load_v("0.3", "manifests.json"));
+}
+
+#[test]
 fn noncanonical_trees() {
     let doc = load("hash.json");
     for t in doc["noncanonical_trees"].as_array().unwrap() {
@@ -178,10 +203,8 @@ fn noncanonical_trees() {
 
 /// Places that name objects, conflicts and values to disclose, by the marks of the field
 /// definitions (chapter 9).
-#[test]
-fn places() {
+fn check_places_doc(doc: &Value) {
     use toa_core::schema::{At, NameMark, Schema};
-    let doc = load("places.json");
     let vectors = doc["vectors"].as_array().unwrap();
     assert!(!vectors.is_empty());
     let mut failed = Vec::new();
@@ -253,6 +276,96 @@ fn places() {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn places() {
+    check_places_doc(&load("places.json"));
+}
+
+#[test]
+fn places_03() {
+    check_places_doc(&load_v("0.3", "places.json"));
+}
+
+#[test]
+fn lay_schema_lenient_reading_rejects_ckt_with_section() {
+    let schema = toa_types::definition("lay").expect("built-in lay schema");
+    let text = "\
+kind: laylark
+language: laylark_0_2
+entries:
+  main:
+    module: src/main.lyk
+    entry: top
+    netlists:
+      sch:
+        ckt: ckt_0123456789abcdef0123456789abcdef01234567
+        section: tt
+";
+    let root = toa_core::manifest::parse_as(text.as_bytes(), "lay.yaml").unwrap();
+    assert!(!schema.validate(&root).is_empty(), "strict validate must reject ckt + section");
+    assert!(!schema.validate_reading(&root).is_empty(), "lenient validate_reading must reject ckt + section");
+}
+
+#[test]
+fn lay_relative_assembly_03() {
+    use toa_repo::assemble::{self, Found, Objects, RelativeFormat};
+    struct Dir(PathBuf);
+    impl Objects for Dir {
+        fn find(&mut self, name: &str) -> Result<Found, String> {
+            assemble::read_found(name, name, &self.0.join(name))
+        }
+    }
+    let doc = load_v("0.3", "lay.json");
+    let vectors = doc["relative_assembly"].as_array().unwrap();
+    assert!(!vectors.is_empty());
+    let mut failed = Vec::new();
+    let mut scratch = Vec::new();
+    for v in vectors {
+        let id = v["id"].as_str().unwrap();
+        scratch.push(scratch::Scratch::new("toa-vectors-lay-rel", id));
+        let objects = scratch.last().unwrap().join("objects");
+        for (name, files) in v["objects"].as_object().unwrap() {
+            for (path, text) in files.as_object().unwrap() {
+                let p = objects.join(name).join(path);
+                std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+                std::fs::write(&p, text.as_str().unwrap()).unwrap();
+            }
+        }
+        let target = v["target"].as_str().unwrap();
+        let format = match v["format"].as_str() {
+            Some("spice") => Some(RelativeFormat::Spice),
+            Some("spectre") => Some(RelativeFormat::Spectre),
+            Some("cdl") => Some(RelativeFormat::Cdl),
+            None => None,
+            Some(other) => panic!("{id}: unknown format {other}"),
+        };
+        let valid = v["valid"].as_bool().unwrap();
+        let result = assemble::assemble_circuit_relative(target, &mut Dir(objects), format);
+        match (result, valid) {
+            (Ok(r), true) => {
+                if let Some(want_name) = v.get("entry_name").and_then(Value::as_str) {
+                    if r.circuit.top != want_name {
+                        failed.push(format!("{id}: top {} != {want_name}", r.circuit.top));
+                    }
+                }
+                if let Some(want_rewritten) = v.get("rewritten").and_then(Value::as_object) {
+                    let got: std::collections::BTreeMap<String, String> =
+                        r.circuit.written.iter().filter(|(p, _)| *p != r.circuit.top).cloned().collect();
+                    let want: std::collections::BTreeMap<String, String> =
+                        want_rewritten.iter().map(|(p, t)| (p.clone(), t.as_str().unwrap().to_string())).collect();
+                    if got != want {
+                        failed.push(format!("{id}: rewritten\n--- got\n{got:#?}\n--- want\n{want:#?}"));
+                    }
+                }
+            }
+            (Err(_), false) => {}
+            (Ok(_), false) => failed.push(format!("{id}: assembled, though valid is false")),
+            (Err(ps), true) => failed.push(format!("{id}: failed, though valid is true: {ps:?}")),
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 /// `plans.json` (15.2, 15.4): each plan combined and expanded into its tests, the testbench's

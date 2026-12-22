@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOA 0.2 type ifc: interface",
+  "description": "The fields of the type file ifc.yaml of an object of type ifc (3.5), checked strictly when it is sealed; readers ignore fields they do not know. Text: chapter 12 of the standard. Rules that JSON Schema cannot express are in the text. Once sealed, an object holds no draft name (2.4); validating against this definition alone does not catch every one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "module",
+    "pins"
+  ],
+  "properties": {
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "pins": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+          },
+          "kind": {
+            "enum": [
+              "analog",
+              "digital",
+              "supply",
+              "ground"
+            ]
+          },
+          "direction": {
+            "enum": [
+              "in",
+              "out",
+              "inout"
+            ]
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  }
+}

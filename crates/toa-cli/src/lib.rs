@@ -6,6 +6,7 @@ mod checking;
 pub mod core;
 mod export;
 mod global;
+mod layout;
 mod out;
 mod runs;
 mod sources;

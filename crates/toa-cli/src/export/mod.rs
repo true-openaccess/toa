@@ -1,7 +1,8 @@
-//! Export a local TOA selection as an RNL Format 2 library, read in place.
+//! Export a local TOA selection as an RNL Format 3 library, read in place.
 mod catalog;
 mod net;
-mod paths;
+mod packages;
+pub(crate) mod paths;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -9,7 +10,6 @@ use std::process::ExitCode;
 
 use serde_json::{json, Value};
 use toa_core::{name, Problem};
-use toa_types::netlist;
 
 use crate::args::Parsed;
 use crate::global::{self, Global};
@@ -20,8 +20,8 @@ use paths::{leaf, relative};
 
 type Result<T> = std::result::Result<T, String>;
 const MAX_BYTES: usize = 256 * 1024 * 1024;
-const MAX_UNITS: usize = 10_000;
-const MAX_USES: usize = 100_000;
+const MAX_FILES: usize = 50_000;
+const MAX_REDIRECTS: usize = 200_000;
 
 fn hint(out: &mut Out, message: String) {
     out.problem_later(Problem::info("I_EXPORT_RNL", "13.3", "", message));
@@ -31,7 +31,7 @@ pub fn command(out: &mut Out, p: &Parsed, g: &Global) -> Option<ExitCode> {
     if p.pos.first().map(String::as_str) != Some("rnl") {
         return Some(usage_error("toa", "expected toa export rnl [TARGET...]"));
     }
-    let file = Path::new(p.value("out").unwrap_or("rnl.lib.json"));
+    let file = Path::new(p.value("out").unwrap_or("library.rnl.json"));
     if file.is_dir() {
         return Some(usage_error("toa", "--out requires a file, not a directory"));
     }
@@ -50,38 +50,49 @@ fn export(out: &mut Out, p: &Parsed, g: &Global, file: &Path) -> Result<()> {
     let mut lib = Library::default();
     lib.leaves.extend(p.values("leaf"));
     lib.build(&cat, base, out)?;
-    check_graph(&lib.edges)?;
+    check_graph(&lib.edges, "uses")?;
     let entries = lib.entries(&cat, &p.values("entry"))?;
-    let title = p.value("title").or(cat.title.as_deref()).or_else(|| lib.units[&entries[0]]["label"].as_str());
+    let title = p.value("title").or(cat.title.as_deref()).or_else(|| lib.files[&entries[0]]["label"].as_str());
     if lib.leaves.contains("") {
         return Err("an RNL leaf must have a name".into());
     }
-    let mut manifest = json!({"format": 2, "entries": entries});
+    let mut manifest = json!({"format": 3, "kind":"library","entries": entries, "config":{"autoInclude":false}});
     if let Some(t) = title.filter(|s| !s.is_empty()) {
-        manifest["title"] = json!(t);
+        manifest["name"] = json!(t);
     }
-    for (key, values) in [("leaves", &lib.leaves), ("packageDirs", &lib.packages), ("searchPaths", &lib.search)] {
-        if !values.is_empty() {
-            manifest[key] = json!(values);
+    if !lib.leaves.is_empty() {
+        manifest["leaves"] = json!(lib.leaves);
+    }
+    let paths: Vec<_> = lib
+        .packages
+        .iter()
+        .map(|p| json!({"path":p,"for":["package"]}))
+        .chain(lib.search.iter().map(|p| json!({"path":p,"for":["include"]})))
+        .collect();
+    if !paths.is_empty() {
+        manifest["paths"] = Value::Array(paths)
+    }
+    let existing = if dest.try_exists().map_err(|e| e.to_string())? {
+        Some(dest.canonicalize().map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    let mut parent = false;
+    for f in lib.files.values() {
+        let src = f["src"].as_str().unwrap();
+        parent |= src.starts_with("../");
+        if let Some(existing) = &existing {
+            if base.join(src).canonicalize().map_err(|e| e.to_string())? == *existing {
+                return Err(format!("cannot overwrite input {src}"));
+            }
         }
     }
-    if lib
-        .units
-        .values()
-        .filter_map(|v| v["dir"].as_str())
-        .chain(lib.packages.iter().chain(&lib.search).map(String::as_str))
-        .any(|path| path.split('/').any(|s| s == ".."))
-    {
-        hint(
-            out,
-            "Paths with '..' work in local and desktop viewers. \
-            For the web viewer, put the manifest in a common parent directory."
-                .into(),
-        );
+    if parent {
+        hint(out,"Paths with '..' work in local and desktop viewers. For the web viewer, put the manifest in a common parent directory.".into());
     }
-    let units = lib.units.len();
-    let symbols = lib.units.values().filter(|v| v.get("symbol").is_some()).count();
-    manifest["units"] = Value::Object(lib.units.into_iter().collect());
+    let files = lib.files.len();
+    let symbols = lib.files.values().filter(|v| v.get("symbol").is_some()).count();
+    manifest["files"] = Value::Object(lib.files.into_iter().collect());
     let mut bytes = ManifestBytes(Vec::new());
     serde_json::to_writer_pretty(&mut bytes, &manifest).map_err(|e| e.to_string())?;
     bytes.0.push(b'\n');
@@ -92,17 +103,15 @@ fn export(out: &mut Out, p: &Parsed, g: &Global, file: &Path) -> Result<()> {
     }
     let path = slashed(&file.to_string_lossy());
     let count = entries.len();
-    let packages = lib.packages.len();
-    let uses = lib.uses;
+    let bindings = lib.bindings;
     let leaves = lib.leaves.len();
     let action = if dry { "would write" } else { "wrote" };
     out.line(
         "export",
-        json!({"format": 2, "path": path, "dry_run": dry, "units": units, "entries": count,
-               "uses": uses, "packageDirs": packages, "symbols": symbols, "leaves": leaves}),
+        json!({"format":3,"path":path,"dry_run":dry,"files":files,"entries":count,
+               "bindings":bindings,"symbols":symbols,"leaves":leaves}),
         format!(
-            "{action} {path}: {units} units, {count} entries, {uses} uses, \
-                 {packages} packageDirs, {symbols} symbols, {leaves} leaves"
+            "{action} {path}: {files} files, {count} entries, {bindings} bindings, {symbols} symbols, {leaves} leaves"
         ),
     );
     Ok(())
@@ -126,9 +135,12 @@ impl std::io::Write for ManifestBytes {
 
 #[derive(Default)]
 struct Library {
-    units: BTreeMap<String, Value>,
+    files: BTreeMap<String, Value>,
+    starts: BTreeMap<String, String>,
+    folded: BTreeSet<String>,
+    redirects: usize,
     edges: BTreeMap<String, Vec<String>>,
-    uses: usize,
+    bindings: usize,
     packages: BTreeSet<String>,
     search: BTreeSet<String>,
     leaves: BTreeSet<String>,
@@ -140,28 +152,21 @@ struct Library {
 impl Library {
     fn build(&mut self, cat: &Catalog, base: &Path, out: &mut Out) -> Result<()> {
         let mut nets = BTreeMap::new();
-        let mut symbols = BTreeMap::new();
+        let mut registry = packages::Packages::default();
         let mut plans = BTreeMap::<PathBuf, BTreeSet<PathBuf>>::new();
-        let mut counts = BTreeMap::new();
+        self.ids = paths::namespaces(cat.objects.keys())?;
         for obj in cat.objects.values() {
+            let id = &self.ids[&obj.dir];
             match obj.kind() {
                 "ifc" if obj.dir.join("symbol.rnl").try_exists().map_err(|e| e.to_string())? => {
-                    let text = paths::member(&obj.dir, "symbol.rnl")?;
-                    let dir = relative(base, &obj.dir)?;
-                    if toa_types::defines_symbol(&text) {
-                        symbols.insert(obj.dir.clone(), format!("{dir}/symbol.rnl"));
-                    }
-                    self.packages.insert(dir);
+                    registry.interface(&obj.dir, id);
+                    self.packages.insert(relative(base, &obj.dir)?);
                 }
                 "ckt" | "tbn" => {
-                    if let Some(net) = Net::read(obj, cat, base, &mut self.search)? {
-                        *counts.entry(leaf(&obj.dir)).or_insert(0) += 1;
+                    if let Some(net) = Net::read(obj, cat, base, &mut self.search, &mut registry, id)? {
                         nets.insert(obj.dir.clone(), net);
-                        if nets.len() > MAX_UNITS {
-                            return Err("RNL limit: 10000 units".into());
-                        }
                     } else {
-                        hint(out, format!("{} has only Verilog files and is left external", leaf(&obj.dir)));
+                        hint(out, format!("{id} has only Verilog files and is left external"));
                     }
                 }
                 "tpl" => {
@@ -178,10 +183,9 @@ impl Library {
                 _ => {}
             }
         }
-        for path in nets.keys() {
-            let n = leaf(path);
-            let id = if counts[n] > 1 { relative(base, path)? } else { n.to_owned() };
-            self.ids.insert(path.clone(), id);
+        registry.load(base)?;
+        for (key, file) in std::mem::take(&mut registry.files) {
+            self.insert(key, file)?;
         }
         let mut used = BTreeSet::new();
         let mut pairs = BTreeMap::new();
@@ -189,13 +193,14 @@ impl Library {
             let obj = &cat.objects[path];
             let id = &self.ids[path];
             let label = if obj.label.is_empty() { id } else { &obj.label };
-            let mut unit =
-                json!({"dir":relative(base,path)?,"entry":net.entry,"label":label,"definitions":net.definitions});
+            let mut unit = json!({"label":label});
             let mut bindings = BTreeMap::new();
-            let lang = netlist::lang(&net.entry);
+            let lang = net.lang;
             if obj.kind() == "ckt" {
-                if let Some(symbol) = obj.interface().and_then(|d| symbols.get(d)) {
-                    unit["symbol"] = json!(symbol);
+                if let Some(dir) = obj.interface() {
+                    if let Some(symbol) = registry.symbol(dir, net.subckt.as_deref().unwrap(), lang)? {
+                        unit["symbol"] = json!(symbol);
+                    }
                 }
                 for (k, v) in obj.uses() {
                     let alias = literal(&k.text, lang);
@@ -230,7 +235,7 @@ impl Library {
                 for dut in choices {
                     let mut variant = unit.clone();
                     let key = if multiple {
-                        let suffix = self.ids.get(&dut).cloned().unwrap_or(relative(base, &dut)?);
+                        let suffix = &self.ids[&dut];
                         variant["label"] = json!(format!("{label} ({suffix})"));
                         format!("{id}@{suffix}")
                     } else {
@@ -258,7 +263,24 @@ impl Library {
                 }
             }
         }
-        self.roots = self.units.keys().filter(|id| !used.contains(*id)).cloned().collect();
+        self.roots = self.starts.keys().filter(|id| !used.contains(*id)).cloned().collect();
+        for file in self.files.values_mut() {
+            self.redirects += registry.redirects(file)?;
+            if self.redirects > MAX_REDIRECTS {
+                return Err("RNL limit: 200000 redirect keys".into());
+            }
+        }
+        Ok(())
+    }
+
+    fn insert(&mut self, key: String, file: Value) -> Result<()> {
+        if self.files.len() >= MAX_FILES {
+            return Err("RNL limit: 50000 files".into());
+        }
+        if !self.folded.insert(key.to_lowercase()) {
+            return Err(format!("duplicate or case-colliding logical path {key}"));
+        }
+        self.files.insert(key, file);
         Ok(())
     }
 
@@ -266,39 +288,57 @@ impl Library {
         &mut self,
         path: &Path,
         id: String,
-        mut unit: Value,
+        unit: Value,
         bindings: BTreeMap<String, PathBuf>,
         nets: &BTreeMap<PathBuf, Net>,
     ) -> Result<()> {
-        if self.units.len() >= MAX_UNITS {
-            return Err("RNL limit: 10000 units".into());
-        }
-        if id.is_empty() || id.encode_utf16().count() > 256 || self.units.contains_key(&id) {
-            return Err(format!("unit id must be unique and 1-256 characters: {id}"));
-        }
-        self.uses += bindings.len();
-        if self.uses > MAX_USES {
-            return Err("RNL limit: 100000 uses bindings".into());
-        }
-        nets[path].leaves(&bindings, &mut self.leaves);
+        let net = &nets[path];
+        net.leaves(&bindings, &mut self.leaves);
         let mut edges = Vec::new();
+        let mut rules = BTreeMap::new();
+        let mut folded = BTreeSet::new();
         for (alias, target) in bindings {
-            if alias.is_empty() {
-                return Err(format!("{id}: empty binding name"));
+            if alias.is_empty() || !folded.insert(alias.to_lowercase()) {
+                return Err(format!("{id}: empty or case-colliding binding {alias}"));
             }
             let child = &nets[&target];
             let to = &self.ids[&target];
-            let def = child.subckt.as_ref().ok_or_else(|| format!("{id}: {alias} does not name a circuit"))?;
-            unit["uses"][&alias] = if child.definitions.len() == 1 && &alias == def {
-                json!(to)
-            } else {
-                json!({"unit":to,"definition":def})
-            };
+            let definition = child.subckt.as_ref().ok_or_else(|| format!("{id}: {alias} does not name a circuit"))?;
+            rules.insert(alias, json!({"to":format!("{to}/{}",child.entry),"definition":definition}));
             edges.push(to.clone());
+        }
+        // Native rules apply at the instance's file. Give every netlist in
+        // this variant its own rule table, even for shared nested includes.
+        for (rel, source) in &net.files {
+            let mut f = if *rel == net.entry { unit.clone() } else { json!({}) };
+            f["src"] = json!(source.src);
+            // Let RNL detect ambiguous include suffixes (.inc, .lib, ...).
+            let suffix = rel.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+            if source.format != "spice" || matches!(suffix.as_str(), "sp" | "spi" | "spice" | "cir" | "ckt") {
+                f["format"] = json!(source.format);
+            }
+            let bind = source.format != "text";
+            let count = if bind { rules.len() } else { 0 };
+            self.bindings += count;
+            self.redirects += count + source.includes.len();
+            if self.redirects > MAX_REDIRECTS {
+                return Err("RNL limit: 200000 redirect keys".into());
+            }
+            if bind {
+                f["definitions"] = json!(source.definitions);
+            }
+            if count > 0 {
+                f["redirects"]["subckt"] = json!(rules);
+            }
+            for (name, target) in &source.includes {
+                f["redirects"]["include"][name] = json!(format!("{id}/{target}"));
+            }
+            self.insert(format!("{id}/{rel}"), f)?;
         }
         self.entries_of.entry(path.to_owned()).or_default().push(id.clone());
         self.edges.insert(id.clone(), edges);
-        self.units.insert(id, unit);
+        let entry = format!("{id}/{}", net.entry);
+        self.starts.insert(id, entry);
         Ok(())
     }
 
@@ -306,13 +346,21 @@ impl Library {
         let mut result = Vec::new();
         if !requested.is_empty() {
             for arg in requested {
-                if self.units.contains_key(arg) {
+                if self.starts.contains_key(arg) {
                     result.push(arg.clone());
                     continue;
                 }
+                if let Some((id, _)) = self.starts.iter().find(|(_, v)| *v == arg) {
+                    result.push(id.clone());
+                    continue;
+                }
                 let real = Path::new(arg).canonicalize().ok();
-                let by_name =
-                    self.units.iter().filter(|(_, v)| v["label"] == *arg).map(|(id, _)| id).collect::<Vec<_>>();
+                let by_name = self
+                    .starts
+                    .iter()
+                    .filter(|(_, v)| self.files[*v]["label"] == *arg)
+                    .map(|(id, _)| id)
+                    .collect::<Vec<_>>();
                 if let [only] = by_name.as_slice() {
                     result.push((*only).clone());
                     continue;
@@ -348,7 +396,7 @@ impl Library {
         if result.is_empty() {
             return Err("no exportable circuit or testbench entries".into());
         }
-        Ok(result)
+        Ok(result.into_iter().map(|id| self.starts[&id].clone()).collect())
     }
 }
 
@@ -369,8 +417,8 @@ fn infer(bench: &Object, cat: &Catalog, nets: &BTreeMap<PathBuf, Net>) -> BTreeS
     BTreeSet::new()
 }
 
-/// Iterative depth-first traversal: the full 10,000-unit chain must fit.
-fn check_graph(edges: &BTreeMap<String, Vec<String>>) -> Result<()> {
+/// Iterative traversal keeps long dependency chains off the call stack.
+fn check_graph(edges: &BTreeMap<String, Vec<String>>, kind: &str) -> Result<()> {
     let mut finished = BTreeSet::new();
     for root in edges.keys() {
         if finished.contains(root) {
@@ -390,7 +438,7 @@ fn check_graph(edges: &BTreeMap<String, Vec<String>>) -> Result<()> {
             if let Some(&at) = active.get(child) {
                 let mut cycle: Vec<_> = stack[at..].iter().map(|(n, _)| n.as_str()).collect();
                 cycle.push(child);
-                return Err(format!("uses cycle: {}", cycle.join(" -> ")));
+                return Err(format!("{kind} cycle: {}", cycle.join(" -> ")));
             }
             if !finished.contains(child) {
                 active.insert(child, stack.len());

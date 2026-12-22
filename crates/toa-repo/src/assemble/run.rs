@@ -170,7 +170,7 @@ fn language_of(input: &Input, tbn: &Found) -> Result<(String, Lang, String), Vec
         )));
     }
     if input.statistics.is_some() && lang != Lang::Spectre {
-        return Err(one("0.2 defines no Monte Carlo simulation for SPICE (Annex D.3)".into()));
+        return Err(one("0.3 defines no Monte Carlo simulation for SPICE (Annex D.3)".into()));
     }
     // the languages of the models, by their extensions (Annex D.1): Verilog-A only in a Spectre
     // run, and without a section, which Verilog-A has not
@@ -197,7 +197,7 @@ fn language_of(input: &Input, tbn: &Found) -> Result<(String, Lang, String), Vec
             Lang::Verilog => problems.push(stop(
                 "E_RUN_LANGUAGE",
                 format!("models/{}", m.file),
-                "Verilog and SystemVerilog are not taken in 0.2 (Annex D.1)",
+                "Verilog and SystemVerilog are not taken in 0.3 (Annex D.1)",
             )),
             _ => {}
         }

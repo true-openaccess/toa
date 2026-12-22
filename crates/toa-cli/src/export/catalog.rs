@@ -150,6 +150,11 @@ impl Catalog {
         if fs::is_real_dir(&sibling) {
             return self.remember(&sibling).map(Some);
         }
+        // A draft dependency is meaningful only beside its owner. Explicit
+        // command-line targets can still use workspace discovery.
+        if name::is_draft_name(n) && base != Path::new(".") {
+            return Ok(None);
+        }
         if let Some(paths) = self.names.get(n) {
             if paths.len() > 1 {
                 return Err(format!("ambiguous draft {n} from {}", base.display()));

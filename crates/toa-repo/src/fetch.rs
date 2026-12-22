@@ -69,7 +69,7 @@ pub struct Fetched {
 // ------------------------------------------------------------------ writing an object safely
 
 /// Most entries of the listing of an object this tool takes (7.3, step 5: a limit of its own;
-/// 0.2 does not limit the files of an object).
+/// 0.3 does not limit the files of an object).
 const MAX_OBJECT_ENTRIES: usize = 1_000_000;
 
 /// Whether a relative path stays inside the directory it is joined to.

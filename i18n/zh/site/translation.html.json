@@ -10,6 +10,7 @@
   "English is TOA's sole normative language for text and terminology. Other languages track English and fall back to it where untranslated.": "正文与术语均以英文为准；其他语言跟踪翻译，缺译处回退英文。",
   "Generated at build time by <code>scripts/i18n/status.py</code>. Entries are stale if English changed after translation.": "构建时由 <code>scripts/i18n/status.py</code> 统计；英文更新后未同步即过时。",
   "Scope": "范围",
+  "TOA 0.3 chapters, type specifications &amp; annexes": "TOA 0.3 正文、类型规格与附录",
   "TOA 0.2 chapters, type specifications &amp; annexes": "TOA 0.2 正文、类型规格与附录",
   "TOA 0.1 chapters &amp; annexes": "TOA 0.1 正文与附录",
   "TOA 0.1 type specifications": "TOA 0.1 类型规格",

@@ -41,13 +41,15 @@ use toa_types::Pin;
 mod input;
 mod local;
 mod names;
+mod relative;
 mod run;
 
 pub use input::{scalar, Input, Model, Owner, Scalar, Statistics};
-pub(crate) use local::match_file;
+pub use local::match_file;
 pub use local::{Hashes, LocalEntry, LocalFiles, Matched, Unmatched};
 pub use names::Naming;
 use names::{bodies_of, check_only_of, objects_of, rewrites, walk, Files, Rep, Rewritten};
+pub use relative::{assemble_circuit_relative, RelativeCircuit, RelativeFormat};
 pub use run::assemble;
 
 /// The name of the Monte Carlo statement (Annex D.2).
@@ -280,7 +282,7 @@ fn reached(f: &Found) -> Result<Vec<(String, String)>, Vec<Problem>> {
             problems.push(stop(
                 "E_RUN_LANGUAGE",
                 format!("{}:{p}", f.name),
-                "Verilog and SystemVerilog are not taken in 0.2 (Annex D.1)",
+                "Verilog and SystemVerilog are not taken in 0.3 (Annex D.1)",
             ));
             continue;
         }
@@ -522,6 +524,21 @@ pub struct Circuit {
     pub written: Vec<(String, String)>,
 }
 
+type CircuitTree = (Found, BTreeMap<String, Found>, Vec<String>);
+
+fn circuit_tree(ckt: &str, objects: &mut dyn Objects) -> Result<CircuitTree, Vec<Problem>> {
+    let top_ckt = objects.find(ckt).map_err(|m| vec![stop("E_RUN_FIND", ckt, m)])?;
+    if top_ckt.prefix() != "ckt" || top_ckt.type_file.is_none() {
+        return Err(vec![stop("E_RUN", "", format!("{} is not a circuit netlist with ckt.yaml", top_ckt.name))]);
+    }
+    let (tree, first_tree) = walk(objects, &[&top_ckt], None)?;
+    type_checked(&tree)?;
+    let mut circuits: Vec<String> = first_tree.iter().filter(|n| name::prefix_of(n) == Some("ckt")).cloned().collect();
+    circuits.sort_by(|a, b| (a != &top_ckt.name, &tree[a].hashed).cmp(&(b != &top_ckt.name, &tree[b].hashed)));
+    circuits.dedup();
+    Ok((top_ckt, tree, circuits))
+}
+
 /// Assemble the whole tree of one circuit (docs/toa-commands.md 4.2, `toa-ckt assemble`): the
 /// subcircuits renamed as 7.6 says, over the tree of the circuit alone (no testbench, no
 /// `socket`); one top file including every netlist, the circuit first, then the others by object
@@ -535,15 +552,7 @@ pub fn assemble_circuit(
     out: &Path,
 ) -> Result<Circuit, Vec<Problem>> {
     let one = |m: String| vec![stop("E_RUN", "", m)];
-    let top_ckt = objects.find(ckt).map_err(|m| vec![stop("E_RUN_FIND", ckt, m)])?;
-    if top_ckt.prefix() != "ckt" || top_ckt.type_file.is_none() {
-        return Err(one(format!("{} is not a circuit netlist with ckt.yaml", top_ckt.name)));
-    }
-    let (tree, first_tree) = walk(objects, &[&top_ckt], None)?;
-    type_checked(&tree)?;
-    let mut circuits: Vec<String> = first_tree.iter().filter(|n| name::prefix_of(n) == Some("ckt")).cloned().collect();
-    circuits.sort_by(|a, b| (a != &top_ckt.name, &tree[a].hashed).cmp(&(b != &top_ckt.name, &tree[b].hashed)));
-    circuits.dedup();
+    let (top_ckt, tree, circuits) = circuit_tree(ckt, objects)?;
     let mut problems = Vec::new();
     let mut files: Files = BTreeMap::new();
     for n in &circuits {

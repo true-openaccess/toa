@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from vectors import check_patterns, pattern_problems
+from vectors_03 import check_entry_dialect
 
 
 class FieldPatternTest(unittest.TestCase):
@@ -67,3 +68,54 @@ class FieldPatternTest(unittest.TestCase):
         )
         literal = {"patternProperties": 1, "properties": {"x": broken}, "dependentSchemas": {"x": broken}}
         self.assertEqual(pattern_problems({"const": literal, "enum": [literal]}, "test"), [])
+
+
+class EntryDialectCheckTest(unittest.TestCase):
+    def test_initial_dialect_and_include_keywords(self):
+        for entry_name in ("input.sp", "input.cir", "input.spice"):
+            row = {"id": entry_name, "entry_name": entry_name, "entry": '.include "src/ckt-a/top.sp"\n'}
+            self.assertEqual(check_entry_dialect(row), [], entry_name)
+        bad_spice = {"id": "bad-sp", "entry_name": "input.sp", "entry": 'include "src/ckt-a/top.sp"\n'}
+        self.assertEqual(len(check_entry_dialect(bad_spice)), 1)
+        ok_spectre = {"id": "ok-scs", "entry_name": "input.scs", "entry": 'include "src/ckt-a/top.scs"\n'}
+        self.assertEqual(check_entry_dialect(ok_spectre), [])
+        bad_spectre = {"id": "bad-scs", "entry_name": "input.scs", "entry": '.include "src/ckt-a/top.sp"\n'}
+        self.assertEqual(len(check_entry_dialect(bad_spectre)), 1)
+
+    def test_cdl_rejects_simulator_lang_variants(self):
+        for variant in (
+            "SIMULATOR LANG=SPECTRE",
+            "simulator lang=spice  ",
+            "simulator lang=spice ; comment",
+            "simulator lang=spectre // comment",
+            "  Simulator   Lang = Spice  $ trailing",
+        ):
+            with self.subTest(variant=variant):
+                row = {
+                    "id": "cdl-bad",
+                    "format": "cdl",
+                    "entry_name": "input.cdl",
+                    "entry": f'* header\n{variant}\n.include "src/ckt-a/top.cdl"\n',
+                }
+                problems = check_entry_dialect(row)
+                self.assertEqual(len(problems), 1, f"{variant!r} -> {problems}")
+        ok_comment = {
+            "id": "cdl-comment",
+            "format": "cdl",
+            "entry_name": "input.cdl",
+            "entry": '* simulator lang=spectre\n.include "src/ckt-a/top.cdl"\n',
+        }
+        self.assertEqual(check_entry_dialect(ok_comment), [])
+
+    def test_mixed_switch_variants(self):
+        row = {
+            "id": "mixed",
+            "entry_name": "input.scs",
+            "entry": (
+                "  SIMULATOR  LANG = SPICE ; switch to spice\n"
+                '.INCLUDE "src/ckt-a/sub.sp"\n'
+                "simulator lang=spectre // back to spectre\n"
+                'include "src/ckt-b/top.scs"\n'
+            ),
+        }
+        self.assertEqual(check_entry_dialect(row), [])

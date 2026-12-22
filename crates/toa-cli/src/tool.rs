@@ -30,7 +30,7 @@ fn usage_text(prefix: &str) -> String {
          \x20 {t} -V               the version, and the version of TOA it implements\n\
          {}\nGlobal options as for toa: -C DIR, -w, --no-workspace, --offline, --allow-host, -y, --tool-timeout, --json, --git.",
         chapter(prefix),
-        crate::runs::usage_lines(prefix)
+        if prefix=="lay" {crate::layout::USAGE} else {crate::runs::usage_lines(prefix)}
     )
 }
 
@@ -44,6 +44,7 @@ fn chapter(prefix: &str) -> &'static str {
         "adp" => "17",
         "doc" => "18",
         "lib" => "19",
+        "lay" => "20",
         _ => "?",
     }
 }
@@ -54,20 +55,25 @@ fn options(prefix: &str, sub: &str) -> Option<&'static [Opt]> {
         // B55: the statistics of a Monte Carlo record written into its draft
         "check" if prefix == "evd" => FIX,
         "check" | "label" | "schema" | "template" => &[],
+        _ if prefix == "lay" => return crate::layout::options(sub),
         _ => return crate::runs::options(prefix, sub),
     })
 }
 
 /// The objects on this machine, for the type checks: found as 2.4 says; with the files of them
 /// that were there and not read (a link, not a plain file, too large), to be said.
-struct Lookup(RefCell<toa_repo::find::Finder>, RefCell<Vec<(String, String)>>);
+pub(crate) struct Lookup(
+    RefCell<toa_repo::find::Finder>,
+    RefCell<Vec<(String, String)>>,
+    Option<crate::layout::External>,
+);
 
 impl Lookup {
-    fn new(finder: toa_repo::find::Finder) -> Lookup {
-        Lookup(RefCell::new(finder), RefCell::new(Vec::new()))
+    pub(crate) fn new(finder: toa_repo::find::Finder) -> Lookup {
+        Lookup(RefCell::new(finder), RefCell::new(Vec::new()), None)
     }
 
-    fn dir(&self, n: &str) -> Option<PathBuf> {
+    pub(crate) fn dir(&self, n: &str) -> Option<PathBuf> {
         self.0.borrow_mut().find(n)
     }
 
@@ -91,6 +97,28 @@ impl Lookup {
 }
 
 impl toa_types::Lookup for Lookup {
+    fn lay_source_root(&self, name: Option<&str>) -> Option<String> {
+        let dir = match name {
+            Some(name) => self.dir(name)?,
+            None => self.2.as_ref()?.dir.clone(),
+        };
+        dir.join("src").canonicalize().ok()?.to_str().map(str::to_owned)
+    }
+
+    fn lay_source_file(&self, name: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
+        let Some(dir) = self.dir(name) else { return Ok(None) };
+        crate::layout::source_file(&dir, name, path)
+    }
+
+    fn lay_external_file(
+        &self,
+        owner: Option<&str>,
+        dependency: &str,
+        path: Option<&str>,
+    ) -> Result<Option<toa_types::lay::ExternalFile>, String> {
+        let Some(external) = &self.2 else { return Ok(None) };
+        external.read(self, owner, dependency, path)
+    }
     fn manifest(&self, n: &str) -> Option<Node> {
         manifest::parse(&self.read(n, tree::MANIFEST, manifest::MAX_BYTES as u64)?).ok()
     }
@@ -148,8 +176,10 @@ fn run(prefix: &'static str) -> ExitCode {
         Ok(g) => g,
         Err(m) => return usage_error(&me, &m),
     };
-    if let Err(m) = g.workspace() {
-        return usage_error(&me, &m);
+    if prefix != "lay" || sub != "export" {
+        if let Err(m) = g.workspace() {
+            return usage_error(&me, &m);
+        }
     }
     let mut out = Out::new(g.json);
     out.tool = Some(me.clone());
@@ -158,6 +188,7 @@ fn run(prefix: &'static str) -> ExitCode {
         "template" => template(&out, prefix, &p),
         "label" => label(&mut out, prefix, &p, &g),
         "check" => check(&mut out, prefix, &p, &g),
+        _ if prefix == "lay" => crate::layout::run(&mut out, &sub, &p, &g),
         _ => crate::runs::run(&mut out, prefix, &sub, &p, &g),
     };
     // as toa does: the locks of this run given up before it ends (gemini-r2)
@@ -458,6 +489,34 @@ impl StatisticsEdit {
     }
 }
 
+fn check_layout_sources<'a>(
+    out: &mut Out,
+    shown: &str,
+    sources: impl Iterator<Item = &'a str>,
+    mut check: impl FnMut(&str) -> Result<Option<String>, String>,
+) {
+    for rel in sources {
+        match check(rel) {
+            Ok(None) => {}
+            Ok(Some(problem)) => out.problem(&Problem::content("E_LAYOUT", "20", format!("{shown}/{rel}"), problem)),
+            Err(why) => out.unchecked(format!("{shown}/{rel}: Laylark 0.2 static check"), why),
+        }
+    }
+}
+
+#[test]
+fn unchecked_layout_module_does_not_hide_later_errors() {
+    let mut out = Out::new(false);
+    check_layout_sources(&mut out, "design", ["src/a.lyk", "src/b.lyk"].into_iter(), |rel| {
+        if rel == "src/a.lyk" {
+            Err("E4-9: unmounted slot pdk".into())
+        } else {
+            Ok(Some("E3-1: undefined name".into()))
+        }
+    });
+    assert_eq!(out.errors(), 1);
+}
+
 /// `check TARGET...`: the type check of the type's chapter that needs the type (5.1). Only
 /// reads; with `--fix` (toa-evd), writes the statistics into a draft first.
 fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode> {
@@ -506,6 +565,7 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
         fix_statistics(out, &dirs, &lookup);
     }
     let tools = g.tools();
+    let mut lookup = lookup;
     for d in dirs {
         lookup.0.borrow_mut().look_first(toa_repo::find::parent_of(&d));
         let shown = slashed(&d.to_string_lossy());
@@ -530,6 +590,52 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
         // run on its own, the tool checks by the field definition too, as the core does at
         // sealing (5.1): the hard rules written there; draft names stand where drafts may
         let what = if sealed { toa_types::Checked::Object } else { toa_types::Checked::Draft };
+        if prefix == "lay" {
+            lookup.2 = Some(crate::layout::External::new(&d, &n, &m, g, out));
+            for (item, why) in toa_types::lay_unchecked(&o, &lookup) {
+                out.unchecked(item, why);
+            }
+            if let Some(layout) = tf.as_ref().filter(|t| t.get("kind").and_then(Node::as_str) == Some("laylark")) {
+                let mut mounts = Vec::new();
+                let mut missing = std::collections::BTreeSet::new();
+                for (slot, target) in layout.get("uses").and_then(Node::as_map).unwrap_or_default() {
+                    let dir = match target.as_str() {
+                        _ if slot.text == "workspace" => None,
+                        Some("external") => None,
+                        Some(id) if name::prefix_of(id) == Some("lay") => {
+                            let dir = lookup.dir(id).map(|p| p.join("src"));
+                            if let Some(dep) = toa_types::Lookup::type_file(&lookup, id) {
+                                for (nested, _) in dep.get("uses").and_then(Node::as_map).unwrap_or_default() {
+                                    missing.insert((slot.text.clone(), nested.text.clone()));
+                                }
+                            }
+                            dir
+                        }
+                        _ => target.get("file").and_then(Node::as_str).and_then(|f| lookup.2.as_ref()?.mount(f)),
+                    };
+                    if let Some(dir) = dir.filter(|p| toa_repo::fs::is_real_dir(p)) {
+                        mounts.push((slot.text.clone(), dir));
+                    } else {
+                        missing.insert(("workspace".to_owned(), slot.text.clone()));
+                    }
+                }
+                let root = d.join("src");
+                let mut sources = c
+                    .files
+                    .iter()
+                    .map(|(rel, _)| rel.as_str())
+                    .filter(|rel| rel.starts_with("src/") && rel.ends_with(".lyk"))
+                    .peekable();
+                if sources.peek().is_some() {
+                    match tools.laylark_checker() {
+                        Err(why) => out.unchecked(format!("{shown}: Laylark 0.2 static check"), why),
+                        Ok(checker) => check_layout_sources(out, &shown, sources, |rel| {
+                            checker.check(&d.join(rel), &root, &mounts, &missing)
+                        }),
+                    }
+                }
+            }
+        }
         let mut ps: Vec<Problem> = toa_types::check(prefix, &o, &lookup, what)
             .into_iter()
             .map(|mut x| {

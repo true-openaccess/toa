@@ -6,7 +6,7 @@ use toa_core::history::History;
 use toa_core::manifest::Node;
 use toa_core::object;
 
-use crate::{module, Lookup, ADP, CKT, DOC, EVD, IFC, LIB, TBN, TPL};
+use crate::{module, Lookup, ADP, CKT, DOC, EVD, IFC, LAY, LIB, TBN, TPL};
 
 /// The generation of an object (3.4): the length of its history plus one.
 pub fn generation(history: Option<&History>) -> u64 {
@@ -58,6 +58,13 @@ pub fn label(
             match first.and_then(|i| lookup.type_file(&i)).and_then(|t| module(&t)) {
                 Some(m) => format!("{m}/{}", short?),
                 None => short?.to_string(),
+            }
+        }
+        LAY => {
+            let leaf = format!("{}.g{generation}", short?);
+            match type_file.and_then(|t| crate::lay::unique_ifc(t, lookup)) {
+                Some(m) => format!("{m}/{leaf}"),
+                None => leaf,
             }
         }
         LIB => format!("{}.g{generation}", short?),

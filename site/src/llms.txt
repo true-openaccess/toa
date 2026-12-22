@@ -1,13 +1,13 @@
 # TOA (True-OpenAccess)
 
-> TOA is a truly open standard for circuit design objects: design objects that agents read natively, built for safe, tamper-evident public sharing. An object is a directory of plain-text files named by the hash of its contents, so a name always stands for the same files. Version 0.2 of the standard is the current release; the English text is normative.
+> TOA is a truly open standard for circuit design objects: design objects that agents read natively, built for safe, tamper-evident public sharing. An object is a directory of plain-text files named by the hash of its contents, so a name always stands for the same files. Version 0.3 of the standard is the current release; the English text is normative.
 
 ## Objects
 
 - An object is a directory. Its universal manifest, `toa.yaml`, starts with `toa: 1` and holds only the ten common fields (`toa`, `type`, `title`, `description`, `tags`, `author`, `license`, `base`, `dependencies`, `references`); the core of the manifest is frozen from TOA 0.2 on.
-- Domain fields live in the type file `<prefix>.yaml` (such as `ifc.yaml`, `ckt.yaml`, `tbn.yaml`, `tpl.yaml`, `evd.yaml`, `adp.yaml`, `lib.yaml`; `doc` has no type file). Netlists, symbols, and notes sit beside it.
+- Domain fields live in the type file `<prefix>.yaml` (such as `ifc.yaml`, `ckt.yaml`, `tbn.yaml`, `tpl.yaml`, `evd.yaml`, `adp.yaml`, `lib.yaml`, `lay.yaml`; `doc` has no type file). Netlists, symbols, layout sources, and notes sit beside it.
 - Its name is its type prefix and the hash of its files: `ckt_2aed8d24c82b6fba5ae70c1569b84b42f3bc342e`. The hash is the value git computes as a tree hash, but computing it needs no git.
-- Types in TOA 0.2 (all 3-letter prefixes): `ifc` interface, `ckt` circuit, `tbn` testbench, `tpl` test plan, `evd` evidence record (`sim` and `mc` kinds), `adp` adapter, `doc` document, `lib` frozen library. The prefix `lay` is reserved for layouts; prefixes starting with `x` are for private or experimental types.
+- Types in TOA 0.3 (all 3-letter prefixes): `ifc` interface, `ckt` circuit, `tbn` testbench, `tpl` test plan, `evd` evidence record (`sim` and `mc` kinds), `adp` adapter, `doc` document, `lib` frozen library, `lay` layout (`laylark` source and `gds` stream kinds). Prefixes starting with `x` are for private or experimental types.
 - Objects relate to others by full names in `base` (previous generation), `dependencies` (`toa` and `file` columns), and `references` (`toa` and `file` columns). `history.json` carries lineage along `base`.
 - An object not sealed yet is a draft, named like `ckt_draft-mine`. `toa seal` gives it the name of its contents; `toa seal -k` freezes an object copy while keeping the draft.
 - A library is a git repository of objects with a library list (`library.source.jsonl`, format `source/2`) and root `.gitattributes` holding `* -text`. Beside each object, `<name>.source.jsonl` lists where its dependency tree can be found. On one machine, objects may live in plain directories.
@@ -24,7 +24,7 @@
 
 ## Agent skill (with bundled runtime)
 
-An Agent Skills folder (`toa/SKILL.md` plus references, runnable examples, `LICENSE.md`, and bundled `bin/toa` and all eight type tools `toa-ifc` .. `toa-lib`) is published for each platform on every release at stable `releases/latest/download/` URLs:
+An Agent Skills folder (`toa/SKILL.md` plus references, runnable examples, `LICENSE.md`, and bundled `bin/toa` and all nine type tools `toa-ifc` .. `toa-lay`) is published for each platform on every release at stable `releases/latest/download/` URLs:
 
 - Linux x86_64 (static musl): https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-x86_64-unknown-linux-musl.zip
 - Linux aarch64 (static musl): https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-aarch64-unknown-linux-musl.zip
@@ -33,29 +33,29 @@ An Agent Skills folder (`toa/SKILL.md` plus references, runnable examples, `LICE
 - macOS Intel: https://github.com/true-openaccess/toa/releases/latest/download/toa-skill-x86_64-apple-darwin.zip
 - SHA-256 checksums: https://github.com/true-openaccess/toa/releases/latest/download/SHA256SUMS
 
-Verify against `SHA256SUMS`, unpack into your agent's skills directory (for example `~/.claude/skills/` or `.claude/skills/`, leaving `toa/SKILL.md` and `toa/bin/toa`), and check the runtime with `toa/bin/toa --version --json`. `rnl` 0.6.5+ is optional (for RNL symbol and netlist checks) and is not bundled; obtain it from https://github.com/rich-netlist/rnl.
+Verify against `SHA256SUMS`, unpack into your agent's skills directory (for example `~/.claude/skills/` or `.claude/skills/`, leaving `toa/SKILL.md` and `toa/bin/toa`), and check the runtime with `toa/bin/toa --version --json`. `rnl` 0.6.5+ is optional (for RNL symbol and netlist checks; 0.7.0+ for opening Format 3 exported libraries) and is not bundled; obtain it from https://github.com/rich-netlist/rnl.
 
 Plain-text skill files on this site (without binaries, for read-only web agents):
 
 - [SKILL.md](skill/toa/SKILL.md): entry point, bundled runtime usage, agent rules, and command summary
-- [references/commands.md](skill/toa/references/commands.md): generated `--help` for `toa` and all eight type tools plus diagnostic codes
-- [references/formats.md](skill/toa/references/formats.md): TOA 0.2 object trees, `toa.yaml` subset, source lists, and type schemas
-- [references/workflows.md](skill/toa/references/workflows.md): fetching, drafting/sealing, publishing, `toa-run.json` simulation handoff, and evidence records
+- [references/commands.md](skill/toa/references/commands.md): generated `--help` for `toa` and all nine type tools plus diagnostic codes
+- [references/formats.md](skill/toa/references/formats.md): TOA 0.3 object trees, `toa.yaml` subset, source lists, and type schemas
+- [references/workflows.md](skill/toa/references/workflows.md): fetching, drafting/sealing, publishing, `toa-run.json` simulation and layout handoffs, and evidence records
 - [references/toa-virtuoso.md](skill/toa/references/toa-virtuoso.md): the companion tool `toa-virtuoso` (not bundled): commands, a typical round from Cadence Virtuoso to sealed objects, and rules for agents
 - [LICENSE.md](skill/toa/LICENSE.md): file-by-file licenses (MIT, CC-BY-4.0, CC0-1.0)
 - [skill/manifest.json](skill/manifest.json): file inventory, hashes, and platform package links
 
-## The tool toa 0.2.4
+## The tool toa 0.3.0
 
-Prebuilt release archives (`toa` plus all eight type tools `toa-ifc` to `toa-lib`, for Linux x86_64/aarch64 musl, Windows x86_64 MSVC, macOS arm64/x86_64) are on GitHub Releases (`v0.2.4`), or build from source with Rust 1.89 or later:
+Prebuilt release archives (`toa` plus all nine type tools `toa-ifc` to `toa-lay`, for Linux x86_64/aarch64 musl, Windows x86_64 MSVC, macOS arm64/x86_64) are on GitHub Releases (`v0.3.0`), or build from source with Rust 1.89 or later:
 
     git clone https://github.com/true-openaccess/toa.git
     cd toa
     cargo build --release --locked -p toa-cli    # builds toa and toa-<prefix> in target/release/
 
-`toa --help` lists all nine core commands: `new` (drafts and `new removal`), `draft`, `seal`, `verify`, `source` (locate, resolve files, and `--publish` library tidying), `fetch`, `check` (directory-side library check with `--base`, `--types`, `--rules`), `index`, and `export` (`toa export rnl` writes an RNL Format 2 manifest `rnl.lib.json` to open local objects and drafts in place).
+`toa --help` lists all nine core commands: `new` (drafts and `new removal`), `draft`, `seal`, `verify`, `source` (locate, resolve files, and `--publish` library tidying), `fetch`, `check` (directory-side library check with `--base`, `--types`, `--rules`), `index`, and `export` (`toa export rnl` writes an RNL Format 3 manifest `library.rnl.json` for Format 3 readers such as RNL Viewer 0.7.0+ to open local objects and drafts in place, with per-unit bindings, symbol packages, and distinct test-plan `(tbn, dut)` entries).
 
-Type tools `toa-ifc`, `toa-ckt`, `toa-tbn`, `toa-tpl`, `toa-evd`, `toa-adp`, `toa-doc`, and `toa-lib` can also be invoked as `toa <prefix> ...`. Every type tool provides `check`, `label`, `schema`, and `template`. Extra subcommands: `toa-ckt assemble`, `toa-tpl tests`, `toa-tpl assemble` (`-k` freezes drafts first), `toa-evd check --fix` (computes Monte Carlo statistics from `samples.csv`), `toa-evd new`, `toa-evd assemble`, and `toa-evd compare`. Assembling writes `toa-run.json` for whichever simulator or script runs the job; no `toa` tool runs simulations.
+Type tools `toa-ifc`, `toa-ckt`, `toa-tbn`, `toa-tpl`, `toa-evd`, `toa-adp`, `toa-doc`, `toa-lib`, and `toa-lay` can also be invoked as `toa <prefix> ...`. Every type tool provides `check`, `label`, `schema`, and `template`. Extra subcommands: `toa-ckt assemble` (`--relative [--format spice|spectre|cdl]` copies portable netlists with relative includes), `toa-tpl tests`, `toa-tpl assemble` (`-k` freezes drafts first), `toa-evd check --fix` (computes Monte Carlo statistics from `samples.csv`), `toa-evd new`, `toa-evd assemble`, `toa-evd compare`, `toa-lay assemble` (stages a local layout run directory with `eval-config.json` and `toa-run.json` for Laylark 0.2), `toa-lay export` (`mixed`/`embed`/`web` creates a `laylark.workspace_envelope` 0.1 preview without publishing files), and `toa-lay sanitize` (prepares a separate draft for disclosure review). Assembling writes `toa-run.json` for whichever simulator, layout engine, or script runs the job; no `toa` tool runs simulations or layout generators.
 
 With `--json`, every command prints JSON Lines on standard output, one object per line with a `kind`, ending with a `result` line (`status`: `done`, `problems`, `incomplete`, or `usage`, plus `ok`, `errors`, `warnings`, `unchecked`, and `why`). Exit codes: `0` done, `1` problems found or incomplete, `2` usage error (or unreadable rules table / `-w FILE`), `130` interrupted, `141` output pipe closed.
 
@@ -67,13 +67,13 @@ Commands: `convert` (an `ifc` and a `ckt` draft for every cell with ports), `mae
 
 ## Links
 
-- [The standard, TOA 0.2, as one Markdown file](en/spec/0.2/toa-0.2.md)
-- [The standard's web page (TOA 0.2)](en/spec/0.2/)
-- [Earlier draft standard (TOA 0.1)](en/spec/0.1/)
+- [The standard, TOA 0.3, as one Markdown file](en/spec/0.3/toa-0.3.md)
+- [The standard's web page (TOA 0.3)](en/spec/0.3/)
+- [Earlier standard (TOA 0.2)](en/spec/0.2/) and [draft standard (TOA 0.1)](en/spec/0.1/)
 - [The tool (downloads and CLI reference)](en/tools.html)
 - [toa-virtuoso, exporting Cadence Virtuoso designs into TOA drafts](en/tools.html#virtuoso)
 - [For agents](en/agents.html)
-- [GitHub Releases (v0.2.4)](https://github.com/true-openaccess/toa/releases/tag/v0.2.4)
+- [GitHub Releases (v0.3.0)](https://github.com/true-openaccess/toa/releases/tag/v0.3.0)
 - [toa-virtuoso releases (v0.1.1)](https://github.com/true-openaccess/toa-virtuoso/releases/tag/v0.1.1) and [its guide](https://github.com/true-openaccess/toa-virtuoso#readme)
 - [Gazettoa, a web browser of TOA libraries](https://true-openaccess.github.io/gazettoa/)
 - [Source repository](https://github.com/true-openaccess/toa)

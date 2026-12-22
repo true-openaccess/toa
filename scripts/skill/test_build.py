@@ -6,6 +6,7 @@ import importlib.util
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 
@@ -17,23 +18,53 @@ sys.modules[SPEC.name] = MOD
 SPEC.loader.exec_module(MOD)
 
 
+class LayoutTests(unittest.TestCase):
+    def test_layout_is_the_ninth_standard_type(self):
+        self.assertEqual(MOD.STANDARD, "0.3")
+        self.assertEqual(len(MOD.STANDARD_TYPES), 9)
+        self.assertEqual(MOD.ALL_BINS, ("toa", "toa-adp", "toa-ckt", "toa-doc", "toa-evd",
+                                       "toa-ifc", "toa-lay", "toa-lib", "toa-tbn", "toa-tpl"))
+        text = MOD.generate_formats_md()
+        self.assertLess(text.index("### `lib`"), text.index("### `lay`"))
+        self.assertIn("spec/0.3/types/lay.schema.json", text)
+        self.assertNotIn("unreleased", text)
+
+    def test_gds_source_requires_exactly_one_alternative(self):
+        line = next(line for line in MOD.generate_formats_md().splitlines() if "`kind: gds`" in line)
+        self.assertIn("required: `kind`, exactly one of (`path`) or (`file`, `size`)", line)
+        self.assertEqual(line.split("optional: ")[1], "`md5`, `tops`, `process`")
+
+    def test_layout_help_follows_library_help(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in MOD.ALL_BINS:
+                (Path(tmp) / name).touch()
+            with patch.object(MOD, "toa_version_info", return_value={"version": "0.3.0", "toa": "0.3"}), \
+                    patch.object(MOD, "run_cmd") as run:
+                run.return_value.returncode = 0
+                run.return_value.stdout = "sample help"
+                text = MOD.generate_commands_md(Path(tmp) / "toa")
+            heading = "### `toa-lay` — Layout (chapter 20)"
+            self.assertLess(text.index("### `toa-lib`"), text.index(heading))
+            run.assert_called_with([str(Path(tmp) / "toa-lay"), "--help"])
+
+
 class FrontMatterTests(unittest.TestCase):
     def test_parses_scalars_and_metadata(self):
         text = (
             "---\n"
             "name: toa\n"
-            "description: Work with TOA 0.2 objects.\n"
+            "description: Work with TOA 0.3 objects.\n"
             "license: See LICENSE.md\n"
-            "compatibility: Bundles toa 0.2.0.\n"
+            "compatibility: Bundles toa 0.3.0.\n"
             "metadata:\n"
-            '  version: "0.2.0"\n'
-            '  standard: "0.2"\n'
+            '  version: "0.3.0"\n'
+            '  standard: "0.3"\n'
             "---\n"
             "# Body\n"
         )
         fields, body = MOD.parse_front_matter(text)
         self.assertEqual(fields["name"], "toa")
-        self.assertEqual(fields["metadata"], {"version": "0.2.0", "standard": "0.2"})
+        self.assertEqual(fields["metadata"], {"version": "0.3.0", "standard": "0.3"})
         self.assertIn("# Body", body)
 
     def test_manifest_catches_version_mismatch_and_unknown_key(self):
@@ -49,12 +80,12 @@ class FrontMatterTests(unittest.TestCase):
                     "extra: nope\n"
                     "metadata:\n"
                     '  version: "0.1.0"\n'
-                    '  standard: "0.2"\n'
+                    '  standard: "0.3"\n'
                     "---\n"
                     "# Body\n"
                 ).encode("utf-8")
             )
-            errs = MOD.check_manifest(root, expected_version="0.2.0")
+            errs = MOD.check_manifest(root, expected_version="0.3.0")
             joined = "\n".join(errs)
             self.assertIn("extra", joined)
             self.assertIn("metadata.version", joined)
@@ -66,7 +97,7 @@ class FrontMatterTests(unittest.TestCase):
             "name: toa\n"
             "description: Short.\n"
             "license: MIT\n"
-            "compatibility: Uses toa 0.2.0. Optional: rnl.\n"
+            "compatibility: Uses toa 0.3.0. Optional: rnl.\n"
             "---\n"
             "# Body\n"
         )
@@ -79,17 +110,17 @@ class FrontMatterTests(unittest.TestCase):
             crlf_skill = (
                 "---\r\n"
                 "name: toa\r\n"
-                "description: Work with TOA 0.2 objects.\r\n"
+                "description: Work with TOA 0.3 objects.\r\n"
                 "license: MIT\r\n"
-                "compatibility: Bundles toa 0.2.0.\r\n"
+                "compatibility: Bundles toa 0.3.0.\r\n"
                 "metadata:\r\n"
-                '  version: "0.2.0"\r\n'
-                '  standard: "0.2"\r\n'
+                '  version: "0.3.0"\r\n'
+                '  standard: "0.3"\r\n'
                 "---\r\n"
                 "# Body\r\n"
             ).encode("utf-8")
             (root / "SKILL.md").write_bytes(crlf_skill)
-            errs = MOD.check_manifest(root, expected_version="0.2.0")
+            errs = MOD.check_manifest(root, expected_version="0.3.0")
             self.assertEqual(len(errs), 1)
             self.assertIn("CRLF", errs[0])
             self.assertIn(".gitattributes", errs[0])
