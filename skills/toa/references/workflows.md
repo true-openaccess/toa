@@ -449,6 +449,44 @@ Do not also set the same binding on the command line.
 - On reassembly, unmanaged files in search directories can change lookup.
   If preflight fails, preserve the files and choose a fresh run directory.
 
+### Check which inputs are locked
+
+Start with `toa lay assemble DESIGN -n --json`. Read `run.input_coverage` in
+the `layout` record and `unchecked` in the final `result`. A completed run
+also stores `input_coverage` in `toa-run.json`. Each row identifies a discovered
+`laylark`, `netlist` or `gds` input by physical `path`, observed `sha256` and
+its source or binding. Paths and hashes are local review data.
+
+| Status | What it covers |
+| --- | --- |
+| `sealed` | Bytes in a verified sealed object, including original circuit sources before rewriting |
+| `draft` | Bytes in an editable object |
+| `locked` | An external input verified against a declared SHA-256 |
+| `unlocked` | `no_sha256` for a declaration without a digest, `undeclared_secondary` for a secondary input without a matching declaration, `local_dir` for a bare directory or `cli_file` for a direct file argument |
+
+An external GDS stream keeps its own lock status even when its pointer object
+is sealed. Copying a netlist does not lock it. The older `verified_files` and
+`unlocked` lists track dependency checks and explicit files. They can include
+unused declarations and omit undeclared secondary files. An empty `unlocked`
+list alone does not establish coverage.
+
+For a release candidate, run `toa lay assemble DESIGN --require-locked-inputs -o run`.
+This CLI-only switch rejects every draft or unlocked input and every incomplete
+check, including dynamic `gds_file` and `waiver` uses. Expect `E_LAYOUT`, exit 1
+and no run directory changes, even with `-n`. Omit the switch for a full dry-run
+report. Static assembly cannot guarantee what the evaluator will read later.
+Keep inputs unchanged between assembly and execution or recheck their hashes.
+
+**Mode B: one sealed design, two environments.** Declare `uses: {pdk: external}`
+and a technology source `{slot: pdk, path: tech.lyk}`. Load the same public
+symbol from `@pdk/tech.lyk` in both environments. With the same upper-level
+`lay_<hash>`, use `--mount pdk=PUBLIC_PDK` for a sealed synthetic PDK and
+`--mount pdk=PRIVATE_ADAPTER` for an authorized local adapter. A bare adapter
+directory is unlocked. For strict private runs, mount a sealed adapter object
+and pin every external module it loads, including helpers, in its
+`dependencies.file`. Map private files through the local workspace. Keep
+the private adapter and both runs separate from the shared design.
+
 ### Bind an external GDS stream
 
 For a standalone `kind: gds` object, put the following dependency in `toa.yaml`.

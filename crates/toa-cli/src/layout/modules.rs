@@ -23,6 +23,8 @@ pub(super) struct Loaded {
     pub file: String,
     pub gds: Vec<String>,
     pub dynamic_gds: bool,
+    pub dynamic_waiver: bool,
+    pub local_gds: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -337,6 +339,7 @@ impl<'a, 'p> Graph<'a, 'p> {
             };
             let module = self.module(&file)?;
             let mut gds = BTreeSet::new();
+            let mut local_gds = Vec::new();
             for literal in &module.gds {
                 if let Some(key) = paths::gds_search_path(literal) {
                     gds.insert(key);
@@ -346,6 +349,7 @@ impl<'a, 'p> Graph<'a, 'p> {
                     let local = paths::gds_local_path(literal, &file.path)
                         .ok_or_else(|| format!("E12-1: {}: invalid GDS path {literal:?}", file.at()))?;
                     self.physical(&File::new(&file.root, &local), "E12-1")?;
+                    local_gds.push(local);
                 }
             }
             loaded.push(Loaded {
@@ -353,6 +357,8 @@ impl<'a, 'p> Graph<'a, 'p> {
                 file: file.path.clone(),
                 gds: gds.into_iter().collect(),
                 dynamic_gds: module.dynamic_gds,
+                dynamic_waiver: module.dynamic_waiver || module.escapes_waiver,
+                local_gds,
             });
             self.used_private.insert(file.root.clone());
             if seen.contains(&file) {
@@ -450,6 +456,9 @@ impl<'a, 'p> Graph<'a, 'p> {
                 self.dynamic_waivers(&file)?;
                 waivers.extend(callers.get(&file).into_iter().flatten().cloned());
             }
+        }
+        for m in loaded.iter_mut() {
+            m.dynamic_waiver |= visited.contains(&File::new(&m.root, &m.file));
         }
         if pending.is_empty() {
             return Ok(());

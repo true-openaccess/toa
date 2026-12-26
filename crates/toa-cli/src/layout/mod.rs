@@ -1,4 +1,5 @@
 //! Compile a local layout run, without invoking the evaluator or touching sources.
+mod coverage;
 mod gds;
 mod inputs;
 mod modules;
@@ -13,6 +14,7 @@ use crate::{
     global::Global,
     out::Out,
 };
+use coverage::{Coverage, Origin};
 pub(crate) use inputs::External;
 use inputs::Inputs;
 use registry::Registry;
@@ -26,7 +28,8 @@ use toa_core::{
 };
 use toa_repo::rundir;
 
-pub(crate) const USAGE: &str = "  toa-lay assemble LAY [-o DIR] [-n] [--copy-netlists] [--spec FILE.json]
+pub(crate) const USAGE: &str =
+    "  toa-lay assemble LAY [-o DIR] [-n] [--copy-netlists] [--require-locked-inputs] [--spec FILE.json]
     [--entry FILE:FUNC | --cell FILE:CELL --tech KEY|TARGET:FILE:CLASS --dbu UM --grid UM
       [--name STRNAME] [--args JSON] [--kwargs JSON] [--bind-netlist LOGICAL:SUBCKT]]
     [--mount [CALLER_ROOT:]SLOT=LAY|DIR]... [--override [CALLER_ROOT:]KEY=TARGET:FILE:CLASS]...
@@ -160,6 +163,16 @@ fn assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), String> {
         }
         plan.config["roots"][id]["gds_names"] = names.clone();
     }
+    for module in &loaded {
+        for (dynamic, builtin) in [(module.dynamic_gds, "gds_file"), (module.dynamic_waiver, "waiver")] {
+            if dynamic {
+                out.unchecked(
+                    format!("{}:{}", module.root, module.file),
+                    format!("dynamic {builtin}: cannot enumerate all inputs statically"),
+                );
+            }
+        }
+    }
     inputs.secondary(&loaded, &plan.config, &data)?;
     gds::prepare(&mut plan, &loaded, &spec["gds_files"], &db, &data, &mut inputs)?;
     for (_, root) in pairs(&plan.config["roots"]) {
@@ -172,6 +185,27 @@ fn assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), String> {
             plan.report[k] = v.clone()
         }
     }
+    let coverage = inputs.coverage.finish();
+    if p.has("require-locked-inputs") {
+        for row in &coverage {
+            if matches!(row["status"].as_str(), Some("draft" | "unlocked")) {
+                let why = row["reason"].as_str().unwrap_or("draft");
+                out.problem(&Problem::error(
+                    "E_LAYOUT",
+                    "20",
+                    string(&row["path"])?,
+                    format!("--require-locked-inputs: {why} input {row}"),
+                ));
+            }
+        }
+        for (what, why) in out.unchecked_items().to_owned() {
+            out.problem(&Problem::error("E_LAYOUT", "20", what, format!("--require-locked-inputs: {why}")));
+        }
+        if out.errors() != 0 {
+            return Ok(());
+        }
+    }
+    plan.report["input_coverage"] = Value::Array(coverage);
     plan.report["verified_files"] = json!(inputs.records);
     plan.report["unlocked"] = json!(inputs.unlocked);
     let mut bytes = serde_json::to_vec_pretty(&plan.config).map_err(|e| e.to_string())?;

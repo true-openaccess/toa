@@ -95,6 +95,9 @@ pub(super) struct Inputs {
     // One physical root may be authorized by several objects. Keep every owner.
     private: BTreeMap<PathBuf, BTreeSet<String>>,
     seen: BTreeMap<(String, String), String>,
+    pub coverage: Coverage,
+    // A workspace line may map a declared name to a differently named module.
+    representatives: BTreeMap<PathBuf, bool>,
     pub records: Vec<Value>,
     pub unlocked: Vec<Value>,
 }
@@ -105,6 +108,8 @@ impl Inputs {
             manifests: db.0.iter().map(|(n, f)| (n.clone(), f.manifest.clone())).collect(),
             private: BTreeMap::new(),
             seen: BTreeMap::new(),
+            coverage: Coverage::default(),
+            representatives: BTreeMap::new(),
             records: vec![],
             unlocked: vec![],
         }
@@ -136,39 +141,76 @@ impl Inputs {
         self.record(n, &i, &p, &b)?;
         Ok((p, b))
     }
+    pub fn declared_origin(&self, owner: &str, dep: &str) -> Result<Origin, String> {
+        let i = item(&self.manifests[owner], dep)?;
+        Ok(Origin::external(Some(i.sha256.is_some())))
+    }
     pub fn private(&mut self, n: &str, dep: &str) -> Result<PathBuf, String> {
         let (p, _) = self.mapped(n, dep)?;
+        let locked = matches!(self.declared_origin(n, dep)?, Origin::Locked);
+        *self.representatives.entry(p.clone()).or_default() |= locked;
         self.private.entry(p.parent().ok_or("missing private root")?.into()).or_default().insert(n.into());
         Ok(p)
     }
-    pub fn reverse(&mut self, n: &str, requested: &Path, actual: &Path, b: &[u8]) -> Result<(), String> {
-        let Some(m) = self.manifests.get(n) else { return Ok(()) };
+    // None means no matching declaration. Check every match, even after a lock.
+    pub fn reverse(
+        &mut self,
+        n: &str,
+        requested: &Path,
+        actual: &Path,
+        b: &[u8],
+        record: bool,
+    ) -> Result<Option<bool>, String> {
+        let Some(m) = self.manifests.get(n) else { return Ok(None) };
+        let mut lock = None;
         for i in dependencies(m).file {
             if ![requested, actual].iter().any(|p| p.file_name() == Some(i.file.as_ref())) {
                 continue;
             }
-            self.record(n, &i, actual, b)?;
+            if record {
+                self.record(n, &i, actual, b)?;
+            } else {
+                // Local GDS reads were never part of the legacy file ledger.
+                fingerprint(&i, b)?;
+            }
+            lock = lock.max(Some(i.sha256.is_some()));
             match match_file(&self.map, n, &i, &mut Hashes::new()) {
                 Ok(f) if read(&f.path)? != b => return Err(format!("{n}: {} differs from the mapped file", i.file)),
                 Ok(_) | Err(Unmatched::NoLine(_)) => {}
                 Err(e) => return Err(e.to_string()),
             }
         }
-        Ok(())
+        Ok(lock)
     }
+
+    pub fn local_input(&mut self, root: &Path, id: &str, rel: &str, kind: &'static str) -> Result<(), String> {
+        let path = inside(root, rel)?;
+        let bytes = read(&path)?;
+        let mut lock = self.representatives.get(&path).copied();
+        if let Some(owners) = self.private.get(root).cloned() {
+            for owner in owners {
+                lock = lock.max(self.reverse(&owner, &root.join(rel), &path, &bytes, kind == "laylark")?);
+            }
+        }
+        let origin = if id.starts_with("file_") {
+            Origin::external(lock)
+        } else if id.starts_with("dir_") {
+            Origin::Unlocked("local_dir")
+        } else {
+            Origin::object(id)
+        };
+        self.coverage.add(kind, &path, &bytes, origin, json!({"root":id,"rel":rel}))
+    }
+
     pub fn secondary(&mut self, loaded: &[modules::Loaded], config: &Value, data: &Data) -> Result<(), String> {
         let mut owners = BTreeSet::new();
         for l in loaded {
             owners.insert(l.root.clone());
             let root = physical(Path::new(string(&config["roots"][&l.root]["path"])?))?;
-            if let Some(ns) = self.private.get(&root).cloned() {
-                let p = inside(&root, &l.file)?;
-                let b = read(&p)?;
-                for n in ns {
-                    self.reverse(&n, &root.join(&l.file), &p, &b)?;
-                    owners.insert(n);
-                }
+            if let Some(ns) = self.private.get(&root) {
+                owners.extend(ns.iter().cloned());
             }
+            self.local_input(&root, &l.root, &l.file, "laylark")?;
         }
         // Primary declarations belonging to inactive entries and private slots
         // must not become required just because they appear in dependencies.file.

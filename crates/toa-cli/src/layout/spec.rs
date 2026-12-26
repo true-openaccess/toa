@@ -17,6 +17,7 @@ pub(super) const OPTIONS: &[Opt] = &[
     value(Some('o'), "out"),
     flag(Some('n'), "dry-run"),
     flag(None, "copy-netlists"),
+    flag(None, "require-locked-inputs"),
     value(None, "spec"),
     value(None, "entry"),
     value(None, "cell"),

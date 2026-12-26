@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.1
+
+The TOA 0.3 standard and its test vectors are unchanged.
+
+- `toa lay assemble` adds `input_coverage` to `toa-run.json`. It lists each
+  discovered Laylark (`.lyk`), netlist and GDS input with its SHA-256 and
+  status (`sealed`, `draft`, `locked` or `unlocked`). The existing
+  `verified_files` and `unlocked` lists keep their original meaning.
+  Dynamic `gds_file` and `waiver` uses appear in `unchecked`.
+- Use `toa lay assemble --require-locked-inputs` to reject drafts, unlocked
+  inputs and incomplete checks before writing the run directory. This
+  CLI-only option also applies to dry runs (`-n`). It checks inputs at
+  assembly time and cannot detect later changes.
+- The Agent Skill's Mode B guide shows how to reuse one sealed layout with
+  a public synthetic PDK and an authorized private adapter.
+
 ## v0.3.0
 
 - TOA 0.3 is frozen. Chapter 20 adds `lay`, the ninth standard type.

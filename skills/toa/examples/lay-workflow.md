@@ -71,11 +71,12 @@ The circuit tree demonstrates portable includes. The layout below resolves its o
 Look up the new names by their source files. The commands run from the temporary
 library so both the process target and logical circuit resolve by their sealed names.
 Select Alt in place of Demo and prefix generated cell names with DEMO_.
+Require locked inputs and confirm that every discovered source is sealed.
 
 ```sh
-python3 -c 'import pathlib,subprocess,sys; d=pathlib.Path(sys.argv[1]); design=next(d.glob("lay_*/src/main.lyk")).parents[1].name; pdk=next(d.glob("lay_*/src/tech.lyk")).parents[1].name; ckt=next(d.glob("ckt_*/mini.sp")).parent.name; subprocess.run(["toa","--offline","--no-workspace","lay","assemble",design,"--entry","main.lyk:main","--override","Demo="+pdk+":tech.lyk:Alt","--netlist","sch="+ckt,"--gds-name",design+"=*:DEMO_{name}","-o","../run","--json"],cwd=d,check=True)' "${WORK}/lib"
+python3 -c 'import pathlib,subprocess,sys; d=pathlib.Path(sys.argv[1]); design=next(d.glob("lay_*/src/main.lyk")).parents[1].name; pdk=next(d.glob("lay_*/src/tech.lyk")).parents[1].name; ckt=next(d.glob("ckt_*/mini.sp")).parent.name; subprocess.run(["toa","--offline","--no-workspace","lay","assemble",design,"--require-locked-inputs","--entry","main.lyk:main","--override","Demo="+pdk+":tech.lyk:Alt","--netlist","sch="+ckt,"--gds-name",design+"=*:DEMO_{name}","-o","../run","--json"],cwd=d,check=True)' "${WORK}/lib"
 python3 -c 'import pathlib,sys,json; d=pathlib.Path(sys.argv[1]); c=json.loads((d/"eval-config.json").read_bytes()); assert c["schema"]=="laylark.eval_config" and c["schema_version"]=="0.2" and c["entry_name"]=="main"; assert c["load_overrides"][0]["to_symbol"]=="Alt" and c["roots"][c["entry_root"]]["gds_names"][0]["template"]=="DEMO_{name}" and "sch" in c["netlist_map"]' "${WORK}/run"
-python3 -c 'import pathlib,sys,json,hashlib; d=pathlib.Path(sys.argv[1]); r=json.loads((d/"toa-run.json").read_bytes()); assert r["kind"]=="layout" and r["draft"] is False; files={i["path"]:i["sha256"] for i in r["written"]}; assert "eval-config.json" in files and "toa-run.json" not in files and all(hashlib.sha256((d/p).read_bytes()).hexdigest()==h for p,h in files.items())' "${WORK}/run"
+python3 -c 'import pathlib,sys,json,hashlib; d=pathlib.Path(sys.argv[1]); r=json.loads((d/"toa-run.json").read_bytes()); assert r["kind"]=="layout" and r["draft"] is False; assert r["input_coverage"] and all(v["status"]=="sealed" for v in r["input_coverage"]); files={i["path"]:i["sha256"] for i in r["written"]}; assert "eval-config.json" in files and "toa-run.json" not in files and all(hashlib.sha256((d/p).read_bytes()).hexdigest()==h for p,h in files.items())' "${WORK}/run"
 ```
 
 ## Export a preview

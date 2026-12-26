@@ -94,6 +94,14 @@
       "text": "<en>TOA 0.3 freezes Chapter 20, adding <code>lay</code> as the ninth standard type. <code>toa</code> 0.3.0 ships <code>toa-lay</code> (check, assemble, export, sanitize), portable <code>toa ckt assemble --relative</code>, RNL Format 3 export (<code>library.rnl.json</code>), and an updated Agent Skill with all nine type tools.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.0",
       "link": "<en>Release v0.3.0</en>"
+    },
+    {
+      "id": "toa-0.3.1",
+      "date": "2026-12-25",
+      "title": "<en><code>toa</code> 0.3.1 adds layout input coverage</en>",
+      "text": "<en><code>toa lay assemble</code> now writes <code>input_coverage</code> in <code>toa-run.json</code>, reports dynamic <code>gds_file</code> and <code>waiver</code> uses in <code>unchecked</code>, and adds <code>--require-locked-inputs</code> to reject unlocked, draft, or unchecked inputs. The TOA 0.3 standard is unchanged.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.1",
+      "link": "<en>Release v0.3.1</en>"
     }
   ]
 }

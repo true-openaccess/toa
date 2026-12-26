@@ -204,6 +204,7 @@ pub(super) fn preview_files(root: &Path, binding: &Value, mut budget: usize) -> 
 fn external(
     inputs: &mut Inputs,
     owner: &str,
+    logical: &str,
     path: &Path,
     bytes: Vec<u8>,
     binding: &Value,
@@ -216,8 +217,21 @@ fn external(
         let detail = selected.err().map_or(String::new(), |e| format!(": {e}"));
         return Err(format!("--copy-netlists requires a self-contained netlist{detail}"));
     }
+    let mut locks = BTreeMap::new();
     for inc in selected? {
-        inputs.reverse(owner, &inc.requested, &inc.actual, &files[&inc.actual])?;
+        let lock = inputs.reverse(owner, &inc.requested, &inc.actual, &files[&inc.actual], true)?;
+        let current = locks.entry(inc.actual).or_insert(None);
+        *current = (*current).max(lock);
+    }
+    for (actual, lock) in locks {
+        let rel = actual.strip_prefix(root).map_err(|_| "include outside netlist root")?;
+        inputs.coverage.add(
+            "netlist",
+            &actual,
+            &files[&actual],
+            Origin::external(lock),
+            json!({"owner":owner,"logical":logical,"rel":rundir::shown(rel)}),
+        )?;
     }
     Ok(
         json!({"path":path.file_name().and_then(|s|s.to_str()).ok_or("invalid netlist file name")?,"roots":[json_path(root)?]}),
@@ -253,6 +267,20 @@ pub(super) fn prepare(
             dirs[*logical] = json!(dir);
             let top =
                 json!({"path":relative.circuit.top,"format":relative.format.as_str(),"roots":[format!("./{dir}")]});
+            // UsedFile.object is the computed hash even for a draft. Recover
+            // the original owner and hash the input before circuit rewriting.
+            for (id, hash) in &relative.circuit.circuits {
+                for file in relative.circuit.files.iter().filter(|f| &f.object == hash) {
+                    let path = physical(&db.0[id].dir.join(&file.file))?;
+                    inputs.coverage.add(
+                        "netlist",
+                        &path,
+                        &read(&path)?,
+                        Origin::object(id),
+                        json!({"owner":id,"logical":logical,"rel":file.file}),
+                    )?;
+                }
+            }
             for (rel, text) in relative.circuit.written {
                 plan.files.push((format!("{dir}/{rel}"), text.into_bytes()))
             }
@@ -267,11 +295,21 @@ pub(super) fn prepare(
                 let p = physical(Path::new(dep))?;
                 let b = read(&p)?;
                 inputs.unlocked.push(json!({"netlist":logical,"path":json_path(&p)?,"sha256":rundir::sha256(&b)}));
+                inputs.coverage.add("netlist", &p, &b, Origin::Unlocked("cli_file"), json!({"logical":logical}))?;
                 (p, b)
             } else {
-                inputs.mapped(owner, dep)?
+                let (p, b) = inputs.mapped(owner, dep)?;
+                let lock = inputs.reverse(owner, Path::new(dep), &p, &b, false)?;
+                inputs.coverage.add(
+                    "netlist",
+                    &p,
+                    &b,
+                    Origin::external(lock),
+                    json!({"owner":owner,"logical":logical,"file":dep}),
+                )?;
+                (p, b)
             };
-            let mut v = external(inputs, owner, &p, b.clone(), binding, plan.copy_netlists)?;
+            let mut v = external(inputs, owner, logical, &p, b.clone(), binding, plan.copy_netlists)?;
             if plan.copy_netlists {
                 number += 1;
                 let dir = format!("netlists/nl-{number:04}");

@@ -17,16 +17,31 @@ fn check(b: &[u8], v: &Value, source: &str) -> Result<(), String> {
     }
     Ok(())
 }
-fn object(db: &Registry, data: &Data, inputs: &mut Inputs, n: &str) -> Result<Vec<u8>, String> {
+fn object(db: &Registry, data: &Data, inputs: &mut Inputs, n: &str, key: &str) -> Result<Vec<u8>, String> {
     let d = data.get(n).filter(|v| v["kind"] == "gds").ok_or_else(|| format!("expected a GDS object: {n}"))?;
     let b = if let Some(rel) = d["path"].as_str() {
-        read(&db.0[n].dir.join(rel))?
+        let path = physical(&db.0[n].dir.join(rel))?;
+        let b = read(&path)?;
+        inputs.coverage.add("gds", &path, &b, Origin::object(n), json!({"owner":n,"rel":rel,"gds":key}))?;
+        b
     } else {
-        inputs.mapped(n, string(&d["file"])?)?.1
+        mapped(inputs, n, string(&d["file"])?, key)?
     };
     check(&b, d, n)?;
     Ok(b)
 }
+fn mapped(inputs: &mut Inputs, owner: &str, dep: &str, key: &str) -> Result<Vec<u8>, String> {
+    let (path, bytes) = inputs.mapped(owner, dep)?;
+    inputs.coverage.add(
+        "gds",
+        &path,
+        &bytes,
+        inputs.declared_origin(owner, dep)?,
+        json!({"owner":owner,"file":dep,"gds":key}),
+    )?;
+    Ok(bytes)
+}
+
 #[derive(Default)]
 struct Search {
     files: BTreeMap<String, (Vec<u8>, Vec<String>)>,
@@ -70,10 +85,17 @@ pub(super) fn prepare(
         let key = normalized(rel)?;
         let target = string(v)?;
         let b = if db.0.contains_key(target) {
-            object(db, data, inputs, target)?
+            object(db, data, inputs, target, key)?
         } else {
             let b = read(Path::new(target))?;
             check(&b, &Value::Null, target)?;
+            inputs.coverage.add(
+                "gds",
+                &physical(Path::new(target))?,
+                &b,
+                Origin::Unlocked("cli_file"),
+                json!({"gds":key}),
+            )?;
             inputs.unlocked.push(json!({"gds":key,"path":target,"sha256":rundir::sha256(&b)}));
             b
         };
@@ -102,10 +124,10 @@ pub(super) fn prepare(
                 continue;
             }
             let (b, source) = if let Some(n) = v["object"].as_str() {
-                (object(db, data, inputs, n)?, format!("{root}/{n}"))
+                (object(db, data, inputs, n, key)?, format!("{root}/{n}"))
             } else {
                 let dep = string(&v["file"])?;
-                let b = inputs.mapped(root, dep)?.1;
+                let b = mapped(inputs, root, dep, key)?;
                 check(&b, v, dep)?;
                 (b, format!("{root}/{dep}"))
             };
@@ -116,10 +138,15 @@ pub(super) fn prepare(
         let root = physical(Path::new(string(&plan.config["roots"][&l.root]["path"])?))?;
         let caller = inputs::inside(&root, &l.file)?;
         let dir = caller.parent().unwrap();
+        for rel in &l.local_gds {
+            inputs.local_input(&root, &l.root, rel, "gds")?;
+        }
         for raw in &l.gds {
             let key = normalized(raw)?;
             if dir.join(key).try_exists().map_err(|e| e.to_string())? {
-                inputs::inside(&root, &rundir::shown(dir.join(key).strip_prefix(&root).unwrap()))?;
+                let requested = dir.join(key);
+                let rel = requested.strip_prefix(&root).map_err(|_| "GDS outside root")?;
+                inputs.local_input(&root, &l.root, &rundir::shown(rel), "gds")?;
                 if search.files.contains_key(key) {
                     return Err(format!("{}: local {key} shadows staged GDS", l.file));
                 }

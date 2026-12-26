@@ -33,5 +33,8 @@
   "Release v0.2.4": "v0.2.4 发布页",
   "TOA 0.3 and <code>toa</code> 0.3.0": "TOA 0.3 和 <code>toa</code> 0.3.0",
   "TOA 0.3 freezes Chapter 20, adding <code>lay</code> as the ninth standard type. <code>toa</code> 0.3.0 ships <code>toa-lay</code> (check, assemble, export, sanitize), portable <code>toa ckt assemble --relative</code>, RNL Format 3 export (<code>library.rnl.json</code>), and an updated Agent Skill with all nine type tools.": "TOA 0.3 冻结第 20 章，新增第 9 种标准类型 <code>lay</code>（版图）。<code>toa</code> 0.3.0 随附 <code>toa-lay</code>（check、assemble、export、sanitize）、便携组装 <code>toa ckt assemble --relative</code>、升级至 RNL Format 3 的导出（<code>library.rnl.json</code>）以及内置全部 9 个类型工具的新版 Agent Skill。",
-  "Release v0.3.0": "v0.3.0 发布页"
+  "Release v0.3.0": "v0.3.0 发布页",
+  "<code>toa</code> 0.3.1 adds layout input coverage": "<code>toa</code> 0.3.1 新增版图输入覆盖清单",
+  "<code>toa lay assemble</code> now writes <code>input_coverage</code> in <code>toa-run.json</code>, reports dynamic <code>gds_file</code> and <code>waiver</code> uses in <code>unchecked</code>, and adds <code>--require-locked-inputs</code> to reject unlocked, draft, or unchecked inputs. The TOA 0.3 standard is unchanged.": "<code>toa lay assemble</code> 现于 <code>toa-run.json</code> 中写出 <code>input_coverage</code>，将动态 <code>gds_file</code> 与 <code>waiver</code> 记入 <code>unchecked</code>，并新增 <code>--require-locked-inputs</code> 拒绝未锁定输入、草稿或未查项。TOA 0.3 标准不变。",
+  "Release v0.3.1": "v0.3.1 发布页"
 }

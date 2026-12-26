@@ -478,6 +478,10 @@ impl Out {
     }
 
     /// Something not checked this time, and why.
+    pub(crate) fn unchecked_items(&self) -> &[(String, String)] {
+        &self.unchecked
+    }
+
     pub fn unchecked(&mut self, what: impl Into<String>, why: impl Into<String>) {
         let (what, why) = (what.into(), why.into());
         if self.unchecked_said.insert((what.clone(), why.clone())) {

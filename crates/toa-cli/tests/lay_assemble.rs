@@ -311,6 +311,10 @@ fn portable_circuit_and_gds_are_verified_but_never_registered_as_source_roots() 
     run(&r, &args, "");
     let c = json_file(&r, "eval-config.json");
     assert_eq!(c["roots"].as_object().unwrap().len(), 1);
+    let report = json_file(&r, "toa-run.json");
+    assert_eq!(input(&report, "entry.cdl")["status"], "draft");
+    assert_eq!(input(&report, "small.gds")["status"], "draft");
+    run(&r, &["--spec", "binding.json", STRICT], "draft");
     assert_eq!(c["netlist_map"]["sch"], json!({"path":"input.cdl","format":"cdl","roots":["./netlists/nl-0001"]}));
     assert!(r.join("run/netlists/nl-0001/input.cdl").is_file());
     put(r.join("run/netlists/nl-0001/stale"), "my file");
@@ -616,4 +620,219 @@ fn dangling_link_prevents_netlist_root_fallback() {
     put(r.join("pdk/common.sp"), "* fallback\n");
     std::os::unix::fs::symlink("missing.sp", r.join("pdk/sub/common.sp")).unwrap();
     run(&r, &["--netlist", "sch=pdk/main.sp"], "dangling symbolic link");
+}
+
+const STRICT: &str = "--require-locked-inputs";
+
+fn input<'a>(report: &'a Value, name: &str) -> &'a Value {
+    report["input_coverage"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| Path::new(v["path"].as_str().unwrap()).ends_with(name))
+        .unwrap_or_else(|| panic!("missing {name} in {report}"))
+}
+
+fn assemble_json(root: &Path, target: &str, args: &[&str], success: bool) -> Vec<Value> {
+    let o = Command::new(env!("CARGO_BIN_EXE_toa-lay"))
+        .current_dir(root)
+        .args(["assemble", target, "-o", "run", "--offline", "--json"])
+        .args(args)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(if success { 0 } else { 1 }), "{text} {:?}", o.stderr);
+    let rows: Vec<Value> = text.lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+    let result = rows.last().unwrap();
+    assert_eq!(result["ok"], success, "{text}");
+    if !success {
+        assert_eq!(result["status"], "problems");
+        assert!(!rows.iter().any(|v| v["kind"] == "layout"));
+        assert!(rows.iter().any(|v| v["code"] == "E_LAYOUT"), "{text}");
+    }
+    rows
+}
+
+fn seal_fixture(root: &Path, draft: &str) -> String {
+    let dir = root.join(draft);
+    let contents = toa_repo::fs::read_dir(&dir).unwrap();
+    let id = format!("lay_{}", toa_repo::fs::verify_contents(&dir, &contents).hash.unwrap());
+    fs::rename(dir, root.join(&id)).unwrap();
+    id
+}
+
+#[test]
+fn private_secondary_requires_its_own_lock_before_any_writes() {
+    let public = format!("{START}load('./width.lyk','W')\nWidth = W\n");
+    let width = format!("{START}W = 3\n");
+    for locked in [false, true] {
+        let mut deps = format!(
+            "dependencies:\n  file:\n  - {{file: public.lyk, sha256: '{}'}}\n",
+            toa_repo::rundir::sha256(public.as_bytes())
+        );
+        if locked {
+            use std::fmt::Write as _;
+            writeln!(deps, "  - {{file: width.lyk, sha256: '{}'}}", toa_repo::rundir::sha256(width.as_bytes()))
+                .unwrap();
+        }
+        let r = fixture("uses: {pdk: {file: public.lyk}}\n", &deps, "load('@pdk/public.lyk','Width')");
+        put(r.join("kit/public.lyk"), &public);
+        put(r.join("kit/width.lyk"), &width);
+        lines(&r, &[("public.lyk", "kit/public.lyk")]);
+        let id = seal_fixture(&r, NAME);
+        let rows = assemble_json(&r, &id, &["-n"], true);
+        let preview = &rows.iter().find(|v| v["kind"] == "layout").unwrap()["run"];
+        assert_eq!(input(preview, "main.lyk")["status"], "sealed");
+        assert_eq!(input(preview, "public.lyk")["status"], "locked");
+        let secondary = input(preview, "width.lyk");
+        assert_eq!(secondary["sha256"], toa_repo::rundir::sha256(width.as_bytes()));
+        assert_eq!(preview["unlocked"], json!([]));
+        if locked {
+            assert_eq!(secondary["status"], "locked");
+            assemble_json(&r, &id, &[STRICT], true);
+            let path = r.join("run/toa-run.json");
+            let old = fs::read(&path).unwrap();
+            put(r.join("kit/width.lyk"), format!("{START}W = 4\n"));
+            let errors = assemble_json(&r, &id, &[STRICT], false);
+            assert!(errors.iter().any(|v| v.to_string().contains("width.lyk")));
+            assert_eq!(old, fs::read(path).unwrap());
+        } else {
+            assert_eq!(secondary["reason"], "undeclared_secondary");
+            assemble_json(&r, &id, &[STRICT], false);
+            assemble_json(&r, &id, &["-n", STRICT], false);
+            assert!(!r.join("run").exists());
+            assemble_json(&r, &id, &[], true);
+            assert_eq!(preview["input_coverage"], json_file(&r, "toa-run.json")["input_coverage"]);
+        }
+    }
+}
+
+#[test]
+fn dynamic_calls_and_unlocked_rows_all_reported() {
+    let r = fixture("", "", "read = gds_file\nwaive = waiver\n");
+    let normal = assemble_json(&r, NAME, &["-n"], true);
+    let strict = assemble_json(&r, NAME, &["-n", STRICT], false);
+    let skipped = &strict.last().unwrap()["unchecked"];
+    assert_eq!(*skipped, normal.last().unwrap()["unchecked"]);
+    assert!(skipped.to_string().contains("dynamic waiver") && skipped.to_string().contains("dynamic gds_file"));
+    assert_eq!(strict.iter().filter(|v| v["code"] == "E_LAYOUT").count(), 4);
+    assert!(!r.join("run").exists());
+    let id = seal_fixture(&r, NAME);
+    assemble_json(&r, &id, &[STRICT], false);
+    assert!(!r.join("run").exists());
+}
+
+#[test]
+fn local_roots_and_inline_gds_follow_the_effective_root() {
+    let r = fixture("uses: {kit: external}\n", "", "load('@kit/lib.lyk','Macro')\nx=gds_file('own.gds')");
+    put(r.join(NAME).join("src/own.gds"), HEADER);
+    put(r.join("kit/lib.lyk"), format!("{START}Macro=gds_file('macro.gds')\n"));
+    put(r.join("kit/macro.gds"), HEADER);
+    run(&r, &["--mount", "kit=kit"], "");
+    let report = json_file(&r, "toa-run.json");
+    assert_eq!(input(&report, "own.gds")["status"], "draft");
+    for file in ["lib.lyk", "macro.gds"] {
+        assert_eq!(input(&report, file)["reason"], "local_dir");
+    }
+    assert_eq!(report["unlocked"], json!([]));
+    let id = seal_fixture(&r, NAME);
+    assemble_json(&r, &id, &["--mount", "kit=kit", STRICT], false);
+    let r = fixture("cells:\n  block.lyk:Block: {tech: Tech}\n", "", "");
+    put(
+        r.join(NAME).join("src/block.lyk"),
+        format!("{START}load('./tech.lyk','Tech')\n@cell(tech=Tech)\ndef Block():\n    pass\n"),
+    );
+    put(r.join("kit/other.lyk"), format!("{START}class Other(BaseTech):\n    pass\n"));
+    run(&r, &["--cell", "block.lyk:Block", "--tech", "kit:other.lyk:Other", "--dbu", "0.001", "--grid", "0.005"], "");
+    assert_eq!(input(&json_file(&r, "toa-run.json"), "other.lyk")["reason"], "local_dir");
+}
+
+#[test]
+fn external_gds_keeps_its_own_lock_status_after_sealing() {
+    for locked in [false, true] {
+        let r = fixture("", "", "");
+        let id = seal_fixture(&r, NAME);
+        let gds = "lay_draft-pad";
+        let lock =
+            if locked { format!("sha256: '{}'", toa_repo::rundir::sha256(HEADER)) } else { "note: private".into() };
+        put(
+            r.join(gds).join("toa.yaml"),
+            format!(
+                "toa: 1\ntype: lay\nlicense: MIT\ntitle: Pad\ndependencies:\n  file:\n  - {{file: pad.gds, {lock}}}\n"
+            ),
+        );
+        put(r.join(gds).join("lay.yaml"), "kind: gds\nfile: pad.gds\nsize: 6\n");
+        put(r.join("kit/pad.gds"), HEADER);
+        lines(&r, &[("pad.gds", "kit/pad.gds")]);
+        let binding = format!("pad.gds={}", seal_fixture(&r, gds));
+        assemble_json(&r, &id, &["--gds-file", &binding], true);
+        let report = json_file(&r, "toa-run.json");
+        let row = input(&report, "pad.gds");
+        assert_eq!(row["status"], if locked { "locked" } else { "unlocked" });
+        if !locked {
+            assert_eq!(row["reason"], "no_sha256");
+        }
+        assemble_json(&r, &id, &["--gds-file", &binding, STRICT], locked);
+    }
+}
+
+#[test]
+fn external_netlist_coverage_tracks_original_bytes() {
+    let r = fixture("", "", "");
+    put(r.join("kit/top.sp"), ".include \"inner.sp\"\n");
+    put(r.join("kit/inner.sp"), "* nested\n");
+    run(&r, &["--netlist", "sch=kit/top.sp"], "");
+    let report = json_file(&r, "toa-run.json");
+    assert_eq!(input(&report, "top.sp")["reason"], "cli_file");
+    assert_eq!(input(&report, "inner.sp")["reason"], "undeclared_secondary");
+    assert_eq!(report["unlocked"].as_array().unwrap().len(), 1);
+    put(r.join("kit/top.sp"), "* flat\n");
+    run(&r, &["--netlist", "sch=kit/top.sp", "--copy-netlists"], "");
+    assert_eq!(input(&json_file(&r, "toa-run.json"), "top.sp")["reason"], "cli_file");
+}
+
+#[test]
+fn private_local_gds_and_unused_declarations_have_distinct_ledgers() {
+    let public = format!("{START}load('./sub/read.lyk', 'Pad')\nExport = Pad\n");
+    let helper = format!("{START}Pad=gds_file('../pad.gds')\n");
+    let sha = toa_repo::rundir::sha256;
+    let deps=format!("dependencies:\n  file:\n  - {{file: public.lyk, sha256: '{}'}}\n  - {{file: read.lyk, sha256: '{}'}}\n  - {{file: unused.txt, note: unused}}\n",sha(public.as_bytes()),sha(helper.as_bytes()));
+    let r = fixture("uses: {kit: {file: public.lyk}}\n", &deps, "load('@kit/public.lyk','Export')");
+    put(r.join("kit/public.lyk"), public);
+    put(r.join("kit/sub/read.lyk"), helper);
+    put(r.join("kit/pad.gds"), HEADER);
+    put(r.join("kit/unused.txt"), "notes");
+    lines(&r, &[("public.lyk", "kit/public.lyk"), ("unused.txt", "kit/unused.txt")]);
+    run(&r, &[], "");
+    let report = json_file(&r, "toa-run.json");
+    assert_eq!(input(&report, "pad.gds")["reason"], "undeclared_secondary");
+    assert_eq!(report["unlocked"][0]["file"], "unused.txt");
+    assert!(!report["input_coverage"].to_string().contains("unused.txt"));
+    let manifest = r.join(NAME).join("toa.yaml");
+    put(
+        &manifest,
+        format!("{}  - {{file: pad.gds, sha256: '{}'}}\n", fs::read_to_string(&manifest).unwrap(), sha(HEADER)),
+    );
+    lines(&r, &[("public.lyk", "kit/public.lyk"), ("unused.txt", "kit/unused.txt"), ("pad.gds", "kit/pad.gds")]);
+    let id = seal_fixture(&r, NAME);
+    assemble_json(&r, &id, &[STRICT], true);
+    assert_eq!(input(&json_file(&r, "toa-run.json"), "pad.gds")["status"], "locked");
+}
+
+#[test]
+fn copied_declared_netlist_keeps_lock_and_policy_is_cli_only() {
+    let bytes = "* locked\n";
+    let deps = format!(
+        "dependencies:\n  file:\n  - {{file: flat.sp, sha256: '{}'}}\n",
+        toa_repo::rundir::sha256(bytes.as_bytes())
+    );
+    let r = fixture("", &deps, "");
+    put(r.join("kit/flat.sp"), bytes);
+    lines(&r, &[("flat.sp", "kit/flat.sp")]);
+    put(r.join("bad.json"), r#"{"require_locked_inputs":true}"#);
+    run(&r, &["--spec", "bad.json"], "require_locked_inputs");
+    let id = seal_fixture(&r, NAME);
+    assemble_json(&r, &id, &[STRICT, "--netlist", "sch=flat.sp", "--copy-netlists"], true);
+    let report = json_file(&r, "toa-run.json");
+    assert_eq!(input(&report, "flat.sp")["status"], "locked");
 }
