@@ -352,6 +352,10 @@ fn blob_ids(path: &Path, size: u64, sha256: bool) -> std::io::Result<(Vec<u8>, O
     Ok((h.finish().map_err(e)?, h2.map(|h2| h2.finish().map_err(e)).transpose()?))
 }
 
+fn python_bytecode(path: &str) -> bool {
+    path.split('/').any(|part| part == "__pycache__") || path.ends_with(".pyc") || path.ends_with(".pyo")
+}
+
 /// Verify an object directory from its files (7.4). The name is the directory's own name. Each
 /// file is hashed as it is read; only the manifest and the type file are held in memory (7.6).
 pub fn verify_dir(dir: &Path) -> std::io::Result<Verified> {
@@ -387,6 +391,36 @@ pub fn verify_dir(dir: &Path) -> std::io::Result<Verified> {
     }
     let dirs: Vec<&str> = l.dirs.iter().map(String::as_str).collect();
     let mut v = object::verify_members(&name, &members, &dirs);
+    if let Some(problem) = v.problems.iter_mut().find(|p| p.code == "E_NAME_MISMATCH") {
+        let ignored: std::collections::BTreeSet<_> =
+            crate::git::SystemGit::new().ignored_files(dir).unwrap_or_default().into_iter().collect();
+        let mut paths = Vec::new();
+        let mut python = false;
+        for (path, _, _) in &l.files {
+            let bytecode = python_bytecode(path);
+            if bytecode || ignored.contains(path) {
+                python |= bytecode;
+                paths.push(path.as_str());
+            }
+        }
+        if !paths.is_empty() {
+            use std::fmt::Write as _;
+            paths.sort_unstable();
+            let _ = write!(
+                problem.message,
+                ". Found {} generated or Git-ignored file(s), showing up to 5: {}. \
+                 Review these files and remove only unintended generated output.",
+                paths.len(),
+                paths[..paths.len().min(5)].join(", ")
+            );
+            if !ignored.is_empty() {
+                problem.message.push_str(" Git ignore rules such as .gitignore can hide these files from git status.");
+            }
+            if python {
+                problem.message.push_str(" Run analysis scripts with python -B or set PYTHONDONTWRITEBYTECODE=1.");
+            }
+        }
+    }
     l.problems.extend(too_large);
     if !l.problems.is_empty() {
         let mut p = l.problems;
@@ -423,6 +457,15 @@ pub fn verify_contents(dir: &Path, c: &DirContents) -> Verified {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bytecode_matches_exact_path_components_or_extensions() {
+        for path in ["sub/__pycache__/module", "module.pyc", "sub/module.pyo"] {
+            assert!(super::python_bytecode(path));
+        }
+        for path in ["__pycache__backup/a", "module.py", "module.pyc.txt"] {
+            assert!(!super::python_bytecode(path));
+        }
+    }
 
     /// A file below a directory read without following a link on the way (code review E8): a
     /// directory on the way that is a link (a junction on Windows) and a file that is a link are

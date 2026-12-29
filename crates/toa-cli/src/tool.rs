@@ -54,6 +54,10 @@ fn options(prefix: &str, sub: &str) -> Option<&'static [Opt]> {
     Some(match sub {
         // B55: the statistics of a Monte Carlo record written into its draft
         "check" if prefix == "evd" => FIX,
+        "check" if prefix == "lay" => {
+            const MOUNT: &[Opt] = &[args::value(None, "mount")];
+            MOUNT
+        }
         "check" | "label" | "schema" | "template" => &[],
         _ if prefix == "lay" => return crate::layout::options(sub),
         _ => return crate::runs::options(prefix, sub),
@@ -66,11 +70,21 @@ pub(crate) struct Lookup(
     RefCell<toa_repo::find::Finder>,
     RefCell<Vec<(String, String)>>,
     Option<crate::layout::External>,
+    std::collections::BTreeMap<String, PathBuf>,
 );
 
 impl Lookup {
     pub(crate) fn new(finder: toa_repo::find::Finder) -> Lookup {
-        Lookup(RefCell::new(finder), RefCell::new(Vec::new()), None)
+        Lookup(RefCell::new(finder), RefCell::new(Vec::new()), None, Default::default())
+    }
+
+    // Only make siblings of an explicitly used object available for its nested uses.
+    fn external_slot(&self, slot: &str) -> Option<&PathBuf> {
+        let dir = self.3.get(slot)?;
+        if crate::layout::mount_object(dir).is_some() {
+            self.0.borrow_mut().look_first(toa_repo::find::parent_of(dir));
+        }
+        Some(dir)
     }
 
     pub(crate) fn dir(&self, n: &str) -> Option<PathBuf> {
@@ -97,6 +111,17 @@ impl Lookup {
 }
 
 impl toa_types::Lookup for Lookup {
+    fn lay_mount(&self, slot: &str) -> Option<(Option<String>, String)> {
+        let dir = self.external_slot(slot)?;
+        let object = crate::layout::mount_object(dir);
+        let root = if object.is_some() { dir.join("src") } else { dir.clone() };
+        Some((object.map(str::to_owned), root.canonicalize().ok()?.to_str()?.to_owned()))
+    }
+    fn lay_mounted_file(&self, slot: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
+        let Some(dir) = self.3.get(slot) else { return Ok(None) };
+        crate::layout::source_file(dir, slot, path)
+    }
+
     fn lay_source_root(&self, name: Option<&str>) -> Option<String> {
         let dir = match name {
             Some(name) => self.dir(name)?,
@@ -489,6 +514,64 @@ impl StatisticsEdit {
     }
 }
 
+fn layout_roots(lookup: &Lookup, root: PathBuf, layout: &Node) -> toa_repo::tools::CheckRoots {
+    use toa_types::Lookup as _;
+    let mut graph = toa_repo::tools::CheckRoots::default();
+    graph.paths.insert("workspace".into(), root.canonicalize().unwrap_or(root));
+    let mut pending = vec![("workspace".to_string(), None::<String>, layout.clone())];
+    while let Some((caller, owner, metadata)) = pending.pop() {
+        for (key, value) in metadata.get("uses").and_then(Node::as_map).unwrap_or_default() {
+            let slot = &key.text;
+            let mounted = if value.as_str() == Some("external") { lookup.external_slot(slot) } else { None };
+            let binding = match value.as_str() {
+                Some("external") => mounted.and_then(|d| crate::layout::mount_object(d)).or(Some("external")),
+                other => other,
+            };
+            let path = match binding {
+                _ if slot == "workspace" => None,
+                Some("external") => mounted.cloned(),
+                Some(id) if name::prefix_of(id) == Some("lay") => lookup.dir(id).map(|d| d.join("src")),
+                _ => value
+                    .get("file")
+                    .and_then(Node::as_str)
+                    .and_then(|f| lookup.2.as_ref()?.mount(lookup, owner.as_deref(), f)),
+            };
+            let Some(dir) = path.filter(|d| toa_repo::fs::is_real_dir(d)) else {
+                graph.missing.insert((caller.clone(), slot.clone()));
+                continue;
+            };
+            let mut id = slot.clone();
+            if caller != "workspace" {
+                let mut index = graph.paths.len();
+                loop {
+                    id = format!("nested_{index}");
+                    if !graph.paths.contains_key(&id) {
+                        break;
+                    }
+                    index += 1;
+                }
+            }
+            let physical = dir.canonicalize().unwrap_or(dir);
+            let existing = graph.paths.iter().find(|(_, p)| **p == physical).map(|(id, _)| id.clone());
+            graph
+                .mounts
+                .entry(caller.clone())
+                .or_default()
+                .insert(slot.clone(), existing.clone().unwrap_or_else(|| id.clone()));
+            if existing.is_some() {
+                continue;
+            }
+            graph.paths.insert(id.clone(), physical);
+            if let Some(object) = binding.filter(|n| name::prefix_of(n) == Some("lay")) {
+                if let Some(child) = lookup.type_file(object) {
+                    pending.push((id, Some(object.into()), child));
+                }
+            }
+        }
+    }
+    graph
+}
+
 fn check_layout_sources<'a>(
     out: &mut Out,
     shown: &str,
@@ -553,7 +636,11 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
         Ok(f) => f,
         Err(m) => return Some(usage_error(&me, &m)),
     };
-    let lookup = Lookup::new(finder);
+    let mut lookup = Lookup::new(finder);
+    lookup.3 = match crate::layout::check_mounts(p, &mut lookup.0.borrow_mut()) {
+        Ok(m) => m,
+        Err(e) => return Some(usage_error(&me, &e)),
+    };
     for n in names {
         match lookup.dir(&n) {
             Some(d) => dirs.push(d),
@@ -565,7 +652,6 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
         fix_statistics(out, &dirs, &lookup);
     }
     let tools = g.tools();
-    let mut lookup = lookup;
     for d in dirs {
         lookup.0.borrow_mut().look_first(toa_repo::find::parent_of(&d));
         let shown = slashed(&d.to_string_lossy());
@@ -596,30 +682,7 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
                 out.unchecked(item, why);
             }
             if let Some(layout) = tf.as_ref().filter(|t| t.get("kind").and_then(Node::as_str) == Some("laylark")) {
-                let mut mounts = Vec::new();
-                let mut missing = std::collections::BTreeSet::new();
-                for (slot, target) in layout.get("uses").and_then(Node::as_map).unwrap_or_default() {
-                    let dir = match target.as_str() {
-                        _ if slot.text == "workspace" => None,
-                        Some("external") => None,
-                        Some(id) if name::prefix_of(id) == Some("lay") => {
-                            let dir = lookup.dir(id).map(|p| p.join("src"));
-                            if let Some(dep) = toa_types::Lookup::type_file(&lookup, id) {
-                                for (nested, _) in dep.get("uses").and_then(Node::as_map).unwrap_or_default() {
-                                    missing.insert((slot.text.clone(), nested.text.clone()));
-                                }
-                            }
-                            dir
-                        }
-                        _ => target.get("file").and_then(Node::as_str).and_then(|f| lookup.2.as_ref()?.mount(f)),
-                    };
-                    if let Some(dir) = dir.filter(|p| toa_repo::fs::is_real_dir(p)) {
-                        mounts.push((slot.text.clone(), dir));
-                    } else {
-                        missing.insert(("workspace".to_owned(), slot.text.clone()));
-                    }
-                }
-                let root = d.join("src");
+                let roots = layout_roots(&lookup, d.join("src"), layout);
                 let mut sources = c
                     .files
                     .iter()
@@ -629,9 +692,9 @@ fn check(out: &mut Out, prefix: &str, p: &Parsed, g: &Global) -> Option<ExitCode
                 if sources.peek().is_some() {
                     match tools.laylark_checker() {
                         Err(why) => out.unchecked(format!("{shown}: Laylark 0.2 static check"), why),
-                        Ok(checker) => check_layout_sources(out, &shown, sources, |rel| {
-                            checker.check(&d.join(rel), &root, &mounts, &missing)
-                        }),
+                        Ok(checker) => {
+                            check_layout_sources(out, &shown, sources, |rel| checker.check(&d.join(rel), &roots))
+                        }
                     }
                 }
             }

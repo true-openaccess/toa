@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.2
+
+The TOA 0.3 standard and its test vectors are unchanged.
+
+- Repeat `--mount SLOT=LAY|DIR` with `toa lay check` or `toa verify --types`
+  to fill slots declared as `external` without changing sealed object hashes.
+  Both Laylark 0.2 static checks and the `toa-types` class graph follow the
+  mounted sources, including nested object bindings. The Agent Skill
+  recommends `pdk` as the shared name for an external process slot.
+- On a hash mismatch, `E_NAME_MISMATCH` and `E_SEAL_CHANGED` now list up to
+  five suspect paths in the sealed directory, including Python bytecode
+  (`__pycache__/`, `*.pyc`, `*.pyo`) and untracked files hidden by
+  `.gitignore` when Git is available. Sealing still stops on a changed
+  sibling object as required by §7.1. Review the paths and remove only
+  unintended generated files. The Agent Skill also recommends `python -B`
+  or `PYTHONDONTWRITEBYTECODE=1` when running analysis scripts.
+
 ## v0.3.1
 
 The TOA 0.3 standard and its test vectors are unchanged.

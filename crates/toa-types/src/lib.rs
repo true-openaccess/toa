@@ -83,6 +83,14 @@ pub trait Lookup {
     fn manifest(&self, name: &str) -> Option<Node>;
     /// The type file `<prefix>.yaml` of a named object.
     fn type_file(&self, name: &str) -> Option<Node>;
+    /// Optional object name and physical identity of a check-time external slot.
+    fn lay_mount(&self, _slot: &str) -> Option<(Option<String>, String)> {
+        None
+    }
+    /// Read a module from a mounted directory without object metadata.
+    fn lay_mounted_file(&self, _slot: &str, _path: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
     /// Physical source directory identity, in the same namespace as ExternalFile::root.
     /// None as the argument denotes the object under check.
     fn lay_source_root(&self, _name: Option<&str>) -> Option<String> {

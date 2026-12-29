@@ -12,6 +12,7 @@ use super::{at, bool_at, entries, names, path_problem, str_at, Lookup, Object, R
 enum Root {
     Local,
     Object(String),
+    Mounted(String),
     External { owner: Option<String>, file: String },
 }
 
@@ -25,6 +26,7 @@ impl Location {
     fn shown(&self) -> String {
         match &self.root {
             Root::Local => format!("src/{}", self.path),
+            Root::Mounted(slot) => format!("@{slot}/{}", self.path),
             Root::Object(name) => format!("{name}/src/{}", self.path),
             Root::External { file, .. } => format!("{file} root/{}", self.path),
         }
@@ -548,7 +550,7 @@ impl Graph<'_> {
             let owner = match root {
                 Root::Local => None,
                 Root::Object(n) => Some(n.clone()),
-                Root::External { .. } => {
+                Root::External { .. } | Root::Mounted(_) => {
                     return Resolution::Unchecked("nested private mount source is unavailable".into())
                 }
             };
@@ -559,12 +561,28 @@ impl Graph<'_> {
             };
             return self.export(loc, symbol);
         }
-        if let Some(slot) = str_at(source, "slot") {
-            return Resolution::Unchecked(format!(
-                "external slot '{slot}' has no source bytes for its class identity or C3"
-            ));
+        if let (Some(slot), Some(path)) = (str_at(source, "slot"), str_at(source, "path")) {
+            return match self.mounted_root(root, slot) {
+                Some(root) => self.export(Location { root, path: path.into() }, symbol),
+                None => Resolution::Unchecked(format!(
+                    "external slot '{slot}' has no source bytes for its class identity or C3"
+                )),
+            };
         }
         Resolution::Unchecked("anonymous or unknown techmap source has no complete source class graph for C3".into())
+    }
+
+    fn mounted_root(&mut self, caller: &Root, slot: &str) -> Option<Root> {
+        if self.metadata(caller)?.get("uses")?.get(slot)?.as_str()? != "external" {
+            return None;
+        }
+        let (object, physical) = self.lookup.lay_mount(slot)?;
+        Some(
+            self.physical
+                .entry(physical)
+                .or_insert_with(|| object.map_or_else(|| Root::Mounted(slot.into()), Root::Object))
+                .clone(),
+        )
     }
 
     fn module(&mut self, loc: &Location) -> Result<&Module, Resolution> {
@@ -574,9 +592,15 @@ impl Graph<'_> {
             }
             match &loc.root {
                 Root::Local => return Err(Resolution::Invalid(format!("{} is missing", loc.shown()))),
-                Root::Object(object) => {
-                    let path = format!("src/{}", loc.path);
-                    let parsed = match self.lookup.lay_source_file(object, &path) {
+                Root::Object(_) | Root::Mounted(_) => {
+                    let bytes = if let Root::Mounted(slot) = &loc.root {
+                        self.lookup.lay_mounted_file(slot, &loc.path)
+                    } else if let Root::Object(object) = &loc.root {
+                        self.lookup.lay_source_file(object, &format!("src/{}", loc.path))
+                    } else {
+                        unreachable!()
+                    };
+                    let parsed = match bytes {
                         Ok(Some(bytes)) => parsed_module(loc, &bytes),
                         Ok(None) => Err(Resolution::Unchecked(format!("{} is unavailable", loc.shown()))),
                         Err(why) => Err(Resolution::Invalid(why)),
@@ -701,6 +725,7 @@ impl Graph<'_> {
         let metadata = self.metadata(&caller.root).ok_or_else(unavailable)?;
         let use_ = metadata.get("uses").and_then(|uses| uses.get(slot)).ok_or_else(unavailable)?;
         let root = match (use_.as_str(), str_at(use_, "file")) {
+            (Some("external"), _) => self.mounted_root(&caller.root, slot).ok_or_else(unavailable)?,
             (Some(name), _) if name::prefix_of(name) == Some(LAY) => Root::Object(name.into()),
             (_, Some(file)) => Root::External {
                 owner: match &caller.root {

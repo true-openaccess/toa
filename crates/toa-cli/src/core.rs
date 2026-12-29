@@ -48,7 +48,7 @@ fn options(cmd: &str) -> Option<&'static [Opt]> {
             O
         }
         "verify" => {
-            const O: &[Opt] = &[flag(None, "types"), flag(None, "sha256")];
+            const O: &[Opt] = &[flag(None, "types"), flag(None, "sha256"), value(None, "mount")];
             O
         }
         "source" => {
@@ -886,13 +886,30 @@ fn verify(out: &mut Out, p: &Parsed, g: &Global) -> Option<ExitCode> {
     }
     let types = p.has("types");
     let sha256 = p.has("sha256");
-    let tools = g.tools();
+    let mut tools = g.tools();
     let direct: Vec<PathBuf> =
         p.pos.iter().map(PathBuf::from).filter(|x| x.is_dir()).map(|x| toa_repo::find::parent_of(&x)).collect();
     let mut finder = match g.finder(direct) {
         Ok(f) => f,
         Err(m) => return Some(usage(&m)),
     };
+    if p.value("mount").is_some() {
+        if !types {
+            return Some(usage("--mount requires --types"));
+        }
+        let mut dirs = finder.direct().to_vec();
+        dirs.extend(p.pos.iter().map(PathBuf::from).filter(|d| d.is_dir() && crate::layout::mount_object(d).is_none()));
+        let mut mount_finder = toa_repo::find::Finder::new(dirs, finder.deep().to_vec());
+        let mounts = match crate::layout::check_mounts(p, &mut mount_finder) {
+            Ok(m) => m,
+            Err(e) => return Some(usage(&e)),
+        };
+        for (slot, dir) in mounts {
+            let mut arg = std::ffi::OsString::from(format!("{slot}="));
+            arg.push(dir);
+            std::rc::Rc::get_mut(&mut tools).expect("fresh tools").lay_mounts.push(arg);
+        }
+    }
     let git = Some(g.sealing_git());
     for a in &p.pos {
         match given(a) {

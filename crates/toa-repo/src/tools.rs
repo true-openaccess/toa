@@ -50,6 +50,8 @@ pub struct Tools {
     dirs: Vec<PathBuf>,
     /// Global options to hand on: `-w`, `--offline`, `--allow-host`, `-y`, `--tool-timeout`.
     pub forward: Vec<OsString>,
+    /// External layout roots for check only.
+    pub lay_mounts: Vec<OsString>,
     /// How long one call may take (`--tool-timeout`); none when the user gives none. A call that
     /// runs over is ended, and the check is incomplete.
     pub timeout: Option<std::time::Duration>,
@@ -144,6 +146,7 @@ impl Tools {
         Tools {
             dirs,
             forward: Vec::new(),
+            lay_mounts: Vec::new(),
             timeout: None,
             found: RefCell::default(),
             schemas: RefCell::default(),
@@ -342,6 +345,11 @@ impl Tools {
     fn check_batch(&self, t: &Tool, workspaces: &[PathBuf], targets: &[PathBuf]) -> Checked {
         let mut c = self.command(t, "check");
         c.arg("--json");
+        if t.prefix == "lay" {
+            for mount in &self.lay_mounts {
+                c.arg("--mount").arg(mount);
+            }
+        }
         c.args(&self.forward);
         for w in workspaces {
             c.arg("-w").arg(w);
@@ -546,27 +554,56 @@ pub struct LaylarkChecker {
     path: PathBuf,
 }
 
+/// Per-root grants for a read-only layout check. A flat CLI mount list
+/// only grants access to the workspace, never to the imported modules.
+#[derive(Default)]
+pub struct CheckRoots {
+    pub paths: BTreeMap<String, PathBuf>,
+    pub mounts: BTreeMap<String, BTreeMap<String, String>>,
+    pub missing: MissingSlots,
+}
+
 impl LaylarkChecker {
     /// A failed file check leaves the remaining modules eligible for checking.
-    pub fn check(
-        &self,
-        source: &Path,
-        root: &Path,
-        mounts: &[(String, PathBuf)],
-        missing: &MissingSlots,
-    ) -> Result<Option<String>, String> {
-        let root = checker_path(root)?;
+    pub fn check(&self, source: &Path, graph: &CheckRoots) -> Result<Option<String>, String> {
+        let root = checker_path(&graph.paths["workspace"])?;
         let source = checker_path(source)?;
-        if !source.starts_with(&root) || !source.is_file() {
-            return Err("Laylark source outside workspace root".into());
+        let rel = source.strip_prefix(&root).map_err(|_| "Laylark source outside workspace root")?;
+        if !source.is_file() {
+            return Err("missing Laylark source".into());
         }
-        let mounts = mounts
-            .iter()
-            .map(|(slot, dir)| Ok((slot.clone(), checker_path(dir)?)))
-            .collect::<Result<Vec<_>, String>>()?;
-        let cmd = laylark_command(&self.path, &source, &root, &mounts);
+        let temp;
+        let cmd = if graph.mounts.keys().any(|id| id != "workspace") {
+            // Only an evaluation config can express mounts of mounted objects.
+            let mut roots = serde_json::Map::new();
+            for (id, path) in &graph.paths {
+                let path = checker_path(path)?;
+                let mut row = serde_json::json!({"path":path.to_str().ok_or("non-UTF-8 root")?});
+                if let Some(slots) = graph.mounts.get(id) {
+                    row["mounts"] = serde_json::json!(slots);
+                }
+                roots.insert(id.clone(), row);
+            }
+            let config = serde_json::json!({"schema":"laylark.eval_config","schema_version":"0.2",
+                "entry_root":"workspace","entry_file":crate::rundir::shown(rel),"roots":roots});
+            temp = crate::tmp::TempDir::new_in(&std::env::temp_dir()).map_err(|e| e.to_string())?;
+            let file = temp.path().join("check.json");
+            std::fs::write(&file, config.to_string()).map_err(|e| e.to_string())?;
+            let mut cmd = Command::new(&self.path);
+            cmd.args(["check", "--json", "--config"]).arg(checker_path(&file)?).stdin(std::process::Stdio::null());
+            cmd
+        } else {
+            let mounts = graph
+                .mounts
+                .get("workspace")
+                .into_iter()
+                .flatten()
+                .map(|(slot, id)| Ok((slot.clone(), checker_path(&graph.paths[id])?)))
+                .collect::<Result<Vec<_>, String>>()?;
+            laylark_command(&self.path, &source, &root, &mounts)
+        };
         let out = self.runner.output(cmd, &self.path)?;
-        laylark_report(&out.stdout, out.status.code(), missing)
+        laylark_report(&out.stdout, out.status.code(), &graph.missing)
     }
 }
 

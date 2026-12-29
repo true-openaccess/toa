@@ -37,12 +37,9 @@ impl External {
     pub(crate) fn new(dir: &Path, n: &str, m: &Node, g: &Global, out: &mut Out) -> Self {
         Self { dir: dir.to_owned(), owner: n.into(), m: m.clone(), map: local(out, g) }
     }
-    pub(crate) fn mount(&self, dep: &str) -> Option<PathBuf> {
-        let i = item(&self.m, dep).ok()?;
-        let f = match_file(&self.map, &self.owner, &i, &mut Hashes::new()).ok()?;
-        let path = physical(&f.path).ok()?;
-        fingerprint(&i, &read(&path).ok()?).ok()?;
-        Some(path.parent()?.to_owned())
+    pub(crate) fn mount(&self, lookup: &dyn Lookup, owner: Option<&str>, dep: &str) -> Option<PathBuf> {
+        let file = self.read(lookup, owner, dep, None).ok()??;
+        file.root.map(PathBuf::from)
     }
     pub(crate) fn read(
         &self,

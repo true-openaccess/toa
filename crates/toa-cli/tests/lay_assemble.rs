@@ -836,3 +836,86 @@ fn copied_declared_netlist_keeps_lock_and_policy_is_cli_only() {
     let report = json_file(&r, "toa-run.json");
     assert_eq!(input(&report, "flat.sp")["status"], "locked");
 }
+
+fn check_with_mounts(r: &Path, args: &[&str], code: i32) -> Vec<Value> {
+    let o = Command::new(env!("CARGO_BIN_EXE_toa"))
+        .current_dir(r)
+        .args(["--json", "--offline", "--no-workspace"])
+        .args(args)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(code), "{args:?}: {text} {:?}", o.stderr);
+    let rows: Vec<Value> = text.lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+    if code == 0 {
+        for skipped in rows.last().unwrap()["unchecked"].as_array().unwrap() {
+            assert!(skipped.to_string().contains("laylark is not installed"), "{args:?}: {text}");
+        }
+        assert!(!rows.iter().any(|v| v["code"] == "E_LAYOUT"), "{text}");
+    }
+    rows
+}
+
+#[test]
+fn external_mount_is_for_both_checkers_and_only_for_layouts() {
+    let r = scratch::Scratch::new("toa-lay", "mount");
+    let design = r.join(NAME);
+    let manifest = "toa: 1\ntype: lay\ntitle: Design\nlicense: MIT\n";
+    let header = "kind: laylark\nlanguage: laylark_0_2\n";
+    let body = "uses: {tech: external}\ntechmap:\n  Impl: {abstract: false, source: {slot: tech, path: api.lyk}, bases: [BaseTech]}\nentries:\n  main.lyk:main: {tech: Impl}\n";
+    put(design.join("toa.yaml"), manifest);
+    put(design.join("lay.yaml"), format!("{header}{body}"));
+    put(
+        design.join("src/main.lyk"),
+        format!("{START}load('@tech/api.lyk','Impl')\n@entry(tech=Impl, dbu=nm, grid=nm)\ndef main():\n    pass\n"),
+    );
+    let implementation = format!("{START}class Impl(BaseTech):\n    dbu=nm\n    grid=nm\n");
+    put(r.join("kit/api.lyk"), &implementation);
+    let top = seal_fixture(&r, NAME);
+    let known = r.join("lay_draft-known");
+    put(known.join("toa.yaml"), manifest);
+    put(known.join("lay.yaml"), header);
+    put(known.join("src/api.lyk"), &implementation);
+    let kit = seal_fixture(&r, "lay_draft-known");
+    check_with_mounts(&r, &["lay", "check", &top, "--mount", "tech=kit", "--mount", "unused=kit"], 0);
+    check_with_mounts(&r, &["lay", "check", &top, "--mount", &format!("tech={kit}")], 0);
+    let other = r.join("ifc_draft-port");
+    put(other.join("toa.yaml"), "toa: 1\ntype: ifc\ntitle: Port\nlicense: MIT\n");
+    put(other.join("ifc.yaml"), "module: port\npins:\n- {name: a, direction: in}\n");
+    let hash = toa_repo::fs::verify_dir(&other).unwrap().hash.unwrap();
+    let ifc = format!("ifc_{hash}");
+    fs::rename(other, r.join(&ifc)).unwrap();
+    check_with_mounts(&r, &["verify", "--types", "--mount", "tech=kit", &top, &ifc, &kit], 0);
+    check_with_mounts(&r, &["verify", "--types", "--mount", "tech=kit", "."], 0);
+    let facade = r.join("lay_draft-facade");
+    put(facade.join("toa.yaml"), format!("{manifest}dependencies:\n  toa: [{kit}]\n"));
+    put(facade.join("lay.yaml"), format!("{header}uses: {{base: {kit}}}\n"));
+    put(facade.join("src/api.lyk"), format!("{START}load('@base/api.lyk', _impl='Impl')\nImpl = _impl\n"));
+    let facade = seal_fixture(&r, "lay_draft-facade");
+    check_with_mounts(&r, &["lay", "check", &top, "--mount", &format!("tech=./{facade}")], 0);
+    check_with_mounts(&r, &["verify", "--mount", "tech=kit", &top], 2);
+    for bad in ["bad", "=kit", "tech=", "workspace=kit", "tech=absent", "tech=kit=kit", "bad.slot=kit"] {
+        check_with_mounts(&r, &["lay", "check", &top, "--mount", bad], 2);
+        check_with_mounts(&r, &["verify", "--types", &top, "--mount", bad], 2);
+    }
+    check_with_mounts(&r, &["lay", "check", &top, "--mount", "tech=kit", "--mount", "tech=kit"], 2);
+    put(r.join("kit/api.lyk"), format!("{START}class Impl:\n    pass\n"));
+    check_with_mounts(&r, &["lay", "check", &top, "--mount", "tech=kit"], 1);
+    put(design.join("toa.yaml"), format!("{manifest}dependencies:\n  toa: [{kit}]\n"));
+    put(
+        design.join("lay.yaml"),
+        format!(
+            "{header}{}",
+            body.replace("tech: external", &format!("tech: {kit}")).replace("slot: tech", &format!("object: {kit}"))
+        ),
+    );
+    let source = r.join(&top).join("src/main.lyk");
+    put(design.join("src/main.lyk"), fs::read(source).unwrap());
+    check_with_mounts(&r, &["lay", "check", NAME, "--mount", "tech=kit"], 0);
+    put(r.join("bound/api.lyk"), &implementation);
+    lines(&r, &[("api.lyk", "bound/api.lyk")]);
+    put(design.join("toa.yaml"), format!("{manifest}dependencies:\n  file: [{{file: api.lyk}}]\n"));
+    let private = body.replace("tech: external", "tech: {file: api.lyk}").replace("slot: tech, path:", "file:");
+    put(design.join("lay.yaml"), format!("{header}{private}"));
+    check_with_mounts(&r, &["lay", "check", NAME, "-w", "workspace.source.jsonl", "--mount", "tech=kit"], 0);
+}

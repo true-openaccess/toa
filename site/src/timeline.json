@@ -102,6 +102,14 @@
       "text": "<en><code>toa lay assemble</code> now writes <code>input_coverage</code> in <code>toa-run.json</code>, reports dynamic <code>gds_file</code> and <code>waiver</code> uses in <code>unchecked</code>, and adds <code>--require-locked-inputs</code> to reject unlocked, draft, or unchecked inputs. The TOA 0.3 standard is unchanged.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.1",
       "link": "<en>Release v0.3.1</en>"
+    },
+    {
+      "id": "toa-0.3.2",
+      "date": "2026-12-29",
+      "title": "<en><code>toa</code> 0.3.2 adds check mounts and clearer seal diagnostics</en>",
+      "text": "<en><code>toa lay check</code> and <code>toa verify --types</code> add repeatable <code>--mount SLOT=LAY|DIR</code> to fill declared external layout slots during a check, and <code>E_NAME_MISMATCH</code> and <code>E_SEAL_CHANGED</code> diagnostics now point out Python bytecode and git-ignored files inside objects. The TOA 0.3 standard is unchanged.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.2",
+      "link": "<en>Release v0.3.2</en>"
     }
   ]
 }

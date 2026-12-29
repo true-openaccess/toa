@@ -2,9 +2,9 @@
 name: toa
 description: Read, write, verify, fetch, draft, seal, check, index, and publish TOA (True-OpenAccess) 0.3 circuit design objects and libraries, assemble circuit netlists and simulation handoffs (`toa-run.json`), and create, reproduce, fix, or compare evidence records (`evd`). Use this skill to check for updates or upgrade the bundled TOA tools, or to open a TOA library in place in RNL Viewer with `toa export rnl` and `library.rnl.json`. Use when working with `toa.yaml`, `<prefix>.yaml` (`ifc`, `ckt`, `tbn`, `tpl`, `evd`, `adp`, `lib`, `lay`), `*.source.jsonl`, `toa-run.json`, hash-named TOA directories, or the `toa` CLI and its nine type tools including the layout tool `toa-lay` for Laylark 0.2 and GDS.
 license: See LICENSE.md (MIT, CC-BY-4.0 and CC0-1.0, by file)
-compatibility: Prebuilt skill archives bundle toa 0.3.1 and all nine type tools including toa-lay under bin/ for Linux (x86_64/aarch64 musl), Windows (x86_64 MSVC), or macOS (arm64/x86_64); matching toa 0.3.1 on PATH also works. System git 2.24+ is needed only to verify the second-pass hash when sealing inside a git repo (2.29+ for system-git fetch; built-in git fetches otherwise). rnl 0.6.5+ is optional for RNL symbol and netlist checks.
+compatibility: Prebuilt skill archives bundle toa 0.3.2 and all nine type tools including toa-lay under bin/ for Linux (x86_64/aarch64 musl), Windows (x86_64 MSVC), or macOS (arm64/x86_64); matching toa 0.3.2 on PATH also works. System git 2.24+ is needed only to verify the second-pass hash when sealing inside a git repo (2.29+ for system-git fetch; built-in git fetches otherwise). rnl 0.6.5+ is optional for RNL symbol and netlist checks.
 metadata:
-  version: "0.3.1"
+  version: "0.3.2"
   standard: "0.3"
 ---
 
@@ -23,14 +23,14 @@ A TOA library is a git repository with a root `.gitattributes` containing `* -te
 Prebuilt skill packages include `toa` and all nine type tools (`toa-adp`, `toa-ckt`, `toa-doc`, `toa-evd`, `toa-ifc`, `toa-lay`, `toa-lib`, `toa-tbn`, `toa-tpl`) under `bin/` inside this skill folder.
 
 1. **Prefer `bin/toa`** (`bin/toa.exe` on Windows) from this skill folder. `toa` automatically locates its nine `toa-<prefix>` type tools in its own directory (and absolute `PATH` entries), so `toa ckt check ...` and `bin/toa-ckt check ...` use the bundled version together.
-2. **`PATH` alternative:** you may use `toa` already on `PATH` only if its version matches `0.3.1` (`TOA 0.3`).
+2. **`PATH` alternative:** you may use `toa` already on `PATH` only if its version matches `0.3.2` (`TOA 0.3`).
 3. **Verify the runtime before starting:**
 
 ```sh
 bin/toa --version --json
 ```
 
-Confirm the `version` record reports `"version":"0.3.1"`, `"toa":"0.3"`, and all nine prefixes (`adp`, `ckt`, `doc`, `evd`, `ifc`, `lay`, `lib`, `tbn`, `tpl`) in `tools` with matching versions and no errors.
+Confirm the `version` record reports `"version":"0.3.2"`, `"toa":"0.3"`, and all nine prefixes (`adp`, `ckt`, `doc`, `evd`, `ifc`, `lay`, `lib`, `tbn`, `tpl`) in `tools` with matching versions and no errors.
 
 - **Git:** local hashing and verification need no git. Sealing or freezing inside a git repository verifies a second-pass hash with installed git `2.24+` (outside a git repo, `seal` still succeeds and records the skipped git pass in `unchecked`). Fetching and indexing remote repos use system git `2.29+` when available, else fall back to built-in gitoxide (`--git=auto|system|builtin`). Committing and pushing are always done directly with `git` by a human.
 - **Optional `rnl` (not bundled):** `toa-ifc check` and `toa-ckt check` optionally invoke `rnl` 0.6.5+ (from `PATH` or `toa`'s directory) to validate `symbol.rnl` and `@RNL` schematic records in netlists. When `rnl` is absent or older than 0.6.5, RNL checks are reported in `unchecked` rather than silently skipped. Download `rnl` or its companion Agent Skill from <https://github.com/rich-netlist/rnl> and <https://rich-netlist.github.io/rnl/en/agents.html>.
@@ -51,6 +51,8 @@ Follow these six rules whenever working with TOA objects:
 5. **Let humans review disclosures and push releases.** Always preview publication with `toa source LIBDIR --publish --to ADDRESS --base DIR -n` and show the human everything going public (objects, `dependencies.file`, `toaDisclose` values such as model section names, and addresses). `toa` never commits or pushes—leave `git commit` and `git push` to the human.
 6. **Always write full object names.** Write complete names in files (for example `ifc_525dcfcb6929c1ed61bc8a7763dd8632eed740eb`); abbreviate only when displaying to humans.
 
+Use `python -B` or `PYTHONDONTWRITEBYTECODE=1` when running analysis scripts from sealed testbenches. [Ignored bytecode can change an object hash](references/workflows.md#keep-python-bytecode-out-of-sealed-objects).
+
 ## Common commands and `--json` output
 
 Always pass `--json` when invoking `toa` programmatically. Stdout emits JSON Lines (one object per line with a `kind` field), ending in a `result` line:
@@ -69,7 +71,7 @@ Always pass `--json` when invoking `toa` programmatically. Stdout emits JSON Lin
 | `toa new TYPE [TARGET...] [-o DIR] [--name TAG]` | Create an empty draft with required fields marked `TOA-FILL-IN` (or `toa new removal TARGET...`) |
 | `toa draft TARGET... [-r] [--replace] [-o DIR]` | Copy sealed objects into editable drafts without altering originals |
 | `toa seal TARGET... [-k] [-f] [-n]` | Atomically seal drafts into hash-named objects (`-k` freeze & keep, `-f` allow forceable content errors, `-n` dry run) |
-| `toa verify TARGET... [--types] [--sha256]` | Verify objects, drafts, directories, and source lists without modifying files |
+| `toa verify TARGET... [--types [--mount SLOT=LAY\|DIR]...] [--sha256]` | Verify objects, drafts, directories, and source lists without modifying files |
 | `toa source TARGET... [-d] [-r] [-c] [-u] [-o FILE]` | Locate objects and match file dependencies (`--publish --to ADDRESS` tidies a library before git commit) |
 | `toa fetch TARGET... [-r] [-o DIR] [-p FILE] [-n]` | Fetch and verify objects from workspace sources (`-p FILE` prints one verified file; cannot combine with `--json`) |
 | `toa check LIBDIR [--base DIR] [--types] [--rules FILE]` | Run directory-side library checks on a clean checkout |
@@ -78,7 +80,7 @@ Always pass `--json` when invoking `toa` programmatically. Stdout emits JSON Lin
 | `toa export rnl [TARGET...] [-o FILE] [--title TEXT] [--entry TARGET]... [--leaf NAME]... [-n]` | [Open a local TOA library in RNL Viewer](references/workflows.md#open-a-toa-library-in-rnl-viewer) with a Format 3 manifest (`library.rnl.json`). |
 | `toa ckt assemble CKT [-o DIR] [-n]` | Write renamed circuit netlist tree and `toa-run.json` (`kind: circuit`) |
 | `toa ckt assemble CKT --relative [--format spice\|spectre\|cdl]` | Stage a portable circuit for Laylark |
-| `toa lay check LAY` / `toa lay assemble LAY -o run` / `toa lay sanitize LAY -o lay_draft-public` | Layout checks, configuration handoff and disclosure review |
+| `toa lay check LAY [--mount SLOT=LAY\|DIR]...` / `toa lay assemble LAY -o run` / `toa lay sanitize LAY -o lay_draft-public` | Layout checks, configuration handoff and disclosure review |
 | `toa lay export run --mode mixed -o local.json` | [Prepare a preview](references/workflows.md#export-a-layout-preview) as `laylark.workspace_envelope` 0.1 using `mixed`, `embed` or `web` |
 | `toa tpl tests PLAN` / `toa tpl assemble PLAN [-t TEST] [-k]` | Expand test plan / assemble simulation run directory and `toa-run.json` (`-k` freezes drafts into `kind: run`) |
 | `toa evd new RUNDIR` / `assemble RECORD` / `compare A B` / `check --fix DRAFT` | Draft evidence record from official run, reproduce record, compare records, compute Monte Carlo stats from `samples.csv` |

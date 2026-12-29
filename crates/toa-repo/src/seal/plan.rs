@@ -282,7 +282,11 @@ pub(super) fn select(dir: &Path, opts: &SealOptions, check_objects: bool) -> Res
                     format!(
                         "an object directory whose content does not match its name, or not well-formed ({}); it may be \
                          someone else's object that was changed: make a draft of it or restore it",
-                        v.problems.first().map(|p| p.to_string()).unwrap_or_default()
+                        v.problems.iter()
+                            .find(|p| p.code == "E_NAME_MISMATCH")
+                            .or_else(|| v.problems.first())
+                            .map(|p| p.to_string())
+                            .unwrap_or_default()
                     ),
                 )),
                 Err(e) => problems.push(problem("E_SEAL_READ", shown(o), e.to_string())),

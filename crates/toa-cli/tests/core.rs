@@ -786,3 +786,50 @@ fn a_type_tool_says_a_field_once() {
         assert_eq!(last["errors"], fields.len(), "{last}");
     }
 }
+
+#[test]
+fn changed_sibling_reports_python_cache_even_when_git_status_is_clean() {
+    for tracked in [false, true] {
+        let d = if tracked { repository("ignored-cache") } else { temp("plain-cache") };
+        let draft = d.join("tbn_draft-analysis");
+        write(&draft.join("toa.yaml"), "toa: 1\ntype: tbn\ntitle: Analysis\nlicense: MIT\n");
+        write(&draft.join("tbn.yaml"), "name: analysis\n");
+        write(&draft.join("analyze.py"), "print(1)\n");
+        let hash = toa_repo::fs::verify_dir(&draft).unwrap().hash.unwrap();
+        let name = format!("tbn_{hash}");
+        let obj = d.join(&name);
+        std::fs::rename(draft, &obj).unwrap();
+        write(&d.join("lay_draft-next/toa.yaml"), "toa: 1\ntype: lay\ntitle: Next\nlicense: MIT\n");
+        write(&d.join("lay_draft-next/lay.yaml"), "kind: laylark\nlanguage: laylark_0_2\n");
+        write(
+            &d.join("lay_draft-next/src/a.lyk"),
+            "# SPDX-License-Identifier: MIT\nfrom __future__ import laylark_0_2\nx = 1\n",
+        );
+        if tracked {
+            write(&d.join(".gitignore"), "__pycache__/\n*.generated\n");
+            git(&d, &["add", "--all"]);
+            git(&d, &["commit", "--quiet", "-m", "baseline"]);
+            write(&obj.join("other.generated"), "ignored\n");
+        }
+        let cache = "__pycache__/analyze.cpython-312.pyc";
+        write(&obj.join(cache), "bytecode");
+        if tracked {
+            let status = Command::new("git").current_dir(&d).args(["status", "--porcelain"]).output().unwrap();
+            assert!(status.status.success() && status.stdout.is_empty(), "{status:?}");
+        }
+        for (cmd, arg, code) in
+            [("verify", name.as_str(), "E_NAME_MISMATCH"), ("seal", "lay_draft-next", "E_SEAL_CHANGED")]
+        {
+            let o = toa(&d, &["--json", "--offline", cmd, arg]);
+            assert!(!o.status.success());
+            let (rows, _) = records(&o);
+            let diag = rows.iter().find(|v| v["code"] == code).unwrap_or_else(|| panic!("{rows:?}"));
+            let msg = diag["message"].as_str().unwrap();
+            assert!(msg.contains(cache) && msg.contains("python -B"), "{msg}");
+            if tracked {
+                assert!(msg.contains("other.generated") && msg.contains(".gitignore"), "{msg}");
+            }
+        }
+        assert!(obj.join(cache).is_file() && d.join("lay_draft-next").is_dir());
+    }
+}

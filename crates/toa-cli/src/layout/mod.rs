@@ -29,7 +29,8 @@ use toa_core::{
 use toa_repo::rundir;
 
 pub(crate) const USAGE: &str =
-    "  toa-lay assemble LAY [-o DIR] [-n] [--copy-netlists] [--require-locked-inputs] [--spec FILE.json]
+    "  toa-lay check TARGET... [--mount SLOT=LAY|DIR]...   fill declared external slots for this check only
+  toa-lay assemble LAY [-o DIR] [-n] [--copy-netlists] [--require-locked-inputs] [--spec FILE.json]
     [--entry FILE:FUNC | --cell FILE:CELL --tech KEY|TARGET:FILE:CLASS --dbu UM --grid UM
       [--name STRNAME] [--args JSON] [--kwargs JSON] [--bind-netlist LOGICAL:SUBCKT]]
     [--mount [CALLER_ROOT:]SLOT=LAY|DIR]... [--override [CALLER_ROOT:]KEY=TARGET:FILE:CLASS]...
@@ -79,6 +80,65 @@ fn string(v: &Value) -> Result<&str, String> {
 // verbatim paths require backslashes, including in their prefix.
 fn json_path(path: &Path) -> Result<&str, String> {
     path.to_str().ok_or_else(|| format!("{}: path is not UTF-8", path.display()))
+}
+
+pub(crate) fn mount_object(path: &Path) -> Option<&str> {
+    path.file_name()?.to_str().filter(|s| name::is_object_name(s) || name::is_draft_name(s))
+}
+
+pub(crate) fn check_mounts(
+    p: &Parsed,
+    finder: &mut toa_repo::find::Finder,
+) -> Result<BTreeMap<String, PathBuf>, String> {
+    let mut mounts = BTreeMap::new();
+    for raw in p.values("mount") {
+        let (slot, target) = raw.split_once('=').ok_or("--mount expects SLOT=LAY|DIR")?;
+        if slot == "workspace" || !modules::paths::slot_name(slot) || target.is_empty() || target.contains('=') {
+            return Err(format!("invalid --mount {raw:?}, expected SLOT=LAY|DIR (workspace is reserved)"));
+        }
+        let path = Path::new(target);
+        let dir = if mount_object(path) == Some(target) && !path.exists() {
+            finder.find(target).ok_or_else(|| format!("--mount: missing object {target}"))?
+        } else {
+            path.to_owned()
+        };
+        if !toa_repo::fs::is_real_dir(&dir) {
+            return Err(format!("--mount: expected a real directory at {target}"));
+        }
+        if let Some(id) = mount_object(&dir) {
+            let valid = name::prefix_of(id) == Some("lay")
+                && (name::is_draft_name(id)
+                    || toa_repo::fs::verify_dir(&dir).is_ok_and(|v| !toa_core::problem::has_errors(&v.problems)))
+                && toa_repo::fs::is_real_dir(&dir.join("src"))
+                && toa_repo::fs::read_member(&dir, "lay.yaml", manifest::MAX_BYTES as u64)
+                    .ok()
+                    .flatten()
+                    .and_then(|b| manifest::parse_as(&b, "lay.yaml").ok())
+                    .is_some_and(|m| m.get("kind").and_then(Node::as_str) == Some("laylark"));
+            if !valid {
+                return Err(format!("--mount: expected a Laylark object at {target}"));
+            }
+        }
+        let dir = std::path::absolute(dir).map_err(|e| e.to_string())?;
+        if mounts.insert(slot.into(), dir).is_some() {
+            return Err(format!("duplicate --mount slot {slot}"));
+        }
+    }
+    Ok(mounts)
+}
+
+#[test]
+fn check_mounts_resolve_distinct_slots_and_reject_duplicates() {
+    let parse = |second: &str| {
+        let args = ["--mount=first=.".to_owned(), format!("--mount={second}=.")];
+        let p = crate::args::parse("check", &args, &[value(None, "mount")]).unwrap();
+        check_mounts(&p, &mut toa_repo::find::Finder::default())
+    };
+    let mounts = parse("second").unwrap();
+    assert_eq!(mounts.len(), 2);
+    assert!(mounts.values().all(|path| path.is_absolute()));
+    assert!(parse("first").unwrap_err().contains("duplicate"));
+    assert!(parse("workspace").unwrap_err().contains("reserved"));
 }
 
 fn physical(p: &Path) -> Result<PathBuf, String> {

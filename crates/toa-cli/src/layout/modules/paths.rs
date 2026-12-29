@@ -47,7 +47,7 @@ pub(super) fn identifier(name: &str) -> bool {
         )
 }
 
-pub(super) fn slot_name(name: &str) -> bool {
+pub(in crate::layout) fn slot_name(name: &str) -> bool {
     let mut bytes = name.bytes();
     bytes.next().is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
         && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))

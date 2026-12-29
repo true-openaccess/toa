@@ -36,5 +36,8 @@
   "Release v0.3.0": "v0.3.0 发布页",
   "<code>toa</code> 0.3.1 adds layout input coverage": "<code>toa</code> 0.3.1 新增版图输入覆盖清单",
   "<code>toa lay assemble</code> now writes <code>input_coverage</code> in <code>toa-run.json</code>, reports dynamic <code>gds_file</code> and <code>waiver</code> uses in <code>unchecked</code>, and adds <code>--require-locked-inputs</code> to reject unlocked, draft, or unchecked inputs. The TOA 0.3 standard is unchanged.": "<code>toa lay assemble</code> 现于 <code>toa-run.json</code> 中写出 <code>input_coverage</code>，将动态 <code>gds_file</code> 与 <code>waiver</code> 记入 <code>unchecked</code>，并新增 <code>--require-locked-inputs</code> 拒绝未锁定输入、草稿或未查项。TOA 0.3 标准不变。",
-  "Release v0.3.1": "v0.3.1 发布页"
+  "Release v0.3.1": "v0.3.1 发布页",
+  "<code>toa</code> 0.3.2 adds check mounts and clearer seal diagnostics": "<code>toa</code> 0.3.2 支持检查时挂载槽位并改进定稿诊断",
+  "<code>toa lay check</code> and <code>toa verify --types</code> add repeatable <code>--mount SLOT=LAY|DIR</code> to fill declared external layout slots during a check, and <code>E_NAME_MISMATCH</code> and <code>E_SEAL_CHANGED</code> diagnostics now point out Python bytecode and git-ignored files inside objects. The TOA 0.3 standard is unchanged.": "<code>toa lay check</code> 与 <code>toa verify --types</code> 新增可重复的 <code>--mount SLOT=LAY|DIR</code>，在检查时填充已声明的外部版图槽位；<code>E_NAME_MISMATCH</code> 与 <code>E_SEAL_CHANGED</code> 诊断现会直接指出对象内的 Python 字节码及 Git 忽略文件。TOA 0.3 标准不变。",
+  "Release v0.3.2": "v0.3.2 发布页"
 }

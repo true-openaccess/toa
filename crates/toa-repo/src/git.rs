@@ -430,6 +430,20 @@ impl SystemGit {
         Ok(out)
     }
 
+    /// Return ignored untracked files relative to this directory, without refreshing the index.
+    pub(crate) fn ignored_files(&self, dir: &Path) -> Result<Vec<String>> {
+        if self.toplevel(dir)?.is_none() {
+            return Ok(Vec::new());
+        }
+        let args = ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", "."].map(OsStr::new);
+        let bytes = self.run(Some(dir), &args, &[], self.timeout)?;
+        Ok(bytes
+            .split(|b| *b == 0)
+            .filter(|s| !s.is_empty())
+            .filter_map(|s| std::str::from_utf8(s).ok().map(str::to_owned))
+            .collect())
+    }
+
     fn run_text(&self, repo: Option<&Path>, args: &[&str]) -> Result<String> {
         let a: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
         let out = self.run(repo, &a, &[], self.timeout)?;

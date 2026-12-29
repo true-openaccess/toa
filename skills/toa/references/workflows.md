@@ -153,6 +153,17 @@ the backup. Never combine documentation and binaries from different releases.
      pass with `-f`); ask the human before passing `-f` and report every bypassed check.
    - Clean up unwanted frozen copies later after inspecting `toa --json verify work`.
 
+### Keep Python bytecode out of sealed objects
+
+When running an analysis script directly from a sealed testbench, use
+`python -B tbn_<hash>/analyze.py` or set `PYTHONDONTWRITEBYTECODE=1`.
+Write analysis results outside the object. Imports can otherwise create
+`__pycache__/*.pyc` beside the script. Git ignore rules can hide those files
+from `git status`, but TOA hashes them. `toa verify` reports `E_NAME_MISMATCH`
+and `toa seal` stops with `E_SEAL_CHANGED` even for a sibling draft.
+Review the reported paths, remove only confirmed generated files and verify
+again. Restore modified originals from a trusted copy.
+
 ## 3. Tidying and publishing a library
 
 `toa` never runs `git commit` or `git push`. Prepare the library, review disclosures with the human,
@@ -486,6 +497,21 @@ directory is unlocked. For strict private runs, mount a sealed adapter object
 and pin every external module it loads, including helpers, in its
 `dependencies.file`. Map private files through the local workspace. Keep
 the private adapter and both runs separate from the shared design.
+
+Use `pdk` as the common external process slot across templates. Point it at
+the Laylark root containing the modules loaded as `@pdk/...`, or supply a
+Laylark object name or directory to use its `src/` and nested bindings.
+
+```sh illustrative
+toa lay check DESIGN --mount pdk=./technology --json
+toa verify --types --mount pdk=./technology LIBRARY --json
+```
+
+Repeat `--mount SLOT=LAY|DIR` for distinct slots. These read-only checks
+fill only slots declared `external`. Concrete object and file bindings stay
+in force. Other objects ignore unused slots. `workspace` is reserved.
+Review `unchecked` for unavailable tools or unresolved inputs. Pass the
+mount again when assembling. Check-time mounts do not change object hashes.
 
 ### Bind an external GDS stream
 
