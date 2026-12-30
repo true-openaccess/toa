@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The tools page: TOA Viewer 0.1.0 (online WebAssembly viewer, native desktop apps, and static
+<!-- The tools page: TOA Viewer 0.1.1 (online WebAssembly viewer, native desktop apps, and static
      Linux local loopback viewer), the reference tool toa 0.3.3 and its nine type tools, and
      toa-virtuoso 0.1.1. Commands, options, and exit codes match skills/toa/references/commands.md
      and `toa --help`. Section numbers link to the TOA 0.3 standard. Keep ids #install, #build,
@@ -10,7 +10,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><en>TOA tools</en> · {{full_name}}</title>
-<meta name="description" content="<en>Inspect TOA 0.3 objects with TOA Viewer 0.1.0 (in your browser, on desktop, or on a local server) and download, build, and use the toa 0.3.3 CLI and its nine type tools.</en>">
+<meta name="description" content="<en>Inspect TOA 0.3 objects with TOA Viewer 0.1.1 (in your browser, on desktop, or on a local server) and download, build, and use the toa 0.3.3 CLI and its nine type tools.</en>">
 {{fonts}}
 <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
@@ -51,7 +51,7 @@
       <div class="card-head"><h3>{{on_this_page}}</h3></div>
       <div class="card-body">
         <ol>
-          <li><a href="#viewer"><span class="n">1</span><en>TOA Viewer 0.1.0</en></a></li>
+          <li><a href="#viewer"><span class="n">1</span><en>TOA Viewer 0.1.1</en></a></li>
           <li><a href="#viewer-downloads"><span class="n">2</span><en>Download TOA Viewer</en></a></li>
           <li><a href="#install"><span class="n">3</span><en>Download <code>toa</code> CLI</en></a></li>
           <li><a href="#build"><span class="n">4</span><en>Build <code>toa</code> from source</en></a></li>
@@ -71,15 +71,15 @@
         <div class="card-body">
           <div class="kicker" style="margin:0"><en>Tools</en></div>
           <h1><en>TOA Viewer &amp; <code>toa</code> CLI</en></h1>
-          <p><en>Inspect TOA 0.3 objects and their connected graph with TOA Viewer 0.1.0—in your browser, as a native desktop app, or over a static local server—and organize, verify, seal, fetch, check, and assemble objects with the <code>toa</code> 0.3.3 CLI and its nine type tools (<code>toa-ifc</code> … <code>toa-lay</code>). MIT-licensed.</en></p>
+          <p><en>Inspect TOA 0.3 objects and their connected graph with TOA Viewer 0.1.1—in your browser, as a native desktop app, or over a static local server—and organize, verify, seal, fetch, check, and assemble objects with the <code>toa</code> 0.3.3 CLI and its nine type tools (<code>toa-ifc</code> … <code>toa-lay</code>). MIT-licensed.</en></p>
           <div class="rev">
-            <span class="pill ok">TOA Viewer 0.1.0</span>
+            <span class="pill ok">TOA Viewer 0.1.1</span>
             <span class="pill ok">toa 0.3.3</span>
             <span class="mono">TOA 0.3</span>
           </div>
           <div class="actions">
             <a class="btn primary" href="../viewer/" target="_blank" rel="noopener"><en>Open online viewer</en></a>
-            <a class="btn" href="#viewer-downloads"><en>Download TOA Viewer 0.1.0</en></a>
+            <a class="btn" href="#viewer-downloads"><en>Download TOA Viewer 0.1.1</en></a>
             <a class="btn" href="#install"><en>Download <code>toa</code> 0.3.3 CLI</en></a>
           </div>
         </div>
@@ -87,11 +87,11 @@
 
       <article class="card">
         <div class="card-head">
-          <h3>TOA Viewer 0.1.0</h3>
-          <span class="tag mono">viewer-v0.1.0 · TOA 0.3</span>
+          <h3>TOA Viewer 0.1.1</h3>
+          <span class="tag mono">viewer-v0.1.1 · TOA 0.3</span>
         </div>
         <div class="prose">
-          <h2 id="viewer"><span class="sec">1</span><en>TOA Viewer 0.1.0</en></h2>
+          <h2 id="viewer"><span class="sec">1</span><en>TOA Viewer 0.1.1</en></h2>
           <p><en>An object-centered workbench for browsing and checking TOA 0.3 designs locally—available as an instant WebAssembly web app, native desktop apps for Windows, Linux, and macOS, and a static Linux local loopback viewer. MIT-licensed.</en></p>
 
           <ul class="vgrid">
@@ -120,23 +120,23 @@
             </div>
             <a class="btn primary" href="../viewer/" target="_blank" rel="noopener"><en>Open online viewer</en></a>
           </div>
-          <p><en>The web viewer runs completely locally in your browser using WebAssembly: local folders and files are never uploaded, and the official TOA example is preloaded so you can explore immediately. Append <code>?embed=1</code> (<code>https://true-openaccess.github.io/toa/viewer/?embed=1</code>) for a menu-free embedded view.</en></p>
+          <p><en>The web viewer runs completely locally in your browser using WebAssembly: local folders and files are never uploaded, and the official TOA example is preloaded so you can explore immediately. Online handoff to RNL Viewer passes an inline Format 3 manifest directly without downloading a file first. Append <code>?embed=1</code> (<code>https://true-openaccess.github.io/toa/viewer/?embed=1</code>) for a menu-free embedded view.</en></p>
 
-          <h2 id="viewer-downloads"><span class="sec">2</span><en>Download TOA Viewer 0.1.0</en></h2>
-          <p><en>Desktop installers, portable binaries, and the static Linux local loopback viewer are published on <a href="https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.0">GitHub Releases (<code>viewer-v0.1.0</code>)</a> (release page and notes). TOA Viewer is released separately so <code>toa</code> CLI remains the repository's Latest release.</en></p>
+          <h2 id="viewer-downloads"><span class="sec">2</span><en>Download TOA Viewer 0.1.1</en></h2>
+          <p><en>Desktop installers, portable binaries, and the static Linux local loopback viewer are published on <a href="https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.1">GitHub Releases (<code>viewer-v0.1.1</code>)</a> (release page and notes). The desktop app launches without a console window with an instant splash screen, supports a resizable sidebar, and offers on-demand update checks. TOA Viewer is released separately so <code>toa</code> CLI remains the repository's Latest release.</en></p>
           <div class="scroll wide">
             <table class="dl">
               <thead><tr><th><en>Platform</en></th><th><en>Package</en></th><th><en>Notes</en></th></tr></thead>
               <tbody>
-                <tr><td><en>Windows x64 · Installer</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-windows-x64-setup.exe">TOA-Viewer-0.1.0-windows-x64-setup.exe</a></td><td><en>Current-user NSIS installer.</en></td></tr>
-                <tr><td><en>Windows x64 · MSI</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-windows-x64.msi">TOA-Viewer-0.1.0-windows-x64.msi</a></td><td><en>Machine-wide Windows Installer package.</en></td></tr>
-                <tr><td><en>Windows x64 · Portable</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-windows-x64.exe">TOA-Viewer-0.1.0-windows-x64.exe</a></td><td><en>Single-file portable executable, nothing to install.</en></td></tr>
-                <tr><td><en>Linux x86_64 · AppImage</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-linux-x86_64.AppImage">TOA-Viewer-0.1.0-linux-x86_64.AppImage</a></td><td><en>Ubuntu 22.04+; pass <code>--appimage-extract-and-run</code> when FUSE is unavailable.</en></td></tr>
-                <tr><td><en>Linux x86_64 · Debian</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-linux-x86_64.deb">TOA-Viewer-0.1.0-linux-x86_64.deb</a></td><td><en>Ubuntu 22.04+ Debian package.</en></td></tr>
-                <tr><td><en>Linux x86_64 · Local viewer</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/toa-viewer-local-0.1.0-linux-x86_64.tar.gz">toa-viewer-local-0.1.0-linux-x86_64.tar.gz</a></td><td><en>Static musl local loopback viewer on <code>127.0.0.1</code> for CentOS 7, RHEL 8/9, older Linux, and remote EDA servers.</en></td></tr>
-                <tr><td><en>macOS · Apple Silicon</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-macos-arm64.dmg">TOA-Viewer-0.1.0-macos-arm64.dmg</a></td><td><en>Ad-hoc signed; if Gatekeeper blocks it, run <code>xattr -dr com.apple.quarantine "/Applications/TOA Viewer.app"</code>.</en></td></tr>
-                <tr><td><en>macOS · Intel</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-macos-x86_64.dmg">TOA-Viewer-0.1.0-macos-x86_64.dmg</a></td><td><en>For Intel Macs; install the same way.</en></td></tr>
-                <tr><td><en>Checksums</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a></td><td><en>SHA-256 checksums for all eight packages above.</en></td></tr>
+                <tr><td><en>Windows x64 · Installer</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/TOA-Viewer-0.1.1-windows-x64-setup.exe">TOA-Viewer-0.1.1-windows-x64-setup.exe</a></td><td><en>Current-user NSIS installer.</en></td></tr>
+                <tr><td><en>Windows x64 · MSI</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/TOA-Viewer-0.1.1-windows-x64.msi">TOA-Viewer-0.1.1-windows-x64.msi</a></td><td><en>Machine-wide Windows Installer package.</en></td></tr>
+                <tr><td><en>Windows x64 · Portable</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/TOA-Viewer-0.1.1-windows-x64.exe">TOA-Viewer-0.1.1-windows-x64.exe</a></td><td><en>Single-file portable executable, nothing to install.</en></td></tr>
+                <tr><td><en>Linux x86_64 · AppImage</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/TOA-Viewer-0.1.1-linux-x86_64.AppImage">TOA-Viewer-0.1.1-linux-x86_64.AppImage</a></td><td><en>Ubuntu 22.04+; pass <code>--appimage-extract-and-run</code> when FUSE is unavailable.</en></td></tr>
+                <tr><td><en>Linux x86_64 · Debian</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/TOA-Viewer-0.1.1-linux-x86_64.deb">TOA-Viewer-0.1.1-linux-x86_64.deb</a></td><td><en>Ubuntu 22.04+ Debian package.</en></td></tr>
+                <tr><td><en>Linux x86_64 · Local viewer</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/toa-viewer-local-0.1.1-linux-x86_64.tar.gz">toa-viewer-local-0.1.1-linux-x86_64.tar.gz</a></td><td><en>Static musl local loopback viewer on <code>127.0.0.1</code> for CentOS 7, RHEL 8/9, older Linux, and remote EDA servers.</en></td></tr>
+                <tr><td><en>macOS · Apple Silicon</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/TOA-Viewer-0.1.1-macos-arm64.dmg">TOA-Viewer-0.1.1-macos-arm64.dmg</a></td><td><en>Ad-hoc signed; if Gatekeeper blocks it, run <code>xattr -dr com.apple.quarantine "/Applications/TOA Viewer.app"</code>.</en></td></tr>
+                <tr><td><en>macOS · Intel</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/TOA-Viewer-0.1.1-macos-x86_64.dmg">TOA-Viewer-0.1.1-macos-x86_64.dmg</a></td><td><en>For Intel Macs; install the same way.</en></td></tr>
+                <tr><td><en>Checksums</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.1/SHA256SUMS.txt">SHA256SUMS.txt</a></td><td><en>SHA-256 checksums for all eight packages above.</en></td></tr>
               </tbody>
             </table>
           </div>
