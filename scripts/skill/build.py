@@ -573,7 +573,7 @@ def check_version_against_toa(toa: Path, skill_root: Path = SKILL) -> list[str]:
 
 def check_links(skill_root: Path = SKILL) -> list[str]:
     """Every relative Markdown link inside skills/toa resolves inside the skill; SKILL.md links
-    every reference file, LICENSE.md, and examples/; references/workflows.md links every examples/*.md."""
+    every reference and script, LICENSE.md, and examples/; references/workflows.md links every examples/*.md."""
     errors: list[str] = []
     linked: dict[str, set[str]] = {}
     root_resolved = skill_root.resolve()
@@ -604,7 +604,7 @@ def check_links(skill_root: Path = SKILL) -> list[str]:
     wf_links = linked.get("references/workflows.md", set())
 
     for f in files:
-        if f.startswith("references/") and f not in skill_links:
+        if f.startswith(("references/", "scripts/")) and f not in skill_links:
             errors.append(f"SKILL.md does not link {f}")
         if re.fullmatch(r"examples/[^/]+\.md", f) and f not in wf_links:
             errors.append(f"references/workflows.md does not link {f}")
@@ -697,7 +697,7 @@ def check_no_extra_files() -> list[str]:
     for f in skill_files():
         if f in allowed_top:
             continue
-        if f.startswith(("references/", "LICENSES/")):
+        if f.startswith(("references/", "scripts/", "LICENSES/")):
             continue
         if f.startswith("examples/official/"):
             if f not in official_expected:
@@ -900,7 +900,7 @@ def package_zip(
     stamp = zip_timestamp()
     with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for arcname, data in src_entries:
-            _zip_add_bytes(zf, arcname, data, stamp, executable=False)
+            _zip_add_bytes(zf, arcname, data, stamp, executable=arcname.startswith("toa/scripts/"))
         if third_party_licenses is not None:
             _zip_add_bytes(
                 zf,
@@ -938,6 +938,8 @@ def verify_package(
         for req in sorted(expected_skill):
             if req not in names:
                 errors.append(f"{zip_path.name}: missing skill file {req}")
+            elif req.startswith("toa/scripts/") and not ((zf.getinfo(req).external_attr >> 16) & 0o111):
+                errors.append(f"{zip_path.name}: {req} lacks Unix executable bits")
             elif b"\r" in zf.read(req):
                 errors.append(f"{zip_path.name}: {req} contains CR bytes (CRLF); skill archive files must use LF")
         if not allow_missing_third_party:
@@ -1010,6 +1012,8 @@ def build_site(site_dir: Path) -> None:
         dst = out_skill / "toa" / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SKILL / rel, dst)
+        if rel.startswith("scripts/"):
+            dst.chmod(0o755)
 
     manifest = {
         "name": "toa",

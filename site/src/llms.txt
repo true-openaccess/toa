@@ -42,6 +42,8 @@ Plain-text skill files on this site (without binaries, for read-only web agents)
 - [references/formats.md](skill/toa/references/formats.md): TOA 0.3 object trees, `toa.yaml` subset, source lists, and type schemas
 - [references/workflows.md](skill/toa/references/workflows.md): fetching, drafting/sealing, publishing, `toa-run.json` simulation and layout handoffs, and evidence records
 - [references/toa-virtuoso.md](skill/toa/references/toa-virtuoso.md): the companion tool `toa-virtuoso` (not bundled): commands, a typical round from Cadence Virtuoso to sealed objects, and rules for agents
+- [references/viewer.md](skill/toa/references/viewer.md): TOA Viewer offline sidebar panel and desktop agent bridge guide
+- [scripts/viewer.mjs](skill/toa/scripts/viewer.mjs): zero-dependency Node 18+ helper for TOA Viewer panel and bridge workflows
 - [LICENSE.md](skill/toa/LICENSE.md): file-by-file licenses (MIT, CC-BY-4.0, CC0-1.0)
 - [skill/manifest.json](skill/manifest.json): file inventory, hashes, and platform package links
 
@@ -59,12 +61,12 @@ Type tools `toa-ifc`, `toa-ckt`, `toa-tbn`, `toa-tpl`, `toa-evd`, `toa-adp`, `to
 
 With `--json`, every command prints JSON Lines on standard output, one object per line with a `kind`, ending with a `result` line (`status`: `done`, `problems`, `incomplete`, or `usage`, plus `ok`, `errors`, `warnings`, `unchecked`, and `why`). Exit codes: `0` done, `1` problems found or incomplete, `2` usage error (or unreadable rules table / `-w FILE`), `130` interrupted, `141` output pipe closed.
 
-## TOA Viewer 0.1.1
+## TOA Viewer 0.1.2
 
-TOA Viewer 0.1.1 inspects TOA 0.3 objects and their connected object graph (`dependencies`, `references`, and `base` lineage) across three views—Hierarchy (`Children` / `All` / `Related`), Interfaces, and List—with four separate checks (manifest, structure, type, tree hash), read-only object file preview, native default-application open, one-click export and local/online handoff for RNL Format 3 (`library.rnl.json`) and Laylark workspace envelopes (`laylark.workspace_envelope` 0.1), a resizable sidebar, English/Chinese UI, light/dark themes, and `File / View / Help` menus. MIT-licensed.
+TOA Viewer 0.1.2 inspects TOA 0.3 objects and their connected object graph (`dependencies`, `references`, and `base` lineage) across three views—Hierarchy (`Children` / `All` / `Related`), Interfaces, and List—with four separate checks (manifest, structure, type, tree hash), read-only object file preview, native default-application open, one-click export and local/online handoff for RNL Format 3 (`library.rnl.json`) and Laylark workspace envelopes (`laylark.workspace_envelope` 0.1), offline sidebar panels (`--panel-push` / `--panel-exec` with Service Worker and IndexedDB persistence), an opt-in desktop agent bridge (`File → Connect to Agent…`, `--agent-bridge`, `--agent-exec`) with the frozen `window.toaViewer` v1 API, a resizable sidebar, English/Chinese UI, light/dark themes, and `File / View / Help` menus. MIT-licensed.
 
 - Online WebAssembly viewer: https://true-openaccess.github.io/toa/viewer/ (runs entirely locally in the browser in WebAssembly; local folders and files are never uploaded; preloads the official example; online RNL Viewer handoff passes an inline Format 3 manifest directly without downloading a file first; append `?embed=1` for a menu-free embedded view).
-- Desktop and local loopback packages on GitHub Releases (`viewer-v0.1.1`, https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.1, published separately so `toa` CLI remains the repository's Latest release; desktop launches without a console window with an instant splash screen and offers on-demand update checks): Windows x64 (`TOA-Viewer-0.1.1-windows-x64-setup.exe`, `TOA-Viewer-0.1.1-windows-x64.msi`, `TOA-Viewer-0.1.1-windows-x64.exe`), Linux x86_64 (`TOA-Viewer-0.1.1-linux-x86_64.AppImage`, `TOA-Viewer-0.1.1-linux-x86_64.deb`, and static musl `toa-viewer-local-0.1.1-linux-x86_64.tar.gz` binding a random port on `127.0.0.1` for CentOS 7 / RHEL 8/9 and remote EDA servers), macOS (`TOA-Viewer-0.1.1-macos-arm64.dmg` Apple Silicon, `TOA-Viewer-0.1.1-macos-x86_64.dmg` Intel), and `SHA256SUMS.txt`.
+- Unified cross-platform desktop packages on GitHub Releases (`viewer-v0.1.2`, https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.2, published separately so `toa` CLI remains the repository's Latest release; smaller and faster to start, replacing the former long-running loopback server and standalone Linux archive, with console-free Windows launch, instant splash screen, and on-demand update checks): Windows x64 (`TOA-Viewer-0.1.2-windows-x64-setup.exe`, `TOA-Viewer-0.1.2-windows-x64.msi`, `TOA-Viewer-0.1.2-windows-x64.exe`), Linux x86_64 (`TOA-Viewer-0.1.2-linux-x86_64.AppImage`, `TOA-Viewer-0.1.2-linux-x86_64.deb`), macOS (`TOA-Viewer-0.1.2-macos-arm64.dmg` Apple Silicon, `TOA-Viewer-0.1.2-macos-x86_64.dmg` Intel), and `SHA256SUMS.txt`.
 
 ## The companion tool toa-virtuoso 0.1.1
 
@@ -77,12 +79,12 @@ Commands: `convert` (an `ifc` and a `ckt` draft for every cell with ports), `mae
 - [The standard, TOA 0.3, as one Markdown file](en/spec/0.3/toa-0.3.md)
 - [The standard's web page (TOA 0.3)](en/spec/0.3/)
 - [Earlier standard (TOA 0.2)](en/spec/0.2/) and [draft standard (TOA 0.1)](en/spec/0.1/)
-- [TOA Viewer 0.1.1 (online WebAssembly viewer)](https://true-openaccess.github.io/toa/viewer/)
-- [TOA tools (TOA Viewer 0.1.1 and toa 0.3.3 CLI downloads and reference)](en/tools.html)
+- [TOA Viewer 0.1.2 (online WebAssembly viewer)](https://true-openaccess.github.io/toa/viewer/)
+- [TOA tools (TOA Viewer 0.1.2 and toa 0.3.3 CLI downloads and reference)](en/tools.html)
 - [toa-virtuoso, exporting Cadence Virtuoso designs into TOA drafts](en/tools.html#virtuoso)
 - [For agents](en/agents.html)
 - [GitHub Releases: toa CLI (v0.3.3)](https://github.com/true-openaccess/toa/releases/tag/v0.3.3)
-- [GitHub Releases: TOA Viewer (viewer-v0.1.1)](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.1)
+- [GitHub Releases: TOA Viewer (viewer-v0.1.2)](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.2)
 - [toa-virtuoso releases (v0.1.1)](https://github.com/true-openaccess/toa-virtuoso/releases/tag/v0.1.1) and [its guide](https://github.com/true-openaccess/toa-virtuoso#readme)
 - [Gazettoa, a web browser of TOA libraries](https://true-openaccess.github.io/gazettoa/)
 - [Source repository](https://github.com/true-openaccess/toa)

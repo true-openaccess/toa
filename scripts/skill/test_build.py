@@ -127,6 +127,29 @@ class FrontMatterTests(unittest.TestCase):
 
 
 class PackagingTests(unittest.TestCase):
+    def test_scripts_are_allowed_and_must_be_linked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "scripts/demo.mjs").write_bytes(b"// test\n")
+            (root / "LICENSE.md").touch()
+            manifest = root / "SKILL.md"
+            manifest.write_bytes(b"[License](LICENSE.md)\n")
+            self.assertEqual(MOD.check_links(root), ["SKILL.md does not link scripts/demo.mjs"])
+            manifest.write_bytes(b"[License](LICENSE.md)\n[Run](scripts/demo.mjs)\n")
+            self.assertEqual(MOD.check_links(root), [])
+            with patch.object(MOD, "skill_files", return_value=["scripts/demo.mjs", "other/demo.mjs"]):
+                self.assertEqual(len(MOD.check_no_extra_files()), 1)
+                self.assertIn("other/demo.mjs", MOD.check_no_extra_files()[0])
+
+    def test_site_exports_helper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            MOD.build_site(Path(tmp))
+            helper = Path(tmp) / "skill/toa/scripts/viewer.mjs"
+            self.assertEqual(helper.read_bytes(), (MOD.SKILL / "scripts/viewer.mjs").read_bytes())
+            if sys.platform != "win32":
+                self.assertTrue(helper.stat().st_mode & 0o111)
+
     def test_package_rejects_crlf_skill_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
@@ -164,6 +187,7 @@ class PackagingTests(unittest.TestCase):
 
             # Verify Unix executable bits in zip metadata.
             with zipfile.ZipFile(archive, "r") as zf:
+                self.assertTrue((zf.getinfo("toa/scripts/viewer.mjs").external_attr >> 16) & 0o111)
                 info = zf.getinfo("toa/bin/toa")
                 self.assertEqual(info.create_system, 3)
                 self.assertEqual((info.external_attr >> 16) & 0o777, 0o755)

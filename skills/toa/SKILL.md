@@ -1,8 +1,8 @@
 ---
 name: toa
-description: Read, write, verify, fetch, draft, seal, check, index, and publish TOA (True-OpenAccess) 0.3 circuit design objects and libraries, assemble circuit netlists and simulation handoffs (`toa-run.json`), and create, reproduce, fix, or compare evidence records (`evd`). Use this skill to check for updates or upgrade the bundled TOA tools, or to open a TOA library in place in RNL Viewer with `toa export rnl` and `library.rnl.json`. Use when working with `toa.yaml`, `<prefix>.yaml` (`ifc`, `ckt`, `tbn`, `tpl`, `evd`, `adp`, `lib`, `lay`), `*.source.jsonl`, `toa-run.json`, hash-named TOA directories, or the `toa` CLI and its nine type tools including the layout tool `toa-lay` for Laylark 0.2 and GDS.
+description: Read, write, verify, fetch, draft, seal, check, index, and publish TOA (True-OpenAccess) 0.3 circuit design objects and libraries, assemble circuit netlists and simulation handoffs (`toa-run.json`), and create, reproduce, fix, or compare evidence records (`evd`). Use this skill to check for updates or upgrade the bundled TOA tools, or to open a TOA library in place in RNL Viewer with `toa export rnl` and `library.rnl.json`. Use when working with `toa.yaml`, `<prefix>.yaml` (`ifc`, `ckt`, `tbn`, `tpl`, `evd`, `adp`, `lib`, `lay`), `*.source.jsonl`, `toa-run.json`, hash-named TOA directories, or the `toa` CLI and its nine type tools including the layout tool `toa-lay` for Laylark 0.2 and GDS. Browse libraries with TOA Viewer 0.1.2+ in an offline panel or via the desktop Agent bridge using the optional Node 18+ helper scripts/viewer.mjs.
 license: See LICENSE.md (MIT, CC-BY-4.0 and CC0-1.0, by file)
-compatibility: Prebuilt skill archives bundle toa 0.3.3 and all nine type tools including toa-lay under bin/ for Linux (x86_64/aarch64 musl), Windows (x86_64 MSVC), or macOS (arm64/x86_64); matching toa 0.3.3 on PATH also works. System git 2.24+ is needed only to verify the second-pass hash when sealing inside a git repo (2.29+ for system-git fetch; built-in git fetches otherwise). rnl 0.6.5+ is optional for RNL symbol and netlist checks.
+compatibility: Bundles toa 0.3.3 and nine type tools for Linux x64/arm64 musl, Windows x64 MSVC and macOS arm64/x64. Matching PATH tools work. System git 2.24+ verifies sealing in a repository (2.29+ for system-git fetch). Optional rnl 0.6.5+ checks symbols and netlists. TOA Viewer 0.1.2+ adds an offline panel and desktop Agent bridge. Optional scripts/viewer.mjs requires Node 18+.
 metadata:
   version: "0.3.3"
   standard: "0.3"
@@ -35,6 +35,14 @@ Confirm the `version` record reports `"version":"0.3.3"`, `"toa":"0.3"`, and all
 - **Git:** local hashing and verification need no git. Sealing or freezing inside a git repository verifies a second-pass hash with installed git `2.24+` (outside a git repo, `seal` still succeeds and records the skipped git pass in `unchecked`). Fetching and indexing remote repos use system git `2.29+` when available, else fall back to built-in gitoxide (`--git=auto|system|builtin`). Committing and pushing are always done directly with `git` by a human.
 - **Optional `rnl` (not bundled):** `toa-ifc check` and `toa-ckt check` optionally invoke `rnl` 0.6.5+ (from `PATH` or `toa`'s directory) to validate `symbol.rnl` and `@RNL` schematic records in netlists. When `rnl` is absent or older than 0.6.5, RNL checks are reported in `unchecked` rather than silently skipped. Download `rnl` or its companion Agent Skill from <https://github.com/rich-netlist/rnl> and <https://rich-netlist.github.io/rnl/en/agents.html>.
 - **Stateless tool:** `toa` keeps no cache, config file, or remembered host approvals, and never runs simulations or analysis scripts.
+
+## Interactive browsing with TOA Viewer
+
+Use the [Viewer guide](references/viewer.md) to choose the static web app,
+an offline panel for an Agent browser, or the desktop bridge for local
+files and exports. Run `node scripts/viewer.mjs which` with the optional
+[Node helper](scripts/viewer.mjs). Ask permission before downloading or
+installing Viewer. Keep launch URLs and session keys private.
 
 ## Check for updates
 
@@ -99,6 +107,8 @@ The default `--check-level auto` can skip subcell assertions and return exit 0 w
 | [references/formats.md](references/formats.md) | Generated | Normative excerpts of TOA 0.3 object trees (3.1), `toa.yaml` fields and strict YAML subset (3.2), source lists (5.1–5.2), and schema summaries for all nine standard types |
 | [references/workflows.md](references/workflows.md) | Hand-written | Step-by-step workflows: fetching and verifying, drafting and sealing, publishing a library, assembling circuits and `toa-run.json` simulation handoffs, evidence records and Monte Carlo stats, JSON Lines record shapes |
 | [references/toa-virtuoso.md](references/toa-virtuoso.md) | Hand-written | The companion tool `toa-virtuoso` (not bundled): exporting Cadence Virtuoso schematics and Maestro views into TOA drafts, its commands, a typical round, and rules for agents |
+| [references/viewer.md](references/viewer.md) | Hand-written | Viewer installation, offline panels, desktop connections and Agent API v1 |
+| [scripts/viewer.mjs](scripts/viewer.mjs) | Node 18+ | Dependency-free Viewer discovery, installation and session commands |
 | [examples/](examples/) | Mixed | Self-contained sample library (synced from `examples/official/`) plus runnable walkthroughs linked from [references/workflows.md](references/workflows.md#examples) |
 | [LICENSE.md](LICENSE.md) | Hand-written | File-by-file licenses (MIT, CC-BY-4.0, CC0-1.0) and notice for bundled binaries (`LICENSES/` and `THIRD-PARTY-LICENSES.txt`) |
 

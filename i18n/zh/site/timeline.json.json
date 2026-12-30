@@ -48,5 +48,8 @@
   "Release viewer-v0.1.0": "viewer-v0.1.0 发布页",
   "TOA Viewer 0.1.1 improves desktop launch and online RNL handoff": "TOA Viewer 0.1.1 改进桌面启动体验与在线 RNL 交接",
   "TOA Viewer 0.1.1 adds a console-free Windows launch with an instant splash screen, direct inline Format 3 manifest handoff to the online RNL Viewer without downloading first, a resizable sidebar, and on-demand update checks. The TOA 0.3 standard and <code>toa</code> 0.3.3 CLI are unchanged.": "TOA Viewer 0.1.1 新增 Windows 无控制台启动与瞬显启动屏、在线 RNL Viewer 免下载直传内联 Format 3 清单、可拖动侧边栏与按需检查更新。TOA 0.3 标准与 <code>toa</code> 0.3.3 CLI 不变。",
-  "Release viewer-v0.1.1": "viewer-v0.1.1 发布页"
+  "Release viewer-v0.1.1": "viewer-v0.1.1 发布页",
+  "TOA Viewer 0.1.2 unifies the desktop app and adds offline panels and agent bridge": "TOA Viewer 0.1.2 统一跨平台桌面程序并新增离线侧边栏与 Agent 桥接",
+  "TOA Viewer 0.1.2 unifies into a smaller, faster cross-platform desktop executable and removes the long-running loopback server and standalone Linux local archive; it adds offline sidebar panels (<code>--panel-push</code> and <code>--panel-exec</code> with Service Worker and IndexedDB persistence), an opt-in desktop agent bridge (<code>File → Connect to Agent…</code>, <code>--agent-bridge</code>, <code>--agent-exec</code>), and the frozen <code>window.toaViewer</code> v1 API. The TOA 0.3 standard and <code>toa</code> 0.3.3 CLI are unchanged.": "TOA Viewer 0.1.2 统一为体积更小、启动更快的单一跨平台桌面程序，并移除长驻回环服务与独立 Linux 无头包；新增离线侧边栏模式（<code>--panel-push</code> 与 <code>--panel-exec</code>，基于 Service Worker 与 IndexedDB 离线持久化）、按需开启的桌面 Agent 桥接（<code>File → Connect to Agent…</code>、<code>--agent-bridge</code>、<code>--agent-exec</code>）及冻结的 <code>window.toaViewer</code> v1 API。TOA 0.3 标准与 <code>toa</code> 0.3.3 CLI 不变。",
+  "Release viewer-v0.1.2": "viewer-v0.1.2 发布页"
 }
