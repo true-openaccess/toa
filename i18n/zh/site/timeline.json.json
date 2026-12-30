@@ -42,5 +42,8 @@
   "Release v0.3.2": "v0.3.2 发布页",
   "<code>toa</code> 0.3.3 adds read-only RNL package roots and SPICE Monte Carlo warnings": "<code>toa</code> 0.3.3 支持只读 RNL 符号包根目录与 SPICE Monte Carlo 提前告警",
   "Five check and seal entry points (<code>toa seal</code>, <code>toa verify --types</code>, <code>toa check --types</code>, <code>toa-ifc check</code>, and <code>toa-ckt check</code>) add repeatable <code>--rnl-path DIR</code> for read-only pass-through of external RNL symbol packages, and <code>W_TPL_MC_SPICE</code> emits an early non-blocking warning on SPICE Monte Carlo test plans. The TOA 0.3 standard is unchanged.": "五处检查与定稿入口（<code>toa seal</code>、<code>toa verify --types</code>、<code>toa check --types</code>、<code>toa-ifc check</code> 与 <code>toa-ckt check</code>）新增可重复的 <code>--rnl-path DIR</code>，用于只读透传外部 RNL 符号包；<code>W_TPL_MC_SPICE</code> 则对 SPICE Monte Carlo 测试计划提前发出非阻断告警。TOA 0.3 标准不变。",
-  "Release v0.3.3": "v0.3.3 发布页"
+  "Release v0.3.3": "v0.3.3 发布页",
+  "TOA Viewer 0.1.0 released": "TOA Viewer 0.1.0 正式发布",
+  "TOA Viewer 0.1.0 ships native desktop apps for Windows, Linux, and macOS, a static Linux loopback viewer for older Linux and remote EDA servers, and an online WebAssembly viewer at <code>/viewer/</code>—offering hierarchy, interface, and list views, four-part verification, object file preview, and one-click RNL Format 3 and Laylark envelope handoff.": "TOA Viewer 0.1.0 正式发布，提供 Windows、Linux 与 macOS 原生桌面版、面向旧版 Linux 与远程 EDA 服务器的静态 Linux 本地回环版，以及位于 <code>/viewer/</code> 的在线 WebAssembly 查看器，支持层级、接口与清单三视角、四类核验、对象文件预览，以及 RNL Format 3 与 Laylark 封套一键导出与交接。",
+  "Release viewer-v0.1.0": "viewer-v0.1.0 发布页"
 }

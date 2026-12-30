@@ -1,14 +1,16 @@
 <!doctype html>
-<!-- The page of the reference tool, toa 0.3.3, and its nine type tools. Commands, options, and
-     exit codes match skills/toa/references/commands.md and `toa --help`. Section numbers link to
-     the TOA 0.3 standard. Keep ids #timestamps (linked from Gazettoa) and #options (linked from
-     agents.html). The same conventions as index.html. -->
+<!-- The tools page: TOA Viewer 0.1.0 (online WebAssembly viewer, native desktop apps, and static
+     Linux local loopback viewer), the reference tool toa 0.3.3 and its nine type tools, and
+     toa-virtuoso 0.1.1. Commands, options, and exit codes match skills/toa/references/commands.md
+     and `toa --help`. Section numbers link to the TOA 0.3 standard. Keep ids #install, #build,
+     #git, #library, #timestamps (linked from Gazettoa), #commands, #type-tools, #options (linked
+     from agents.html), and #virtuoso. The same conventions as index.html. -->
 <html lang="{{html_lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><en>toa CLI</en> · {{full_name}}</title>
-<meta name="description" content="<en>Download, build, and use toa 0.3.3 and its type tools, the reference CLI for TOA 0.3.</en>">
+<title><en>TOA tools</en> · {{full_name}}</title>
+<meta name="description" content="<en>Inspect TOA 0.3 objects with TOA Viewer 0.1.0 (in your browser, on desktop, or on a local server) and download, build, and use the toa 0.3.3 CLI and its nine type tools.</en>">
 {{fonts}}
 <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
@@ -28,6 +30,7 @@
       <a href="index.html">{{intro}}</a>
       <a href="{{href_spec}}">{{spec}}</a>
       <a class="on" href="tools.html" aria-current="page">{{tools}}</a>
+      <a href="../viewer/" target="_blank" rel="noopener">{{viewer}}</a>
       <a href="agents.html">{{agents}}</a>
       <a href="https://true-openaccess.github.io/gazettoa/">{{gazettoa}}</a>
       <a href="https://github.com/true-openaccess/toa">{{github}}</a>
@@ -48,15 +51,17 @@
       <div class="card-head"><h3>{{on_this_page}}</h3></div>
       <div class="card-body">
         <ol>
-          <li><a href="#install"><span class="n">1</span><en>Download and install</en></a></li>
-          <li><a href="#build"><span class="n">2</span><en>Build from source</en></a></li>
-          <li><a href="#git"><span class="n">3</span><en>Git integration</en></a></li>
-          <li><a href="#library"><span class="n">4</span><en>Publishing a library</en></a></li>
-          <li><a href="#timestamps"><span class="n">5</span><en>Timestamping objects (suggested)</en></a></li>
-          <li><a href="#commands"><span class="n">6</span><en>Core commands</en></a></li>
-          <li><a href="#type-tools"><span class="n">7</span><en>Type tools</en></a></li>
-          <li><a href="#options"><span class="n">8</span><en>Options and exit codes</en></a></li>
-          <li><a href="#virtuoso"><span class="n">9</span><en>Companion tool: <code>toa-virtuoso</code></en></a></li>
+          <li><a href="#viewer"><span class="n">1</span><en>TOA Viewer 0.1.0</en></a></li>
+          <li><a href="#viewer-downloads"><span class="n">2</span><en>Download TOA Viewer</en></a></li>
+          <li><a href="#install"><span class="n">3</span><en>Download <code>toa</code> CLI</en></a></li>
+          <li><a href="#build"><span class="n">4</span><en>Build <code>toa</code> from source</en></a></li>
+          <li><a href="#git"><span class="n">5</span><en>Git integration</en></a></li>
+          <li><a href="#library"><span class="n">6</span><en>Publishing a library</en></a></li>
+          <li><a href="#timestamps"><span class="n">7</span><en>Timestamping objects (suggested)</en></a></li>
+          <li><a href="#commands"><span class="n">8</span><en>Core commands</en></a></li>
+          <li><a href="#type-tools"><span class="n">9</span><en>Type tools</en></a></li>
+          <li><a href="#options"><span class="n">10</span><en>Options and exit codes</en></a></li>
+          <li><a href="#virtuoso"><span class="n">11</span><en>Companion tool: <code>toa-virtuoso</code></en></a></li>
         </ol>
       </div>
     </nav>
@@ -64,19 +69,101 @@
     <div class="doc-main">
       <div class="card doc-head">
         <div class="card-body">
-          <div class="kicker" style="margin:0"><en>Reference tool</en></div>
-          <h1><en><code>toa</code> CLI</en></h1>
-          <p><en>Core <code>toa</code> binary and nine type tools (<code>toa-ifc</code> … <code>toa-lay</code>) for Windows, Linux, and macOS implementing TOA 0.3. Organizes, verifies, seals, fetches, checks, and assembles objects without running simulations. MIT-licensed.</en></p>
+          <div class="kicker" style="margin:0"><en>Tools</en></div>
+          <h1><en>TOA Viewer &amp; <code>toa</code> CLI</en></h1>
+          <p><en>Inspect TOA 0.3 objects and their connected graph with TOA Viewer 0.1.0—in your browser, as a native desktop app, or over a static local server—and organize, verify, seal, fetch, check, and assemble objects with the <code>toa</code> 0.3.3 CLI and its nine type tools (<code>toa-ifc</code> … <code>toa-lay</code>). MIT-licensed.</en></p>
           <div class="rev">
-            <span class="pill ok">v0.3.3</span>
-            <span class="mono">toa 0.3.3 (TOA 0.3)</span>
-            <a class="btn small primary" href="https://github.com/true-openaccess/toa/releases/tag/v0.3.3"><en>Download v0.3.3</en></a>
+            <span class="pill ok">TOA Viewer 0.1.0</span>
+            <span class="pill ok">toa 0.3.3</span>
+            <span class="mono">TOA 0.3</span>
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="../viewer/" target="_blank" rel="noopener"><en>Open online viewer</en></a>
+            <a class="btn" href="#viewer-downloads"><en>Download TOA Viewer 0.1.0</en></a>
+            <a class="btn" href="#install"><en>Download <code>toa</code> 0.3.3 CLI</en></a>
           </div>
         </div>
       </div>
 
-      <article class="card prose">
-        <h2 id="install"><span class="sec">1</span><en>Download and install</en></h2>
+      <article class="card">
+        <div class="card-head">
+          <h3>TOA Viewer 0.1.0</h3>
+          <span class="tag mono">viewer-v0.1.0 · TOA 0.3</span>
+        </div>
+        <div class="prose">
+          <h2 id="viewer"><span class="sec">1</span><en>TOA Viewer 0.1.0</en></h2>
+          <p><en>An object-centered workbench for browsing and checking TOA 0.3 designs locally—available as an instant WebAssembly web app, native desktop apps for Windows, Linux, and macOS, and a static Linux local loopback viewer. MIT-licensed.</en></p>
+
+          <ul class="vgrid">
+            <li>
+              <b><en>Object &amp; connected graph</en></b>
+              <p><en>Centers on a single TOA object and its connected graph across <code>dependencies</code>, <code>references</code>, and <code>base</code> lineage, with predecessor stacks, pinned roots, and reverse/forward impact trees.</en></p>
+            </li>
+            <li>
+              <b><en>Three navigation views</en></b>
+              <p><en>Switch between Hierarchy (<code>Children</code> / <code>All</code> / <code>Related</code>), Interface, and List views, with full catalog search, duplicate indicators, and type/group/source organization.</en></p>
+            </li>
+            <li>
+              <b><en>Four checks &amp; file preview</en></b>
+              <p><en>Reports manifest, structure, type, and tree-hash checks separately alongside external-file reconciliation, read-only object file preview, and opening trusted regular files in the OS default application.</en></p>
+            </li>
+            <li>
+              <b><en>RNL &amp; Laylark export and handoff</en></b>
+              <p><en>One-click export or direct local/online handoff for RNL Format 3 (<code>library.rnl.json</code>) and Laylark workspace envelopes (<code>laylark.workspace_envelope</code> 0.1), with English/Chinese UI, light/dark themes, and <code>File / View / Help</code> menus.</en></p>
+            </li>
+          </ul>
+
+          <div class="viewer-cta">
+            <div class="meta">
+              <b><en>Online WebAssembly viewer — nothing to install</en></b>
+              <span class="mono">https://true-openaccess.github.io/toa/viewer/</span>
+            </div>
+            <a class="btn primary" href="../viewer/" target="_blank" rel="noopener"><en>Open online viewer</en></a>
+          </div>
+          <p><en>The web viewer runs completely locally in your browser using WebAssembly: local folders and files are never uploaded, and the official TOA example is preloaded so you can explore immediately. Append <code>?embed=1</code> (<code>https://true-openaccess.github.io/toa/viewer/?embed=1</code>) for a menu-free embedded view.</en></p>
+
+          <h2 id="viewer-downloads"><span class="sec">2</span><en>Download TOA Viewer 0.1.0</en></h2>
+          <p><en>Desktop installers, portable binaries, and the static Linux local loopback viewer are published on <a href="https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.0">GitHub Releases (<code>viewer-v0.1.0</code>)</a> (release page and notes). TOA Viewer is released separately so <code>toa</code> CLI remains the repository's Latest release.</en></p>
+          <div class="scroll wide">
+            <table class="dl">
+              <thead><tr><th><en>Platform</en></th><th><en>Package</en></th><th><en>Notes</en></th></tr></thead>
+              <tbody>
+                <tr><td><en>Windows x64 · Installer</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-windows-x64-setup.exe">TOA-Viewer-0.1.0-windows-x64-setup.exe</a></td><td><en>Current-user NSIS installer.</en></td></tr>
+                <tr><td><en>Windows x64 · MSI</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-windows-x64.msi">TOA-Viewer-0.1.0-windows-x64.msi</a></td><td><en>Machine-wide Windows Installer package.</en></td></tr>
+                <tr><td><en>Windows x64 · Portable</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-windows-x64.exe">TOA-Viewer-0.1.0-windows-x64.exe</a></td><td><en>Single-file portable executable, nothing to install.</en></td></tr>
+                <tr><td><en>Linux x86_64 · AppImage</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-linux-x86_64.AppImage">TOA-Viewer-0.1.0-linux-x86_64.AppImage</a></td><td><en>Ubuntu 22.04+; pass <code>--appimage-extract-and-run</code> when FUSE is unavailable.</en></td></tr>
+                <tr><td><en>Linux x86_64 · Debian</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-linux-x86_64.deb">TOA-Viewer-0.1.0-linux-x86_64.deb</a></td><td><en>Ubuntu 22.04+ Debian package.</en></td></tr>
+                <tr><td><en>Linux x86_64 · Local viewer</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/toa-viewer-local-0.1.0-linux-x86_64.tar.gz">toa-viewer-local-0.1.0-linux-x86_64.tar.gz</a></td><td><en>Static musl local loopback viewer on <code>127.0.0.1</code> for CentOS 7, RHEL 8/9, older Linux, and remote EDA servers.</en></td></tr>
+                <tr><td><en>macOS · Apple Silicon</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-macos-arm64.dmg">TOA-Viewer-0.1.0-macos-arm64.dmg</a></td><td><en>Ad-hoc signed; if Gatekeeper blocks it, run <code>xattr -dr com.apple.quarantine "/Applications/TOA Viewer.app"</code>.</en></td></tr>
+                <tr><td><en>macOS · Intel</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/TOA-Viewer-0.1.0-macos-x86_64.dmg">TOA-Viewer-0.1.0-macos-x86_64.dmg</a></td><td><en>For Intel Macs; install the same way.</en></td></tr>
+                <tr><td><en>Checksums</en></td><td><a href="https://github.com/true-openaccess/toa/releases/download/viewer-v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a></td><td><en>SHA-256 checksums for all eight packages above.</en></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="viewer-source"><en>Run TOA Viewer from source</en></h3>
+          <p><en>From the root of a checkout of <a href="https://github.com/true-openaccess/toa"><code>true-openaccess/toa</code></a>:</en></p>
+<pre><code><en># Desktop app (Tauri 2; add -- --serve for loopback mode)</en>
+cargo run --manifest-path apps/desktop/Cargo.toml -- examples/official
+<en># Static Linux / local loopback viewer on 127.0.0.1</en>
+cargo run --release -p toa-viewer-local -- examples/official
+<en># WebAssembly static site (Node 22+ and wasm32 targets; writes apps/web/dist/)</en>
+rustup target add wasm32-unknown-unknown wasm32-wasip1 &amp;&amp; node apps/web/build.mjs</code></pre>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3><en><code>toa</code> 0.3.3 CLI &amp; <code>toa-virtuoso</code> 0.1.1</en></h3>
+          <span class="tag mono">v0.3.3 · TOA 0.3</span>
+        </div>
+        <div class="prose">
+        <h2 id="install"><span class="sec">3</span><en>Download <code>toa</code> CLI</en></h2>
+        <div class="rev" style="margin:8px 0 12px">
+          <span class="pill ok">v0.3.3</span>
+          <span class="mono">toa 0.3.3 (TOA 0.3)</span>
+          <a class="btn small primary" href="https://github.com/true-openaccess/toa/releases/tag/v0.3.3"><en>Download v0.3.3</en></a>
+        </div>
         <p><en>Prebuilt archives are published on <a href="https://github.com/true-openaccess/toa/releases/tag/v0.3.3">GitHub Releases (<code>v0.3.3</code>)</a>. Each archive contains <code>toa</code>, all nine type tools (<code>toa-ifc</code>, <code>toa-ckt</code>, <code>toa-tbn</code>, <code>toa-tpl</code>, <code>toa-evd</code>, <code>toa-adp</code>, <code>toa-doc</code>, <code>toa-lib</code>, <code>toa-lay</code>), <code>LICENSE</code>, <code>README.md</code>, <code>CHANGELOG.md</code>, and <code>THIRD-PARTY-LICENSES.txt</code>.</en></p>
         <table>
           <thead><tr><th><en>Platform</en></th><th><en>Archive</en></th></tr></thead>
@@ -96,7 +183,7 @@ toa-adp 0.3.3 (TOA 0.3): /usr/local/bin/toa-adp
 toa-ckt 0.3.3 (TOA 0.3): /usr/local/bin/toa-ckt
 …</code></pre>
 
-        <h2 id="build"><span class="sec">2</span><en>Build from source</en></h2>
+        <h2 id="build"><span class="sec">4</span><en>Build <code>toa</code> from source</en></h2>
         <p><en>Requires Rust 1.89 or later and cargo (install via <a href="https://rustup.rs">rustup</a>):</en></p>
 <pre><code>git clone https://github.com/true-openaccess/toa.git
 cd toa
@@ -104,7 +191,7 @@ cargo build --release --locked -p toa-cli</code></pre>
         <p><en>This builds <code>toa</code> and all nine <code>toa-&lt;prefix&gt;</code> executables in <code>target/release/</code> (with <code>.exe</code> on Windows). Or install all ten binaries to Cargo's bin directory:</en></p>
 <pre><code>cargo install --path crates/toa-cli --locked</code></pre>
 
-        <h2 id="git"><span class="sec">3</span><en>Git integration</en></h2>
+        <h2 id="git"><span class="sec">5</span><en>Git integration</en></h2>
         <p><en>TOA objects do not depend on git: <code>toa</code> computes git-compatible tree hashes itself, and local objects can live in any directory. Inside <code>toa</code>, git is used only for two things: verifying the second-pass hash when sealing or freezing inside a git repository (requires installed git 2.24+), and downloading objects or lists from repository addresses (system git 2.29+ or built-in git). Committing, branching, and pushing are always done directly with <code>git</code>.</en></p>
         <table>
           <thead><tr><th><code>--git=</code></th><th><en>Behavior</en></th></tr></thead>
@@ -115,7 +202,7 @@ cargo build --release --locked -p toa-cli</code></pre>
           </tbody>
         </table>
 
-        <h2 id="library"><span class="sec">4</span><en>Publishing a library</en></h2>
+        <h2 id="library"><span class="sec">6</span><en>Publishing a library</en></h2>
         <p><en>Public libraries are git repositories storing objects and <code>library.source.jsonl</code> on the publication branch (default: <code>main</code>). Place a root <code>.gitattributes</code> to preserve exact bytes—otherwise library checks fail with <code>E_LIB_ATTRIBUTES</code>:</en></p>
 <pre><code>* -text</code></pre>
         <p><en>Publishing updates from a library checkout (<code>toa</code> never commits or pushes):</en></p>
@@ -129,7 +216,7 @@ toa check ../check --base ../published --types                     <en># verify 
 git push</code></pre>
         <p><en>Use <code>--rules FILE</code> with <code>toa check</code> to apply a platform's stricter rules table, and run <code>tests/ci/library-ci.sh</code> in CI to check repository-side rules (first-parent chain, SHA-1 format, git tree hashes) alongside <code>toa check</code>.</en></p>
 
-        <h2 id="timestamps"><span class="sec">5</span><en>Timestamping objects (suggested)</en></h2>
+        <h2 id="timestamps"><span class="sec">7</span><en>Timestamping objects (suggested)</en></h2>
         <p><en>A timestamp proof shows that an object name existed by some time, which helps show who published first. Only a hash is sent out, so an object can be stamped before it is public. <code>toa</code> makes no proofs; we suggest OpenTimestamps and its client <code>ots</code> (<code>pip3 install opentimestamps-client</code>), used outside the library:</en></p>
 <pre><code>n=ckt_2aed8d24c82b6fba5ae70c1569b84b42f3bc342e
 s=my-library/$n.stamps
@@ -148,7 +235,7 @@ ots verify -f name "$s/20261201-btc.ots"</code></pre>
         <p><en>It costs nothing and needs no sign-up. A proof is complete after a few hours, once the hash is in a Bitcoin block, and the time it shows is precise to a few hours. To check it, use <code>ots verify</code>, which reads the block from a Bitcoin Core node of your own (a pruned node is enough), or the in-browser verifier at <a href="https://opentimestamps.org">opentimestamps.org</a>, trusting that site. A proof shows only that the name existed by then, not who made the object.</en></p>
         <p><en>Other proofs work too, such as an RFC 3161 time-stamp token: the standard does not restrict what the stamps directory holds</en> (<a class="ref" href="{{href_spec}}#4.3">4.3</a>).</p>
 
-        <h2 id="commands"><span class="sec">6</span><en>Core commands</en></h2>
+        <h2 id="commands"><span class="sec">8</span><en>Core commands</en></h2>
         <p><en>The nine core commands match <code>toa --help</code>; numbers link to <a href="{{href_spec}}">standard</a> sections. <code>toa</code> keeps no cache, config file, or remembered state.</en></p>
 
         <h3><en>Objects and drafts</en></h3>
@@ -174,7 +261,7 @@ ots verify -f name "$s/20261201-btc.ots"</code></pre>
           </tbody>
         </table>
 
-        <h2 id="type-tools"><span class="sec">7</span><en>Type tools</en></h2>
+        <h2 id="type-tools"><span class="sec">9</span><en>Type tools</en></h2>
         <p><en>Each standard type has a companion executable: <code>toa-ifc</code>, <code>toa-ckt</code>, <code>toa-tbn</code>, <code>toa-tpl</code>, <code>toa-evd</code>, <code>toa-adp</code>, <code>toa-doc</code>, <code>toa-lib</code>, and <code>toa-lay</code>. Run them directly or via <code>toa &lt;prefix&gt; ...</code> (for example, <code>toa ckt check X</code>). None of them runs simulations, layout generators, or analysis scripts; assembly writes a handoff file <code>toa-run.json</code> for the user or agent running the downstream tool.</en></p>
         <table class="cmds">
           <tbody>
@@ -195,7 +282,7 @@ ots verify -f name "$s/20261201-btc.ots"</code></pre>
           </tbody>
         </table>
 
-        <h2 id="options"><span class="sec">8</span><en>Options and exit codes</en></h2>
+        <h2 id="options"><span class="sec">10</span><en>Options and exit codes</en></h2>
         <p><en>Global options apply to <code>toa</code> and every type tool, before or after the subcommand. Short options can be combined (<code>-drc</code>) and keep the same meaning everywhere.</en></p>
         <table>
           <thead><tr><th><en>Option</en></th><th><en>Meaning</en></th></tr></thead>
@@ -237,7 +324,7 @@ ots verify -f name "$s/20261201-btc.ots"</code></pre>
           </tbody>
         </table>
 
-        <h2 id="virtuoso"><span class="sec">9</span><en>Companion tool: <code>toa-virtuoso</code></en></h2>
+        <h2 id="virtuoso"><span class="sec">11</span><en>Companion tool: <code>toa-virtuoso</code></en></h2>
         <p><en><code>toa-virtuoso</code> turns designs made in Cadence Virtuoso into TOA 0.2 drafts. It reads offline exports copied from a Virtuoso host: schematics exported by <a href="https://github.com/rich-netlist/rnl-virtuoso"><code>rnl-virtuoso</code></a> (Spectre netlists with RNL 0.4 drawings), Maestro views, and their nominal ADE netlists. It writes drafts into a library, a local git repository; <code>toa seal</code> then makes them objects. It does not launch Virtuoso, run simulations, seal, commit, or push, and it never copies foundry or PDK files into objects: devices are declared through element-definition files referenced by <code>dependencies.file</code>. MIT-licensed; released separately from <code>toa</code>.</en></p>
         <div class="rev">
           <span class="pill ok">v0.1.1</span>
@@ -255,6 +342,7 @@ ots verify -f name "$s/20261201-btc.ots"</code></pre>
           </tbody>
         </table>
         <p><en>A typical round: export on the Virtuoso host, then <code>convert</code>, <code>maestro</code>, <code>next</code>, <code>lib</code>, and <code>check</code>; seal with <code>toa seal</code> and publish with <code>toa source --publish</code>. Archives for the same five platforms as <code>toa</code> are on <a href="https://github.com/true-openaccess/toa-virtuoso/releases/tag/v0.1.1">GitHub Releases (<code>v0.1.1</code>)</a>, with <code>SHA256SUMS</code>. It needs <code>toa</code> 0.2 and git 2.24+ for sealing; <code>rnl</code> is optional, as for <code>toa</code>. Exit codes are <code>0</code> done, <code>1</code> problems found, <code>2</code> usage error.</en></p>
+        </div>
       </article>
     </div>
   </div>
@@ -266,6 +354,7 @@ ots verify -f name "$s/20261201-btc.ots"</code></pre>
     <nav aria-label="<en>Footer</en>">
       <a href="{{href_spec}}">{{spec}}</a>
       <a href="tools.html">{{tools}}</a>
+      <a href="../viewer/" target="_blank" rel="noopener">{{viewer}}</a>
       <a href="agents.html">{{agents}}</a>
       <a href="../llms.txt">llms.txt</a>
       <a href="timeline.html">{{timeline_nav}}</a>

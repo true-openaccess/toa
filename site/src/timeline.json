@@ -118,6 +118,14 @@
       "text": "<en>Five check and seal entry points (<code>toa seal</code>, <code>toa verify --types</code>, <code>toa check --types</code>, <code>toa-ifc check</code>, and <code>toa-ckt check</code>) add repeatable <code>--rnl-path DIR</code> for read-only pass-through of external RNL symbol packages, and <code>W_TPL_MC_SPICE</code> emits an early non-blocking warning on SPICE Monte Carlo test plans. The TOA 0.3 standard is unchanged.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.3",
       "link": "<en>Release v0.3.3</en>"
+    },
+    {
+      "id": "toa-viewer-0.1.0",
+      "date": "2026-12-30",
+      "title": "<en>TOA Viewer 0.1.0 released</en>",
+      "text": "<en>TOA Viewer 0.1.0 ships native desktop apps for Windows, Linux, and macOS, a static Linux loopback viewer for older Linux and remote EDA servers, and an online WebAssembly viewer at <code>/viewer/</code>—offering hierarchy, interface, and list views, four-part verification, object file preview, and one-click RNL Format 3 and Laylark envelope handoff.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.0",
+      "link": "<en>Release viewer-v0.1.0</en>"
     }
   ]
 }

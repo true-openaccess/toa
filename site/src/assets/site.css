@@ -176,6 +176,7 @@ footer .foot-note{margin-top:4px;font-size:var(--fs-1);color:var(--faint)}
 .doc-main{display:flex;flex-direction:column;gap:16px;min-width:0}
 .doc-head .card-body{gap:12px;padding:20px 22px}
 .doc-head h1{font-size:28px}
+.doc-head .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
 .rev{font-size:var(--fs-2);color:var(--muted);display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center}
 .downloads{display:flex;gap:8px;flex-wrap:wrap}
 .downloads .size{color:var(--faint);font-weight:400}
@@ -415,7 +416,23 @@ ul.downloads{list-style:none;margin:0;padding:0}
 /* a table of commands: the usage, then what it does */
 .prose td:first-child code{white-space:nowrap}
 .prose div.scroll{overflow-x:auto;margin:12px 0}
+.prose div.scroll.wide{max-width:none}
 .prose div.scroll table{display:table;width:100%;margin:0}
+.prose .vgrid{list-style:none;padding-left:0;margin:14px 0;max-width:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.prose .vgrid li{margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--sunken)}
+.prose .vgrid b{display:block;margin-bottom:4px;font-size:var(--fs-2);color:var(--ink)}
+.prose .vgrid p{margin:0;font-size:var(--fs-2);color:var(--muted)}
+.prose .viewer-cta{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin:14px 0;max-width:none;padding:14px 16px;border:1px solid var(--accent);border-radius:var(--r);background:var(--accent-soft)}
+.prose .viewer-cta .meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.prose .viewer-cta b{font-size:var(--fs-3);color:var(--ink)}
+.prose .viewer-cta .mono{font-size:var(--fs-1);color:var(--muted);overflow-wrap:anywhere}
+.prose table.dl td{font-size:var(--fs-2)}
+.prose table.dl td:first-child{white-space:nowrap;font-weight:500}
+.prose table.dl td:nth-child(2) a{font-family:var(--mono);font-size:var(--fs-1);font-weight:500;overflow-wrap:anywhere}
+@media (max-width:760px){
+  .prose .vgrid{grid-template-columns:1fr}
+  .prose table.dl td:first-child{white-space:normal}
+}
 .prose table.cmds td:first-child{width:44%}
 .prose table.cmds td:first-child code{background:none;border:0;padding:0;font-size:var(--fs-1);white-space:normal;overflow-wrap:anywhere}
 .prose table.cmds td:first-child .pill{margin-left:4px}
