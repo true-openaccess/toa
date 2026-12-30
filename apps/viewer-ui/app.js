@@ -9,7 +9,8 @@ import { initial, index, lenses, select, switchView, toggle } from "./model.js"
 import { renderTree } from "./tree.js"
 import { details } from "./details.js"
 
-const VIEWER_VERSION = "0.1.1"
+const panel = platform === "panel"
+const VIEWER_VERSION = "0.1.2"
 const $ = (s) => document.querySelector(s),
   body = document.body
 const embed = new URLSearchParams(location.search).get("embed") === "1"
@@ -29,7 +30,42 @@ let theme = "system",
   loaded = false
 const mac = /Mac/.test(navigator.platform)
 const nativeKeys = platform === "desktop" && !/Win/.test(navigator.platform)
-const pageMenu = platform === "desktop" || embed ? null : menubar($("#menubar"), command, mac)
+const pageMenu = platform === "desktop" || embed || panel ? null : menubar($("#menubar"), command, mac)
+body.classList.toggle("panel", panel)
+let agent, connection, report, ready = false, notifying = false
+
+function health() {
+  return { ready, busy: !!shell.nativeBusy || body.hasAttribute("aria-busy"), loaded }
+}
+function changed() {
+  if (!agent || notifying) return
+  notifying = true
+  queueMicrotask(() => {
+    notifying = false
+    agent.changed()
+    if (connection) report?.()
+  })
+}
+function status() {
+  const footer = $("#status")
+  footer.hidden = platform === "web"
+  if (panel) {
+    footer.innerHTML = "<span>" + t("panel") + " · r" + shell.revision() + "</span>" +
+      btn("drawer", "☰", "", "", t("sidebar")) +
+      btn("panel-lang", lang === "en" ? "中文" : "English") +
+      btn("panel-theme", t(theme === "dark" ? "light" : "dark"))
+  } else if (platform === "desktop") {
+    footer.innerHTML = "<span>TOA Viewer " + VIEWER_VERSION + "</span>" +
+      btn("connect-agent", connection ? "Agent: " + connection.port : t("connectAgent"), "", connection ? "connected" : "")
+  }
+}
+async function bridge(action = "status") {
+  const { manageAgent } = await import("./bridge-ui.js")
+  connection = await shell.bridge(action)
+  status()
+  manageAgent(connection, popup, bridge, error)
+  changed()
+}
 function sidebarShown() {
   return narrow.matches ? body.classList.contains("drawer") : !body.classList.contains("sidebar-hidden")
 }
@@ -40,6 +76,7 @@ function syncMenu() {
   plan = menuPlan({ s, by, platform, mac, embed, loaded, graph, theme, sidebar: sidebarShown() })
   pageMenu?.(plan)
   shell.updateMenu?.(plan, document.title).catch(error)
+  changed()
 }
 let checking
 async function updates() {
@@ -70,6 +107,8 @@ function command(id) {
   if (dialog.open) dialog.close()
   const [action, value] = id.split(":")
   switch (action) {
+    case "connect-agent":
+      return bridge().catch(error)
     case "appAbout":
     case "about":
       return about()
@@ -143,6 +182,7 @@ function options(values, current) {
 function render() {
   document.documentElement.lang = lang
   body.dataset.theme = theme
+  status()
   $("#splitter").title = t("resizeSidebar")
   $("#splitter").setAttribute("aria-label", t("resizeSidebar"))
   const n = by.get(s.focus)
@@ -207,6 +247,7 @@ function render() {
   $("#inspector").innerHTML = details(by, n, platform, graph)
 }
 function nav() {
+  changed()
   tree = renderTree(by, s)
   const scope =
     s.lens === "hierarchy" && !s.query
@@ -290,16 +331,30 @@ function menu() {
       "</pre>",
   )
 }
-async function reload(action = "snapshot", files) {
+async function reload(action = "snapshot", files, remote = false) {
   const current = ++epoch
   body.setAttribute("aria-busy", "true")
   try {
-    const snap = await shell.request({ action, files })
+    const snap = await shell.request(action === "load_path" ? { action, path: files } : { action, files })
     if (!snap || current !== epoch) return
     by = index(snap)
+    // The first render does not wait for an optional repository history scan.
+    if (platform === "desktop" && action === "snapshot" && snap.loaded) {
+      const library = by
+      shell.request({ action: "git_times" }).then((times) => {
+        if (by !== library || !Object.keys(times).length) return
+        for (const [id, stamp] of Object.entries(times)) if (by.has(id)) by.get(id).git = stamp
+        render()
+      }).catch(() => {})
+    }
     warnings = snap.warnings
-    loaded = platform !== "desktop" || !!snap.loaded
-    if (action === "reload" && by.has(s.focus)) {
+    loaded = panel ? !!shell.revision() : platform !== "desktop" || !!snap.loaded
+    if (panel) {
+      const prefs = shell.preferences()
+      if (prefs.theme) theme = prefs.theme
+      if (prefs.lang) language(prefs.lang)
+    }
+    if ((action === "reload" || panel) && by.has(s.focus)) {
       s.cursor = s.history.slice(0, s.cursor + 1).filter((id) => by.has(id)).length - 1
       s.history = s.history.filter((id) => by.has(id))
       s.recent = s.recent.filter((id) => by.has(id))
@@ -326,6 +381,7 @@ async function reload(action = "snapshot", files) {
     render()
   } catch (e) {
     render()
+    if (remote) throw e
     error(e)
   } finally {
     if (epoch === current) body.removeAttribute("aria-busy")
@@ -371,6 +427,9 @@ async function perform(a, v = "", b) {
     syncMenu()
     return
   }
+  if (a === "connect-agent") return bridge()
+  if (a === "panel-lang") return applyOption("language", lang === "en" ? "zh" : "en")
+  if (a === "panel-theme") return applyOption("theme", theme === "dark" ? "light" : "dark")
   if (a === "options") return menu()
   if (a === "folder" && pick) return pick()
   if (["folder", "list", "example", "reload"].includes(a)) return reload(a)
@@ -443,9 +502,9 @@ async function perform(a, v = "", b) {
         "<h3>" +
           esc(v) +
           "</h3>" +
-          (platform !== "web" ? btn("open_file", t("openFile"), v) : "") +
+          (platform === "desktop" ? btn("open_file", t("openFile"), v) : "") +
           "<pre>" +
-          esc(r.text ?? t("binary")) +
+          esc(r.text ?? r.message ?? t("binary")) +
           "</pre>" +
           (r.truncated ? t("truncated") : ""),
       )
@@ -459,7 +518,44 @@ narrow.addEventListener("change", () => {
   body.classList.remove("drawer")
   render()
 })
+const agentModule = platform === "desktop" || panel ? import("./agent.js") : null
 pick = await shell.init?.(reload, command)
 syncMenu()
 $("#startup-status").textContent = t("loadingLibrary")
 await reload()
+
+if (agentModule) {
+  const { createAgent } = await agentModule
+  agent = createAgent({
+    platform, version: VIEWER_VERSION, health, render, locate, setSidebar, sidebar: sidebarShown,
+    get s() { return s },
+    get by() { return by },
+    get theme() { return theme },
+    set theme(value) { theme = value },
+    get lang() { return lang },
+    set lang(value) { language(value) },
+    get graph() { return graph },
+    set graph(value) { graph = value },
+    revision: () => shell.revision?.() ?? epoch,
+    read: (id, file) => shell.request({ action: "file", id, file }),
+    reload: () => reload("reload", undefined, true),
+    open: (path) => reload("load_path", path, true),
+    request: shell.request,
+    dismiss: () => { if (dialog.open) dialog.close() },
+  })
+  Object.defineProperty(window, "toaViewer", { value: agent.api })
+  if (panel) {
+    shell.listen(agent.api, () => reload("snapshot", undefined, true))
+  } else {
+    report = await shell.listen(agent.api, health)
+    try {
+      connection = await shell.bridge("attach")
+    } catch (e) {
+      error(e)
+    }
+    status()
+  }
+  ready = true
+  new MutationObserver(changed).observe(body, { attributes: true, attributeFilter: ["aria-busy"] })
+  changed()
+}

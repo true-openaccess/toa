@@ -1,7 +1,33 @@
 import { entries } from "../commands.js"
 const { core, event } = window.__TAURI__
 export const finishStartup = () => core.invoke("finish_startup")
-export const request = (q) => core.invoke("request", { q })
+export let nativeBusy = false
+let report
+export async function request(q) {
+  const picker = ["folder", "list", "export"].includes(q.action)
+  if (picker) {
+    nativeBusy = true
+    report?.()
+  }
+  try {
+    return await core.invoke("request", { q })
+  } finally {
+    if (picker) {
+      nativeBusy = false
+      report?.()
+    }
+  }
+}
+export const bridge = (action) => core.invoke("bridge", { action })
+export async function listen(api, health) {
+  report = () => core.invoke("agent_status", health())
+  await event.listen("agent-request", async ({ payload }) => {
+    const { id, command, args } = payload
+    const result = await api.run(command, args)
+    await core.invoke("agent_result", { id, result })
+  })
+  return report
+}
 
 let lastShape,
   lastTitle,

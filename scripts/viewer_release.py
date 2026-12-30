@@ -18,7 +18,6 @@ def validate(root, tag=None, require_notes=False):
     ui = (apps / "viewer-ui/app.js").read_text("utf-8")
     versions = {
         "desktop/tauri.conf.json": json.loads((desktop / "tauri.conf.json").read_bytes())["version"],
-        "local/Cargo.toml": tomllib.loads((apps / "local/Cargo.toml").read_text("utf-8"))["package"]["version"],
         "viewer-ui/app.js": re.findall(r'^const VIEWER_VERSION = "([^"]+)"$', ui, re.M),
     }
     for name, value in versions.items():

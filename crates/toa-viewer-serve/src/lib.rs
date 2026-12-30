@@ -1,7 +1,10 @@
-//! Native, read-only adapter. Routes never accept filesystem paths.
+//! Native library adapter for the desktop viewer and offline panel.
+mod bridge;
+mod cli;
 mod http;
 mod launch;
-pub use http::serve;
+pub use bridge::Bridge;
+pub use cli::run_cli;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -20,6 +23,10 @@ use toa_repo::{
     fetch, fs,
 };
 use toa_viewer_core::{preview, External, Library, Match, Snapshot, Tree};
+
+pub fn valid_key(key: &str) -> bool {
+    (8..=128).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
 
 pub struct Viewer {
     pub snapshot: Snapshot,
@@ -53,7 +60,7 @@ fn scan(root: &Path, paths: &mut BTreeMap<String, PathBuf>) -> io::Result<()> {
 }
 
 // Read commit times in one pass, without spawning Git per object.
-fn commits(root: &Path) -> BTreeMap<String, u64> {
+pub fn commits(root: &Path) -> BTreeMap<String, u64> {
     let mut times = BTreeMap::new();
     let mut git = Command::new("git");
     #[cfg(windows)]
@@ -91,6 +98,15 @@ fn commits(root: &Path) -> BTreeMap<String, u64> {
 }
 impl Viewer {
     pub fn load(input: &Path) -> io::Result<Self> {
+        Self::load_inner(input, true)
+    }
+
+    /// Desktop startup fills in optional Git history after the first render.
+    pub fn load_without_git(input: &Path) -> io::Result<Self> {
+        Self::load_inner(input, false)
+    }
+
+    fn load_inner(input: &Path, include_git: bool) -> io::Result<Self> {
         let entry = std::path::absolute(input)?;
         let single = object(leaf(&entry));
         if single {
@@ -149,7 +165,7 @@ impl Viewer {
                 library.lines.push(Line::Object(row));
             }
         }
-        let times = commits(&root);
+        let times = if include_git { commits(&root) } else { BTreeMap::new() };
         for (id, path) in &paths {
             let c = fs::read_dir(path)?;
             let mtime = c
@@ -239,8 +255,7 @@ impl Viewer {
         self.project(&q, None)
     }
 
-    /// The native picker can suggest the in-place library root. No path
-    /// supplied by a webview or loopback request is accepted as a destination.
+    /// Base directory for the native picker, relative exports and Git history.
     pub fn export_directory(&self) -> &Path {
         &self.root
     }

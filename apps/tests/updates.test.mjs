@@ -71,5 +71,5 @@ test("About and update links match the desktop allowlist and both network polici
   assert.ok(!(app + native).includes(["true-openaccess", "org"].join(".")))
   const csp = JSON.parse(read("apps/desktop/tauri.conf.json")).app.security.csp
   assert.ok(csp.includes("connect-src ipc: http://ipc.localhost https://api.github.com;"))
-  assert.ok(read("crates/toa-viewer-serve/src/http.rs").includes("connect-src 'self' https://api.github.com;"))
+  assert.ok(read("crates/toa-viewer-serve/src/http.rs").includes("connect-src 'self'; worker-src 'self';"))
 })

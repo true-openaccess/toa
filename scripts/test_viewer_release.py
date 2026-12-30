@@ -15,7 +15,6 @@ class ReleaseTest(unittest.TestCase):
         self.notes = self.apps / "desktop/release-notes/1.2.3.md"
         self.files = {
             "desktop/Cargo.toml": '[package]\nversion = "1.2.3"\n',
-            "local/Cargo.toml": '[package]\nversion = "1.2.3"\n',
             "desktop/tauri.conf.json": '{"version":"1.2.3"}',
             "viewer-ui/app.js": 'const VIEWER_VERSION = "1.2.3"\n',
             "desktop/release-notes/1.2.3.md": "# TOA Viewer 1.2.3\n\nNotes\n",

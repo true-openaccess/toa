@@ -1,6 +1,6 @@
 export const platform = window.__TAURI__
   ? "desktop"
-  : document.querySelector('meta[name="toa-web"]')
-    ? "web"
-    : "local"
+  : new URLSearchParams(location.search).get("shell") === "panel"
+    ? "panel"
+    : "web"
 export const shell = await import("./shells/" + platform + ".js")

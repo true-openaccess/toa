@@ -29,7 +29,7 @@ function map(ctx) {
 }
 
 test("a single translated menu plan filters the three shells and embed", () => {
-  for (const platform of ["desktop", "local", "web"]) {
+  for (const platform of ["desktop", "web"]) {
     const ctx = context(platform)
     const items = map(ctx)
     assert.deepEqual(
@@ -39,7 +39,8 @@ test("a single translated menu plan filters the three shells and embed", () => {
     assert.deepEqual(menuPlan({ ...ctx, embed: true }), [])
     assert.equal(items.updates.text, "Check for Updates…")
     assert.deepEqual(items.help.items.slice(-3).map((e) => e.id || e.kind), ["updates", "separator", "about"])
-    assert.equal(!!items.folder, platform !== "local")
+    assert.ok(items.folder)
+    assert.equal(items["connect-agent"]?.agent, platform === "desktop" ? "person" : undefined)
     assert.equal(!!items.list, platform === "desktop")
     assert.equal(!!items.example, platform === "web")
     assert.equal(!!items.exit, platform === "desktop")
@@ -48,6 +49,7 @@ test("a single translated menu plan filters the three shells and embed", () => {
     assert.equal(items.openRnl.text.includes("Web"), platform === "web")
     assert.equal(items.openLay.text.includes("Web"), platform === "web")
   }
+  assert.deepEqual(menuPlan(context("panel")), [])
   const mac = { ...context("desktop"), mac: true }
   assert.equal(menuPlan(mac)[0].text, "TOA Viewer")
   assert.equal(map(mac).quit.shortcut, "Ctrl+Q")

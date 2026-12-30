@@ -64,7 +64,7 @@ jobs:
           Copy-Item "$built\bundle\nsis\TOA Viewer_$($env:VERSION)_x64-setup.exe" "$name-setup.exe"
           Copy-Item "$built\bundle\msi\TOA Viewer_$($env:VERSION)_x64_en-US.msi" "$name.msi"
           Copy-Item $exe "$name.exe"
-          node apps/tests/release-smoke.mjs "$name.exe" $env:VERSION desktop
+          node apps/tests/release-smoke.mjs "$name.exe" $env:VERSION
       - run: python scripts/viewer_release.py sums assets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -104,43 +104,12 @@ jobs:
           test "$(dpkg-deb -f "$name.deb" Version)" = "$VERSION"
           test "$(dpkg-deb -f "$name.deb" Architecture)" = amd64
           dpkg-deb -x "$name.deb" "$RUNNER_TEMP/deb"
-          node apps/tests/release-smoke.mjs "$RUNNER_TEMP/deb/usr/bin/toa-viewer" "$VERSION" desktop
-          node apps/tests/release-smoke.mjs "$name.AppImage" "$VERSION" desktop
+          node apps/tests/release-smoke.mjs "$RUNNER_TEMP/deb/usr/bin/toa-viewer" "$VERSION"
+          node apps/tests/release-smoke.mjs "$name.AppImage" "$VERSION"
           python3 scripts/viewer_release.py sums assets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: viewer-linux-x86_64
-          path: assets/
-          if-no-files-found: error
-
-  build-local-linux:
-    needs: validate
-    runs-on: ubuntu-24.04
-    env:
-      VERSION: ${{ needs.validate.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - name: Build and test the static local viewer
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools
-          rustup target add x86_64-unknown-linux-musl
-          cargo build --release --locked -p toa-viewer-local --target x86_64-unknown-linux-musl
-          mkdir assets
-          name="toa-viewer-local-$VERSION-linux-x86_64"
-          mkdir "$name"
-          cp target/x86_64-unknown-linux-musl/release/toa-viewer-local LICENSE "$name/"
-          cp apps/README.md "$name/README.md"
-          file "$name/toa-viewer-local" | grep -E 'statically linked|static-pie linked'
-          node apps/tests/release-smoke.mjs "$name/toa-viewer-local" "$VERSION" local
-          tar -czf "assets/$name.tar.gz" "$name"
-          python3 scripts/viewer_release.py sums assets
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: viewer-local-linux-x86_64
           path: assets/
           if-no-files-found: error
 
@@ -183,7 +152,7 @@ jobs:
           codesign --verify --deep --strict "$app"
           exe="$app/Contents/MacOS/toa-viewer"
           lipo "$exe" -verify_arch "$ARCH"
-          node apps/tests/release-smoke.mjs "$exe" "$VERSION" desktop
+          node apps/tests/release-smoke.mjs "$exe" "$VERSION"
           python3 scripts/viewer_release.py sums assets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -192,7 +161,7 @@ jobs:
           if-no-files-found: error
 
   assets:
-    needs: [validate, build-windows, build-linux, build-local-linux, build-macos]
+    needs: [validate, build-windows, build-linux, build-macos]
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.validate.outputs.version }}
@@ -202,10 +171,10 @@ jobs:
         with:
           pattern: viewer-*
           path: incoming
-      - name: Verify five manifests and the exact public filenames
+      - name: Verify four manifests and the exact public filenames
         run: |
           mkdir assets
-          for platform in windows-x64 linux-x86_64 local-linux-x86_64 macos-arm64 macos-x86_64; do
+          for platform in windows-x64 linux-x86_64 macos-arm64 macos-x86_64; do
             dir="incoming/viewer-$platform"
             (cd "$dir" && sha256sum --check --strict SHA256SUMS.txt)
             cp "$dir/SHA256SUMS.txt" "$RUNNER_TEMP/$platform.txt"
@@ -224,13 +193,12 @@ jobs:
             "$prefix-windows-x64.exe"
             "$prefix-linux-x86_64.AppImage"
             "$prefix-linux-x86_64.deb"
-            "toa-viewer-local-$VERSION-linux-x86_64.tar.gz"
             "$prefix-macos-arm64.dmg"
             "$prefix-macos-x86_64.dmg"
           )
           for file in "${expected[@]}"; do test -s "assets/$file"; done
           files=(assets/*)
-          test "${#files[@]}" -eq 8
+          test "${#files[@]}" -eq 7
           python3 scripts/viewer_release.py sums assets
           cd assets
           sha256sum --check SHA256SUMS.txt

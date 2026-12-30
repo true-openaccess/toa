@@ -1,6 +1,9 @@
-# TOA Viewer 0.1.1
+# TOA Viewer 0.1.2
 
-[Open online](https://true-openaccess.github.io/toa/viewer/) · [Download desktop or local builds](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.1)
+[Open online](https://true-openaccess.github.io/toa/viewer/) · [Download desktop builds](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.2)
+
+The desktop application, offline panel and agent bridge use the same
+`toa-viewer` executable on Windows, Linux and macOS.
 
 Run these commands from the root of the TOA distribution. Each application uses
 the same HTML, CSS and ES modules in [viewer-ui](viewer-ui/). The user interface
@@ -13,9 +16,8 @@ In a browser, press Alt or F10 to focus the menu, use the arrow keys to navigate
 Enter to select and Escape to close. Some browsers reserve shortcuts such as
 Ctrl+L. Use the corresponding menu item in that case.
 
-* **File** opens sources and offers exports for the selected object. On desktop
-  and in the local browser, **Reload** (F5) reads the current input from disk.
-  The local server stays bound to the original file or directory.
+* **File** opens sources and offers exports for the selected object.
+  On desktop, **Reload** (F5) reads the current input from disk.
 * **View** controls navigation, tree scope, sorting, theme and language.
   Ctrl+B toggles the sidebar or narrow-screen drawer. Ctrl+F opens it and
   selects the search text. Alt+Left and Alt+Right move through object history.
@@ -26,37 +28,142 @@ Ctrl+L. Use the corresponding menu item in that case.
   request. **Help** also lists load warnings and shortcuts. **About TOA Viewer** shows the
   application version, shell, standard and project links.
 
-## Local browser
-
-```sh
-cargo run --release -p toa-viewer-local -- examples/official
-```
-
-Pass one sealed object directory, draft, directory of objects or local
-`*.source.jsonl`. A directory scan skips hidden directories and links. A selected
-list loads its local object rows. A directory can also supply a
-`workspace.source.jsonl` or `library.source.jsonl`. Only personal workspace
-mappings participate in external file matching. Use trusted local workspaces:
-they can point at files outside their own directories. No sources are fetched.
-
-The server binds a random port on 127.0.0.1 and opens the system browser.
-The fragment is removed after the browser saves the key in session storage.
-Stop the server with Ctrl+C. For automation append `--ticket-file NEW_FILE`
-to write the private launch URL to a new file instead of launching the browser.
-Keep it private and delete it after use. The API accepts authenticated same-origin
-POSTs. File preview uses only a known object and a listed member, up to 128 KiB.
-
 ## Desktop
 
 ```sh
 cargo run --manifest-path apps/desktop/Cargo.toml -- examples/official
-cargo run --manifest-path apps/desktop/Cargo.toml -- --serve examples/official
 ```
 
 The separate Tauri 2 workspace needs the platform WebView and native build
 prerequisites. With no argument use the file or folder chooser, or drop a
-directory or list. The native window exchanges data over IPC. The second command
-runs the same loopback service as the local application.
+directory or source list. The native window exchanges data over IPC and
+starts with no listener.
+
+Both the desktop window and the panel accept a sealed object directory, draft,
+directory of objects or local `*.source.jsonl`. The input may be inside a
+hidden workspace. Scans skip hidden subdirectories and links. A directory can
+also supply a `workspace.source.jsonl` or `library.source.jsonl`. Only personal
+workspace mappings participate in external file matching. Use trusted local
+workspaces, since they can point outside their own directories. No sources
+are fetched.
+
+## Offline panel
+
+The same executable supports a browser panel without a running desktop
+window. From the repository root, try the following command with the built
+executable on PATH.
+
+```sh
+toa-viewer --panel-push --theme light --lang en examples/official
+```
+
+The default browser opens a private loopback URL with `?shell=panel`. The
+page strips the fragment and keeps the key in session storage. A service
+worker caches the interface, and IndexedDB holds the Rust snapshot and up
+to 12 MiB of UTF-8 member previews (128 KiB per member). Binary or oversized
+files need the desktop app or CLI. Once the page has rendered and saved the
+snapshot, the command prints a JSON receipt and exits. Keep the tab open.
+Navigation and previews survive an offline reload in that tab. Use the
+status bar to change language or theme. Clear site data to erase cached
+library content. Use a trusted browser profile with service workers and
+IndexedDB enabled.
+
+To open the panel in an agent browser, supply `--url-file NEW_FILE` on the
+initial push. The command creates the file exclusively (mode 0600 on Unix)
+and waits for the browser. Open its contents in a tab on the same machine
+while the command is running. Pass the port and the fragment's `k` value
+privately to the agent. Delete the file after use. With `--no-browser` and
+no key or URL file, the command reports the location of a temporary private
+launch file on stderr. The launch file is removed on exit.
+
+Set `TOA_PANEL_KEY` in the controlling process and substitute the actual
+port for `P`. The following commands reuse the open tab.
+
+```sh
+toa-viewer --panel-exec --port P state
+toa-viewer --panel-exec --port P set-view --arg tab=list --arg preset=flat --json showDuplicates=true
+toa-viewer --panel-push --port P examples/official
+```
+
+Each command binds only 127.0.0.1 for one exchange. The panel backs off
+between checks and authenticates the short-lived listener with HMAC-SHA256
+before accepting data. A refresh replaces the snapshot and increments its
+revision. Keep the tab active if the browser throttles background timers.
+
+## Desktop agent bridge
+
+Choose **File → Connect to Agent… → Start Bridge**, or launch a connected
+window directly. Ordinary launches keep the bridge off. Only share the key
+with a trusted agent. It can switch libraries, read and open local members,
+start installed viewers and write JSON exports. Prefer `TOA_AGENT_KEY` to
+putting a key in shell history.
+
+```sh
+toa-viewer --agent-bridge --url-file connection.json examples/official
+```
+
+Input is optional. The new private file contains JSON with `url`, `port`
+and `key` once the viewer is listening. Delete it after use. Without a file,
+the app prints only the address and port. Use the dialog to see an
+automatically generated key. Supply `--port P` to request a specific port.
+From another terminal with `TOA_AGENT_KEY` set and the actual port in place
+of `P`, try these commands. Absolute paths work across working directories.
+
+```sh
+toa-viewer --agent-exec --port P health
+toa-viewer --agent-exec --port P commands
+toa-viewer --agent-exec --port P open --arg path=/path/to/library
+toa-viewer --agent-exec --port P list-objects --arg type=ckt --json limit=10
+toa-viewer --agent-exec --port P select --arg id=OBJECT_ID
+toa-viewer --agent-exec --port P open-file --arg id=OBJECT_ID --arg path=toa.yaml
+toa-viewer --agent-exec --port P open-rnl --arg id=CIRCUIT_ID
+toa-viewer --agent-exec --port P open-laylark --arg id=LAYOUT_ID --arg mode=mixed
+toa-viewer --agent-exec --port P export --arg id=CIRCUIT_ID --arg format=rnl --arg out=/path/to/library.rnl.json
+```
+
+The bridge binds only to IPv4 loopback. The bridge and the panel accept
+`127.0.0.1` and `localhost` with the bound port. When present, the HTTP
+origin must match the exact host and port. Both `GET /agent/health`
+and `POST /agent/exec` require `Authorization: Bearer KEY`. The POST body is
+JSON such as `{"command":"set-theme","args":{"theme":"dark"}}`. Health bypasses
+the command queue. Use **Rotate Key** to invalidate the old key or **Stop
+Bridge** to release the port. Closing the window stops the bridge too.
+
+For both command clients, environment keys take precedence over `--key`.
+Keys contain 8 to 128 ASCII letters, digits, underscores or hyphens.
+`--arg` sets a string, and `--json` sets a JSON value. Timeouts are 1 to 120
+seconds. Defaults are 60 for a push, 15 for a panel command and 30 for a
+desktop command. The clients print one JSON line. Exit status 0 indicates
+success, 1 indicates a connection or command error, and 2 indicates a usage
+error.
+
+### Agent API v1
+
+The desktop window and panel expose a frozen `window.toaViewer` with
+`version`, `capabilities()`, `commands()`, `state()`, asynchronous
+`run(id, args)` and `on("changed", listener)`, which returns an unsubscribe
+function. The web demo does not expose this API.
+
+- `health`, `state` and `commands` remain available during native file pickers
+  and snapshot loads. Other operations return `busy` during those intervals.
+  In-app dialogs do not block desktop commands. Navigation dismisses them.
+- `list-objects` accepts type, query, offset and limit. `get-object` accepts
+  an id and includes checks, relations, lineage and members. `read-file`
+  needs an id and a registered relative path.
+- `select` accepts id or clear. `set-view` accepts tab (hierarchy, interface
+  or list), preset, scope (children, all or related), sort, showDuplicates,
+  query and sidebar. Use `commands` for supported presets and sort keys.
+- `focus-mode` accepts normal, start-here, impact-tree or graph and an
+  optional id. `history` takes dir (back or forward). `set-lang` accepts en
+  or zh and `set-theme` accepts light or dark.
+- `reload` rereads the current desktop input. Refresh panels with a new push.
+- Desktop `open` accepts a directory or a source list. `open-file` requires a
+  registered member. `reveal` shows an object folder. `open-rnl` and
+  `open-laylark` report the launch result and handoff path. `export` writes
+  directly to the requested JSON path outside the objects, replacing an
+  existing file. Use `format=rnl` or `format=laylark`. Layout commands accept
+  `entry` and `mode` (mixed, embed or web). Panel sessions have no disk access.
+  Native pickers and bridge management remain interactive.
 
 ## Static site
 
@@ -110,7 +217,7 @@ The web application supplies neither. The embed view hides both sort options.
 
 ## Files and installed applications
 
-In the local browser or desktop app, select a filename to preview it. Click
+In the desktop app, select a filename to preview it. Click
 the arrow beside it or **Open with default application** in the preview to
 pass that file to the operating system. This works for any listed regular
 member, including .rnl and .lyk sources. Links and directory traversal are
@@ -125,9 +232,9 @@ library directory with a JSON filter. Choose a file outside the TOA objects.
 The RNL exporter computes paths relative to the chosen directory, including
 when you save in a sibling folder. Keep it on the same drive as the sources.
 The desktop app writes through a temporary file in the destination directory.
-The loopback API never accepts a destination path.
+The panel supports previews only.
 
-In a browser, Download requests a JSON file with `showSaveFilePicker` on the
+In the web app, Download requests a JSON file with `showSaveFilePicker` on the
 click, before generating the export. Browsers without this API use a regular
 download. Cancelling the picker is silent. The browser cannot supply the
 absolute destination directory to the exporter, so keep the downloaded RNL
@@ -195,15 +302,15 @@ the originals and the application copies use the default MIT annotation in
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p toa-viewer-local
 cargo test --manifest-path apps/desktop/Cargo.toml
 cargo build --manifest-path apps/desktop/Cargo.toml
 node apps/web/build.mjs
 node --test apps/tests/*.test.mjs
+node apps/tests/release-smoke.mjs apps/desktop/target/debug/toa-viewer 0.1.2
 ```
 
-Set `TOA_LOCAL` to override the local binary used by the smoke test.
-Set `TOA_DESKTOP` to exercise the desktop binary's `--serve` mode instead.
+The optional `apps/tests/panel-browser.mjs BINARY [chrome|msedge]` test needs
+`playwright-core` on the Node module path. Viewer CI runs it with Chrome.
 On Windows, inspect associations without starting either application with
 `cargo test -p toa-viewer-serve windows_associations -- --ignored --nocapture`.
 

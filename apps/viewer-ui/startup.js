@@ -22,14 +22,25 @@ export async function start(doc, ready, load) {
 }
 
 async function painted() {
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  if (window.__TAURI__) {
-    const desktop = await import("./shells/desktop.js")
-    await desktop.finishStartup()
-  }
+  // A covered or background WebView can throttle animation frames indefinitely.
+  // Allow two frames in the normal case, but never gate startup on visibility.
+  const shell = window.__TAURI__ && import("./shells/desktop.js")
+  await new Promise((resolve) => {
+    const fallback = setTimeout(resolve, 150)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      clearTimeout(fallback)
+      resolve()
+    }))
+  })
+  if (shell) await (await shell).finishStartup()
 }
 
 if (typeof document !== "undefined") {
+  if (new URLSearchParams(location.search).get("shell") === "panel" && location.hash) {
+    const secret = new URLSearchParams(location.hash.slice(1)).get("k")
+    history.replaceState(null, "", location.pathname + location.search)
+    if (secret) sessionStorage.setItem("toa.panel", secret)
+  }
   start(document, painted, async () => {
     await Promise.all([stylesheet("./style.css"), stylesheet("./menu.css")])
     await import("./app.js")

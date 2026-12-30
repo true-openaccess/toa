@@ -37,7 +37,7 @@ function badge(key, value) {
 }
 export function details(by, n, platform, graph) {
   if (!n) return "<h2>" + t("empty") + "</h2>"
-  const native = platform !== "web"
+  const native = platform === "desktop"
   const actions =
     btn("mode", t("here"), "pinned") +
     btn("mode", t("influence"), "impact") +
@@ -145,7 +145,7 @@ export function details(by, n, platform, graph) {
       (native ? "<option>mixed</option>" : "") +
       "<option>web</option><option>embed</option></select>"
   const exports =
-    rnl || n.kind === "lay"
+    platform !== "panel" && (rnl || n.kind === "lay")
       ? entry +
         format +
         btn(

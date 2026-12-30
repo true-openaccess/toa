@@ -14,7 +14,8 @@ function group(id, text, items, enabled = true) {
   return { kind: "submenu", id, text, enabled, items: items.filter(Boolean) }
 }
 function item(id, text, enabled = true, shortcut, checked) {
-  return { kind: "item", id, text, enabled, shortcut, checked }
+  const person = ["folder", "list", "exit", "quit", "connect-agent"].includes(id)
+  return { kind: "item", id, text, enabled, shortcut, checked, ...(person ? { agent: "person" } : {}) }
 }
 function radio(action, values, current, label = t, enabled = () => true) {
   return values.map((value) => ({
@@ -25,7 +26,7 @@ function radio(action, values, current, label = t, enabled = () => true) {
 
 // One command id is used by menu clicks, native menu events and keyboard dispatch.
 export function menuPlan({ platform, embed, mac, s, by, graph, theme, sidebar, loaded }) {
-  if (embed) return []
+  if (embed || platform === "panel") return []
   const desktop = platform === "desktop",
     web = platform === "web"
   const n = by.get(s.focus),
@@ -34,17 +35,18 @@ export function menuPlan({ platform, embed, mac, s, by, graph, theme, sidebar, l
     lay = present && n.kind === "lay"
   const plan = [
     group("file", t("fileMenu"), [
-      (desktop || web) && item("folder", t("openFolderMenu"), true, "Ctrl+O"),
+      item("folder", t("openFolderMenu"), true, "Ctrl+O"),
       desktop && item("list", t("openList"), true, "Ctrl+Shift+O"),
       web && item("example", t("openExample")),
-      !web && item("reload", t("reload"), !!loaded, "F5"),
-      !web && item("reveal", t("showDirectory"), present),
+      desktop && item("reload", t("reload"), !!loaded, "F5"),
+      desktop && item("reveal", t("showDirectory"), present),
       sep,
       item("openRnl", t(web ? "onlineRnl" : "openRnl"), rnl),
       item("saveRnl", t("saveRnl"), rnl),
       item("openLay", t(web ? "onlineLay" : "openLay"), lay),
       item("saveLay", t("saveLay"), lay),
       desktop && sep,
+      desktop && item("connect-agent", t("connectAgent")),
       desktop && item("exit", t("exit")),
     ]),
     group("view", t("viewMenu"), [

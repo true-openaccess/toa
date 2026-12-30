@@ -789,3 +789,54 @@ dialog iframe {
 dialog a {
   color: var(--v-accent);
 }
+
+#status:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  padding: 2px 8px;
+  border-top: 1px solid var(--v-line);
+  background: var(--v-sunken);
+  color: var(--v-muted);
+  font-size: 11px;
+}
+#status span {
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#status button {
+  background: transparent;
+  padding: 1px 6px;
+  font-size: inherit;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+#status .connected::before {
+  content: "●";
+  color: var(--v-ok);
+  margin-right: 5px;
+}
+.bridge input[readonly] {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+  font-family: var(--v-mono);
+}
+.bridge [role="status"] {
+  color: var(--v-ok);
+}
+.panel #inspector {
+  padding: 9px;
+}
+.panel #toolbar {
+  padding-top: 5px;
+}
+.panel .row {
+  height: 25px;
+}
+.panel #trail {
+  height: 26px;
+}

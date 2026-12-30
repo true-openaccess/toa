@@ -7,7 +7,6 @@ members = [
     "crates/toa-cli",
     "crates/toa-viewer-core",
     "crates/toa-viewer-serve",
-    "apps/local",
     "apps/web",
     "tests",
 ]

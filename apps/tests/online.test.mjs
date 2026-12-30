@@ -27,10 +27,9 @@ test("file and viewer actions follow the platform and escape object member names
     reference_files:[], references:[], dependencies:[], roles:[], external:[], history:[],
   }]})
   const render = p=>details(by,by.get("ckt_draft-test"),p,false)
-  for (const p of ["desktop","local"]){
-    assert.match(render(p), /data-do="open_file" data-value="a&quot;b.rnl"/)
-    assert.match(render(p), /data-do="open"/)
-  }
+  assert.match(render("desktop"), /data-do="open_file" data-value="a&quot;b.rnl"/)
+  assert.match(render("desktop"), /data-do="open"/)
+  assert.doesNotMatch(render("panel"), /data-do="(open_file|open|export|online|reveal)"/)
   assert.match(render("web"), /data-do="online"/)
   assert.doesNotMatch(render("web"), /data-do="open_file"/)
 })

@@ -43,8 +43,14 @@ jobs:
           cargo fmt -- --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
-      - name: Test browser and loopback shells
+          cargo build --locked
+      - name: Test the web shell, offline panel and agent bridge
         run: |
           node apps/web/build.mjs
-          cargo build --locked -p toa-viewer-local
+          cargo test --locked -p toa-viewer-serve
+          node apps/tests/release-smoke.mjs apps/desktop/target/debug/toa-viewer "$(python3 scripts/viewer_release.py validate)"
           node --test apps/tests/*.test.mjs
+      - name: Verify panel persistence with the browser offline
+        run: |
+          npm install --prefix "$RUNNER_TEMP/panel-test" --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+          NODE_PATH="$RUNNER_TEMP/panel-test/node_modules" node apps/tests/panel-browser.mjs apps/desktop/target/debug/toa-viewer chrome
