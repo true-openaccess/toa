@@ -1,0 +1,135 @@
+.menubar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 27px;
+  padding: 0 4px;
+  background: var(--v-surface);
+  border-bottom: 1px solid var(--v-edge);
+  user-select: none;
+}
+.menubar[hidden],
+.menubar [aria-expanded="false"] + [role="menu"] {
+  display: none;
+}
+.menubar button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 3px 10px;
+  line-height: 18px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  text-align: left;
+}
+.menubar [role="menu"] {
+  position: fixed;
+  z-index: 10;
+  border: 1px solid var(--v-edge);
+  background: var(--v-surface);
+  box-shadow: 0 4px 16px #0002;
+  border-radius: 6px;
+  padding: 4px;
+  min-width: min(222px, 96vw);
+  max-width: calc(100vw - 6px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.menubar [role="menu"] button {
+  min-height: 26px;
+  padding: 3px 10px 3px 6px;
+  white-space: nowrap;
+}
+.menubar button:disabled {
+  opacity: 0.48;
+  cursor: default;
+  color: var(--v-muted);
+}
+.menubar button:is(:hover, :focus-visible, [aria-expanded="true"]):enabled {
+  background: var(--v-accent-soft);
+  color: var(--v-accent);
+  outline: none;
+}
+.menubar [role="menu"] button::before {
+  content: "";
+  flex: 0 0 22px;
+  text-align: center;
+  color: var(--v-accent);
+}
+.menubar [role="menu"] button[aria-checked="true"]::before {
+  content: "✓";
+}
+.menubar [role="menu"] button[role="menuitemradio"][aria-checked="true"]::before {
+  content: "●";
+  font-size: 9px;
+}
+.menubar [role="menu"] button[aria-haspopup]::after {
+  content: "›";
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 17px;
+}
+.menubar kbd {
+  margin-left: auto;
+  padding-left: 22px;
+  color: var(--v-muted);
+  font: inherit;
+  font-size: 12px;
+}
+.menubar [role="separator"] {
+  height: 1px;
+  background: var(--v-line);
+  margin: 4px 6px;
+}
+#trail {
+  flex: none;
+  height: 29px;
+  gap: 3px;
+  padding: 0 12px;
+  background: var(--v-sunken);
+  border-bottom: 1px solid var(--v-line);
+}
+#trail button {
+  padding: 1px 5px;
+  background: transparent;
+  border-color: transparent;
+  font-size: 15px;
+}
+#trail button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#trail button:enabled:hover {
+  background: var(--v-accent-soft);
+}
+#trail .crumb {
+  margin-left: 6px;
+  font-size: 12px;
+}
+.about {
+  text-align: center;
+  padding: 16px 8px;
+}
+.about .mark {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 14px;
+}
+.about a {
+  margin: 0 8px;
+}
+.shortcut-list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 24px;
+}
+.shortcut-list kbd {
+  text-align: right;
+}
+@media (max-width: 720px) {
+  #trail {
+    padding: 0 6px;
+  }
+}

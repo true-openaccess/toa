@@ -284,7 +284,19 @@ fn assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), String> {
     }
     if !dry {
         crate::global::writing();
+        #[cfg(not(target_os = "wasi"))]
         rundir::write(&target, &prepared, &plan.files, &plan.report)?;
+        // The worker owns an empty in-memory run tree. WASI has no process
+        // IDs or inter-process locks for the native atomic writer.
+        #[cfg(target_os = "wasi")]
+        {
+            for (rel, b) in &plan.files {
+                let file = target.join(rel);
+                std::fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
+                std::fs::write(file, b).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(target.join("toa-run.json"), plan.report.to_string()).map_err(|e| e.to_string())?;
+        }
     }
     out.line(
         "layout",
@@ -312,4 +324,21 @@ pub(crate) fn source_file(dir: &Path, name: &str, path: &str) -> Result<Option<V
         parent.push(part);
     }
     Ok(Some(bytes))
+}
+
+pub(crate) fn handoff(
+    target: String,
+    run: String,
+    mode: &str,
+    entry: Option<&str>,
+    g: &Global,
+) -> Result<Value, String> {
+    let mut args = vec![target, "--out".into(), run.clone()];
+    if let Some(name) = entry {
+        args.push(format!("--entry={name}"))
+    }
+    let p = crate::args::parse("assemble", &args, spec::OPTIONS)?;
+    let mut out = Out::new(false);
+    assemble(&mut out, &p, g)?;
+    preview::handoff(&run, mode)
 }

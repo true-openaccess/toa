@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="./favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" sizes="180x180" />
+    <title>TOA Viewer</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./menu.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <nav id="menubar" class="menubar" role="menubar" hidden></nav>
+    <div id="workspace">
+      <aside>
+        <div id="toolbar"></div>
+        <div id="find"><input type="search" id="search" /><button data-do="locate">⌖</button></div>
+        <div id="scope"></div>
+        <div id="detached"></div>
+        <nav id="tree"></nav>
+      </aside>
+      <main>
+        <div id="trail"></div>
+        <div id="inspector">Loading…</div>
+      </main>
+    </div>
+    <dialog>
+      <form method="dialog"><button>×</button></form>
+      <section></section>
+    </dialog>
+  </body>
+</html>

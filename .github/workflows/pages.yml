@@ -10,6 +10,13 @@ on:
   push:
     branches: [main]
     paths:
+      - "apps/viewer-ui/**"
+      - "apps/web/**"
+      - "apps/desktop/release-notes/**"
+      - "crates/toa-viewer-*/**"
+      - "examples/official/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - "brand/**"
       - "site/**"
       - "spec/**"
@@ -17,6 +24,9 @@ on:
       - "i18n/**"
       - "scripts/**"
       - ".github/workflows/pages.yml"
+  workflow_run:
+    workflows: ["Viewer release"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +51,9 @@ env:
 
 jobs:
   build:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     steps:
       # the whole history and the tags: the standard's pages name its revision and last change
@@ -84,6 +97,26 @@ jobs:
         run: |
           python3 site/build.py --incubating --out site/dist
           python3 scripts/skill/build.py --site site/dist
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install Viewer Wasm targets
+        run: rustup target add wasm32-unknown-unknown wasm32-wasip1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: viewer-pages-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'apps/web/Cargo.toml') }}
+      - name: Build and stage the static Viewer
+        run: |
+          node apps/web/build.mjs
+          mkdir -p site/dist/viewer
+          cp -R apps/web/dist/. site/dist/viewer/
+          for file in index.html core.wasm export.wasm example.json; do
+            test -s "site/dist/viewer/$file"
+          done
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist

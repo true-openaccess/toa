@@ -1,0 +1,448 @@
+import { menuPlan, entries, shortcut, keyLabel, sortKeys } from "./commands.js"
+import { menubar } from "./menubar.js"
+import { platform, shell } from "./shell.js"
+import { download, saveExport, launchFeedback } from "./actions.js"
+import { lang, language, t, esc, button as btn } from "./lang.js"
+import { initial, index, lenses, select, switchView, toggle } from "./model.js"
+import { renderTree } from "./tree.js"
+import { details } from "./details.js"
+
+const VIEWER_VERSION = "0.1.0"
+const $ = (s) => document.querySelector(s),
+  body = document.body
+const embed = new URLSearchParams(location.search).get("embed") === "1"
+body.classList.toggle("embed", embed)
+const narrow = matchMedia("(max-width: 720px)")
+const dialog = $("dialog")
+let s = initial(),
+  by = new Map(),
+  warnings = [],
+  tree,
+  graph = false,
+  pick,
+  epoch = 0
+let theme = "system",
+  plan = [],
+  loaded = false
+const mac = /Mac/.test(navigator.platform)
+const nativeKeys = platform === "desktop" && !/Win/.test(navigator.platform)
+const pageMenu = platform === "desktop" || embed ? null : menubar($("#menubar"), command, mac)
+function sidebarShown() {
+  return narrow.matches ? body.classList.contains("drawer") : !body.classList.contains("sidebar-hidden")
+}
+function setSidebar(show) {
+  body.classList.toggle(narrow.matches ? "drawer" : "sidebar-hidden", narrow.matches ? show : !show)
+}
+function syncMenu() {
+  plan = menuPlan({ s, by, platform, mac, embed, loaded, graph, theme, sidebar: sidebarShown() })
+  pageMenu?.(plan)
+  shell.updateMenu?.(plan, document.title).catch(error)
+}
+function about() {
+  popup(
+    '<div class="about"><div class="mark" role="img" aria-label="TOA"></div>' +
+      "<h2>TOA Viewer " + VIEWER_VERSION + "</h2><p>" +
+      t("standard") +
+      "</p><p>" +
+      t("shell") +
+      " · " +
+      t(platform) +
+      "</p>" +
+      '<a href="https://true-openaccess.org" target="_blank" rel="noopener noreferrer">true-openaccess.org</a>' +
+      '<a href="https://github.com/true-openaccess/toa" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>',
+  )
+}
+function command(id) {
+  const entry = entries(plan).find((x) => x.id === id)
+  if (!entry?.enabled || entry.kind !== "item") return
+  if (dialog.open) dialog.close()
+  const [action, value] = id.split(":")
+  switch (action) {
+    case "appAbout":
+    case "about":
+      return about()
+    case "warnings":
+      return popup(
+        "<h3>" + t("warnings") + "</h3><pre>" + esc(warnings.join("\n") || t("noWarnings")) + "</pre>",
+      )
+    case "shortcuts":
+      return popup(
+        "<h3>" +
+          t("shortcuts") +
+          '</h3><div class="shortcut-list">' +
+          (pageMenu ? "<span>" + t("menuFocus") + "</span><kbd>Alt / F10</kbd>" : "") +
+          entries(plan)
+            .filter((x) => x.shortcut)
+            .map((x) => "<span>" + esc(x.text) + "</span><kbd>" + esc(keyLabel(x.shortcut, mac)) + "</kbd>")
+            .join("") +
+          "</div>",
+      )
+    case "search":
+      setSidebar(true)
+      syncMenu()
+      $("#search").focus()
+      $("#search").select()
+      return
+    case "sidebar":
+      return perform("drawer").catch(error)
+    case "mode":
+    case "sort":
+    case "theme":
+    case "language":
+      applyOption(action, value)
+      return
+    case "fold":
+    case "only":
+    case "showDuplicates":
+      applyOption(action, !s[action])
+      return
+    case "openRnl":
+    case "openLay":
+      return perform(platform === "web" ? "online" : "open").catch(error)
+    case "saveRnl":
+    case "saveLay":
+      return perform("export").catch(error)
+    default:
+      perform(action, value).catch(error)
+  }
+}
+document.addEventListener("keydown", (e) => {
+  if (dialog.open || nativeKeys) return
+  const id = shortcut(plan, e, mac)
+  if (id) {
+    e.preventDefault()
+    command(id)
+  }
+})
+function popup(html) {
+  $("dialog section").innerHTML = html
+  if (!dialog.open) dialog.showModal()
+}
+function error(e) {
+  popup("<pre>" + esc(e.message || e) + "</pre>")
+}
+function options(values, current) {
+  return values
+    .map((k) => '<option value="' + k + '" ' + (current === k ? "selected" : "") + ">" + t(k) + "</option>")
+    .join("")
+}
+function render() {
+  document.documentElement.lang = lang
+  body.dataset.theme = theme
+  const n = by.get(s.focus)
+  document.title = n?.title ? n.title + " — TOA Viewer" : "TOA Viewer"
+  syncMenu()
+  $("#trail").innerHTML =
+    btn("drawer", "☰", "", "mobile", t("sidebar")) +
+    btn("back", "←", "", "", t("back")) +
+    btn("forward", "→", "", "", t("forward")) +
+    '<span class="crumb">' +
+    (n ? esc(n.kind) + "　/　" + esc(n.title) : "") +
+    "</span>"
+  $('#trail [data-do="back"]').disabled = s.cursor <= 0
+  $('#trail [data-do="forward"]').disabled = s.cursor + 1 >= s.history.length
+  const tabs = Object.keys(lenses)
+    .map((k) =>
+      btn(
+        "lens",
+        t(k) + (k === "catalog" && [...by.values()].some((n) => n.work) ? '<b class="dot">•</b>' : ""),
+        k,
+        s.lens === k ? "active" : "",
+      ),
+    )
+    .join("")
+  const modes = Object.entries(lenses)
+    .map(
+      ([k, vs]) =>
+        '<optgroup label="' +
+        t(k) +
+        '">' +
+        vs
+          .map(
+            (v) =>
+              '<option value="' +
+              v +
+              '" ' +
+              (v === s.mode ? "selected" : "") +
+              ">" +
+              t(k) +
+              " · " +
+              t(v) +
+              "</option>",
+          )
+          .join("") +
+        "</optgroup>",
+    )
+    .join("")
+  $("#toolbar").innerHTML =
+    '<div class="segments">' +
+    tabs +
+    '</div><select id="mode" aria-label="' +
+    t(s.lens) +
+    '">' +
+    (narrow.matches ? modes : options(lenses[s.lens], s.mode)) +
+    "</select>" +
+    btn("options", "⋯", "", "", t("options")) +
+    btn("drawer", "×", "", "mobile")
+  $("#search").placeholder = t("search") + " · " + by.size
+  $("#search").value = s.query
+  $("#find button").title = t("locate")
+  nav()
+  $("#inspector").innerHTML = details(by, n, platform, graph)
+}
+function nav() {
+  tree = renderTree(by, s)
+  const scope =
+    s.lens === "hierarchy" && !s.query
+      ? '<div class="segments">' +
+        ["sub", "all", "links"]
+          .map((k, i) => btn("scope", ["▎", "", "┆"][i] + t(k), k, s.scope === k ? "active" : ""))
+          .join("") +
+        "</div>"
+      : ""
+  const root = ["impact", "pinned"].includes(s.mode) && !s.query ? by.get(s.root) : null
+  $("#scope").innerHTML =
+    scope +
+    "<small>" +
+    (root
+      ? btn("select", "⌖ " + esc(root.title), root.id, "pin", t("pinnedRoot"))
+      : tree.count + " " + (scope ? t("top") : "")) +
+    "</small>" +
+    btn("collapse", "⊟", "", "", t("collapse"))
+  $("#detached").innerHTML =
+    s.focus && !tree.visible.has(s.focus)
+      ? btn("locate", t("out") + " · " + esc(by.get(s.focus).title) + " ⌖")
+      : ""
+  $("#tree").innerHTML = tree.html || "<p>" + t("empty") + "</p>"
+}
+function locate(id) {
+  s.only = false
+  s.query = ""
+  s.occurrence = null
+  render()
+  const home = tree.homes.get(id)
+  if (home) {
+    let k = home.key
+    const prefix = k.split(":").slice(0, 3).join(":") + ":"
+    for (const band of ["lay", "lib", "ifc", "ckt", "tpl", "tbn", "evd", "doc", "adp", ""])
+      s.toggles.set(prefix + band, true)
+    const parent = new Map([...tree.homes.values()].map((h) => [h.key, h.parent]))
+    while (k) {
+      for (const suffix of ["", ":links", ":sub"]) s.toggles.set(k + suffix, true)
+      k = parent.get(k)
+    }
+    s.collapsed = false
+    nav()
+  }
+  let row = [...document.querySelectorAll(".row")].find((r) => r.dataset.key === tree.homes.get(id)?.key)
+  if (!row) row = [...document.querySelectorAll(".row.selected")].find((r) => r.dataset.id === id)
+  if (!row) {
+    switchView(s, "flat")
+    s.fold = false
+    render()
+    row = $(".row.selected")
+  }
+  setSidebar(true)
+  syncMenu()
+  row?.scrollIntoView({ block: "center" })
+}
+function menu() {
+  const sorts = sortKeys(platform, embed, by)
+  popup(
+    "<h3>" +
+      t("options") +
+      "</h3><label>" +
+      t("sort") +
+      ' <select id="sort">' +
+      options(sorts, s.sort) +
+      "</select></label>" +
+      ["fold", "only", "showDuplicates"]
+        .map(
+          (k) =>
+            '<label><input type="checkbox" id="' +
+            k +
+            '" ' +
+            (s[k] ? "checked" : "") +
+            ">" +
+            t(k) +
+            "</label>",
+        )
+        .join("") +
+      btn("collapse", t("collapse")) +
+      "<pre>" +
+      esc(warnings.join("\n")) +
+      "</pre>",
+  )
+}
+async function reload(action = "snapshot", files) {
+  const current = ++epoch
+  body.setAttribute("aria-busy", "true")
+  try {
+    const snap = await shell.request({ action, files })
+    if (!snap || current !== epoch) return
+    by = index(snap)
+    warnings = snap.warnings
+    loaded = platform !== "desktop" || !!snap.loaded
+    if (action === "reload" && by.has(s.focus)) {
+      s.cursor = s.history.slice(0, s.cursor + 1).filter((id) => by.has(id)).length - 1
+      s.history = s.history.filter((id) => by.has(id))
+      s.recent = s.recent.filter((id) => by.has(id))
+      s.frozen = s.frozen.filter((id) => by.has(id))
+      if (!by.has(s.root)) s.root = s.focus
+      if (!sortKeys(platform, embed, by).includes(s.sort)) s.sort = "name"
+      render()
+      return
+    }
+    s = initial()
+    graph = false
+    const nodes = [...by.values()]
+    const first =
+      nodes.find(
+        (n) =>
+          n.kind === "ckt" &&
+          !n.absent &&
+          !n.next.length &&
+          !n.parents.some((id) => by.get(id).kind === "ckt"),
+      ) ||
+      nodes.find((n) => !n.next.length) ||
+      nodes[0]
+    if (first) select(s, first.id)
+    render()
+  } catch (e) {
+    render()
+    error(e)
+  } finally {
+    if (epoch === current) body.removeAttribute("aria-busy")
+  }
+}
+document.addEventListener("change", (e) => {
+  const { id, value, checked, type } = e.target
+  applyOption(id, type === "checkbox" ? checked : value)
+})
+function applyOption(id, value) {
+  if (id === "language") language(value)
+  else if (id === "mode") switchView(s, value)
+  else if (id === "theme") theme = value
+  else if (id === "sort") {
+    s.sort = value
+    s.frozen = s.recent.slice()
+  } else if (id === "showDuplicates") {
+    s.showDuplicates = value
+    s.occurrence = null
+  } else if (id === "fold" || id === "only") s[id] = value
+  else return
+  render()
+}
+$("#search").oninput = (e) => {
+  s.query = e.target.value
+  nav()
+}
+document.addEventListener("click", (e) => {
+  const link = e.target.closest(".about a")
+  if (link && platform === "desktop") {
+    e.preventDefault()
+    shell.request({ action: "link", url: link.getAttribute("href") }).catch(error)
+    return
+  }
+  const b = e.target.closest("[data-do]")
+  if (!b) return
+  if (dialog.open) dialog.close()
+  perform(b.dataset.do, b.dataset.value, b).catch(error)
+})
+async function perform(a, v = "", b) {
+  if (a === "drawer") {
+    setSidebar(!sidebarShown())
+    syncMenu()
+    return
+  }
+  if (a === "options") return menu()
+  if (a === "folder" && pick) return pick()
+  if (["folder", "list", "example", "reload"].includes(a)) return reload(a)
+  if (a === "select" || a === "jump") {
+    select(s, v, b.closest(".row")?.dataset.key)
+    if (a === "jump") return locate(v)
+    body.classList.remove("drawer")
+    $("#inspector").scrollTop = 0
+  } else if (a === "locate") return s.focus && locate(s.focus)
+  else if (a === "graph") graph = !graph
+  else if (a === "toggle") {
+    toggle(s, v, b.classList.contains("default"))
+    return nav()
+  } else if (a === "collapse") {
+    s.toggles.clear()
+    s.collapsed = true
+  } else if (a === "lens") switchView(s, s.last[v] || lenses[v][0])
+  else if (a === "mode") {
+    if (!s.focus) return
+    switchView(s, v)
+    s.scope = "all"
+    if (narrow.matches) body.classList.add("drawer")
+  } else if (a === "scope") s.scope = v
+  else if (a === "back" || a === "forward") {
+    const i = s.cursor + (a === "back" ? -1 : 1)
+    if (s.history[i]) {
+      s.cursor = i
+      select(s, s.history[i], null, false)
+    }
+  } else {
+    const mode = $("#format")?.value || "rnl"
+    const query = { action: a, id: s.focus, file: v, mode, entry: $("#entry")?.value }
+    if (a === "online" && platform === "web") {
+      if (mode === "rnl") {
+        window.open(shell.rnlViewer, "_blank", "noopener,noreferrer")
+        const r = await shell.request({ ...query, action: "export" })
+        download(r.data, r.name)
+        popup(
+          "<h3>RNL Format 3</h3><p>" +
+            t("rnlImport") +
+            '</p><a href="' +
+            shell.rnlViewer +
+            '" target="_blank" rel="noopener noreferrer">RNL Viewer ↗</a> ' +
+            btn("export", t("download")),
+        )
+      } else {
+        const r = await shell.request({ ...query, action: "export", mode: "embed" })
+        popup(
+          "<h3>Laylark Viewer</h3><p>" +
+            t("sendLayout") +
+            "</p>" +
+            btn("export", t("download")) +
+            ' <a target="_blank" rel="noopener noreferrer" href="' +
+            shell.layoutViewer +
+            '">Laylark Viewer ↗</a><p role="status">' +
+            t("loading") +
+            "</p>",
+        )
+        shell.mountLayout(dialog, r.data, t)
+      }
+      return
+    }
+    if (a === "export") {
+      if (platform === "desktop") return shell.request(query)
+      return saveExport(query, shell.request)
+    }
+    const r = await shell.request(query)
+    if (a === "file")
+      popup(
+        "<h3>" +
+          esc(v) +
+          "</h3>" +
+          (platform !== "web" ? btn("open_file", t("openFile"), v) : "") +
+          "<pre>" +
+          esc(r.text ?? t("binary")) +
+          "</pre>" +
+          (r.truncated ? t("truncated") : ""),
+      )
+    const feedback = launchFeedback(a, r)
+    if (feedback) popup(feedback)
+    return
+  }
+  render()
+}
+narrow.addEventListener("change", () => {
+  body.classList.remove("drawer")
+  render()
+})
+pick = await shell.init?.(reload, command)
+syncMenu()
+await reload()

@@ -270,6 +270,7 @@ pub fn writing() {
     WRITING.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn on_interrupt() {
     toa_repo::interrupt();
     if !WRITING.load(std::sync::atomic::Ordering::SeqCst) {
@@ -283,7 +284,7 @@ fn quit_now() {
     unsafe { libc::_exit(130) }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, target_os = "wasi")))]
 fn quit_now() {
     std::process::exit(130)
 }

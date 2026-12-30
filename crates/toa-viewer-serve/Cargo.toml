@@ -1,0 +1,28 @@
+[package]
+name = "toa-viewer-serve"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toa-core.workspace = true
+toa-viewer-core = {path="../toa-viewer-core"}
+toa-repo.workspace = true
+toa-cli = {path="../toa-cli",default-features=false}
+getrandom = "0.3"
+tiny_http = "0.12"
+open = "5"
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+shlex = "2"
+
+[lints]
+workspace = true

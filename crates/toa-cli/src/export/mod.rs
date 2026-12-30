@@ -44,34 +44,7 @@ pub fn command(out: &mut Out, p: &Parsed, g: &Global) -> Option<ExitCode> {
 fn export(out: &mut Out, p: &Parsed, g: &Global, file: &Path) -> Result<()> {
     let dest = paths::output(file)?;
     let base = dest.parent().unwrap();
-    let args = &p.pos[1..];
-    let default = [".".to_string()];
-    let cat = Catalog::collect(if args.is_empty() { &default } else { args }, g)?;
-    let mut lib = Library::default();
-    lib.leaves.extend(p.values("leaf"));
-    lib.build(&cat, base, out)?;
-    check_graph(&lib.edges, "uses")?;
-    let entries = lib.entries(&cat, &p.values("entry"))?;
-    let title = p.value("title").or(cat.title.as_deref()).or_else(|| lib.files[&entries[0]]["label"].as_str());
-    if lib.leaves.contains("") {
-        return Err("an RNL leaf must have a name".into());
-    }
-    let mut manifest = json!({"format": 3, "kind":"library","entries": entries, "config":{"autoInclude":false}});
-    if let Some(t) = title.filter(|s| !s.is_empty()) {
-        manifest["name"] = json!(t);
-    }
-    if !lib.leaves.is_empty() {
-        manifest["leaves"] = json!(lib.leaves);
-    }
-    let paths: Vec<_> = lib
-        .packages
-        .iter()
-        .map(|p| json!({"path":p,"for":["package"]}))
-        .chain(lib.search.iter().map(|p| json!({"path":p,"for":["include"]})))
-        .collect();
-    if !paths.is_empty() {
-        manifest["paths"] = Value::Array(paths)
-    }
+    let (lib, mut manifest, entries) = project(out, p, g, base)?;
     let existing = if dest.try_exists().map_err(|e| e.to_string())? {
         Some(dest.canonicalize().map_err(|e| e.to_string())?)
     } else {
@@ -447,4 +420,47 @@ fn check_graph(edges: &BTreeMap<String, Vec<String>>, kind: &str) -> Result<()> 
         }
     }
     Ok(())
+}
+
+fn project(out: &mut Out, p: &Parsed, g: &Global, base: &Path) -> Result<(Library, Value, Vec<String>)> {
+    let args = &p.pos[1..];
+    let default = [".".to_string()];
+    let cat = Catalog::collect(if args.is_empty() { &default } else { args }, g)?;
+    let mut lib = Library::default();
+    lib.leaves.extend(p.values("leaf"));
+    lib.build(&cat, base, out)?;
+    check_graph(&lib.edges, "uses")?;
+    let entries = lib.entries(&cat, &p.values("entry"))?;
+    let title = p.value("title").or(cat.title.as_deref()).or_else(|| lib.files[&entries[0]]["label"].as_str());
+    if lib.leaves.contains("") {
+        return Err("an RNL leaf must have a name".into());
+    }
+    let mut manifest = json!({"format": 3, "kind":"library","entries": entries, "config":{"autoInclude":false}});
+    if let Some(t) = title.filter(|s| !s.is_empty()) {
+        manifest["name"] = json!(t);
+    }
+    if !lib.leaves.is_empty() {
+        manifest["leaves"] = json!(lib.leaves);
+    }
+    let paths: Vec<_> = lib
+        .packages
+        .iter()
+        .map(|p| json!({"path":p,"for":["package"]}))
+        .chain(lib.search.iter().map(|p| json!({"path":p,"for":["include"]})))
+        .collect();
+    if !paths.is_empty() {
+        manifest["paths"] = Value::Array(paths)
+    }
+    Ok((lib, manifest, entries))
+}
+
+/// Build the same in-place Format 3 manifest without touching its destination.
+pub(crate) fn handoff(target: String, base: &Path, g: &Global) -> Result<Value> {
+    let mut p = Parsed::default();
+    p.pos = vec!["rnl".into(), target];
+    let (lib, mut manifest, _) = project(&mut Out::new(false), &p, g, base)?;
+    manifest["files"] = Value::Object(lib.files.into_iter().collect());
+    let mut bytes = ManifestBytes(Vec::new());
+    serde_json::to_writer(&mut bytes, &manifest).map_err(|e| e.to_string())?;
+    Ok(manifest)
 }

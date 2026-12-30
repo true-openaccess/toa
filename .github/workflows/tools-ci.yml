@@ -179,7 +179,7 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
       - name: Build the pure core for WebAssembly
-        run: cargo build --locked --target wasm32-unknown-unknown -p toa-core -p toa-types
+        run: cargo build --locked --target wasm32-unknown-unknown -p toa-core -p toa-types -p toa-viewer-core -p toa-viewer-wasm
 
   # the core on a 32-bit target: what a field definition allows is the same as on 64 bits (code
   # review E5); the pure crates only, whose tests need neither git nor the type tools

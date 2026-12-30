@@ -1,0 +1,37 @@
+{
+  "version": "0.1.0",
+  "productName": "TOA Viewer",
+  "identifier": "org.true-openaccess.viewer",
+  "build": { "frontendDist": "../viewer-ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "TOA Viewer", "width": 1240, "height": 820, "minWidth": 280 }],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'",
+      "capabilities": [
+        { "identifier": "main-window", "windows": ["main"], "permissions": ["core:event:default"] }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "True-OpenAccess",
+    "copyright": "Copyright (c) 2026 TOA Contributors",
+    "homepage": "https://true-openaccess.github.io/toa/",
+    "license": "MIT",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": { "installMode": "currentUser", "languages": ["English", "SimpChinese"] },
+      "wix": { "language": "en-US", "upgradeCode": "6891d246-1d23-488d-bdf7-99bf5ea6638e" }
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

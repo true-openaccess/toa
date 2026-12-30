@@ -90,6 +90,10 @@ pub(crate) fn kill_tree(pid: u32) {
     ProcessTree::new(pid).end();
 }
 
+// A WASI preview has no child processes.
+#[cfg(target_os = "wasi")]
+fn terminate(_: u32) {}
+
 #[cfg(unix)]
 fn terminate(pid: u32) {
     if pid > 1 {
@@ -117,6 +121,11 @@ fn started(pid: u32) -> Option<u64> {
     }
     let info = unsafe { info.assume_init() };
     Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+}
+
+#[cfg(target_os = "wasi")]
+fn started(_: u32) -> Option<u64> {
+    None
 }
 
 #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
@@ -310,7 +319,7 @@ fn children(pid: u32) -> Vec<u32> {
 
 /// Other systems: no interface this tool reads; only what leads a process group is ended, by
 /// `kill_tree`.
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+#[cfg(any(target_os = "wasi", all(unix, not(any(target_os = "linux", target_os = "macos")))))]
 fn children(_pid: u32) -> Vec<u32> {
     Vec::new()
 }

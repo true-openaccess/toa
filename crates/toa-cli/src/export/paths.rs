@@ -67,6 +67,8 @@ fn multiple_links(file: &fs::File) -> io::Result<bool> {
 
 pub fn check_file(path: &Path) -> Result<()> {
     let file = files::open_plain(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    #[cfg(target_os = "wasi")]
+    drop(file);
     #[cfg(any(unix, windows))]
     if multiple_links(&file).map_err(|e| e.to_string())? {
         return Err(format!("{}: cannot establish the origin of a hard link", path.display()));

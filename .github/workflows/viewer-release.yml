@@ -1,0 +1,264 @@
+name: Viewer release
+
+on:
+  push:
+    tags: ["viewer-v*"]
+  workflow_dispatch:
+    inputs:
+      candidate_tag:
+        description: Optional viewer-vX.Y.Z tag to check without publishing
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.candidate_tag }}
+        run: |
+          args=(validate --require-notes)
+          if [[ -n "$TAG" ]]; then args+=(--tag "$TAG"); fi
+          version=$(python3 scripts/viewer_release.py "${args[@]}")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 -m unittest discover -s scripts -p test_viewer_release.py
+
+  build-windows:
+    needs: validate
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Build NSIS and WiX installers
+        working-directory: apps/desktop
+        run: npm ci && npx tauri build -- --locked
+      - name: Verify imports and standalone executable
+        run: |
+          $built = "apps\desktop\target\release"
+          $exe = "$built\toa-viewer.exe"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          if (-not $dumpbin) { throw "Missing dumpbin" }
+          $imports = & $dumpbin /nologo /imports $exe
+          if ($LASTEXITCODE) { throw "dumpbin failed" }
+          $dlls = $imports.Trim()
+          if ($dlls -notcontains "kernel32.dll" -or $dlls -contains "WebView2Loader.dll") {
+            throw "Unexpected Viewer DLL imports"
+          }
+          New-Item -ItemType Directory assets
+          $name = "assets\TOA-Viewer-$env:VERSION-windows-x64"
+          Copy-Item "$built\bundle\nsis\TOA Viewer_$($env:VERSION)_x64-setup.exe" "$name-setup.exe"
+          Copy-Item "$built\bundle\msi\TOA Viewer_$($env:VERSION)_x64_en-US.msi" "$name.msi"
+          Copy-Item $exe "$name.exe"
+          node apps/tests/release-smoke.mjs "$name.exe" $env:VERSION desktop
+      - run: python scripts/viewer_release.py sums assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viewer-windows-x64
+          path: assets/
+          if-no-files-found: error
+
+  build-linux:
+    needs: validate
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Install WebKitGTK and packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev patchelf libfuse2 file
+      - name: Build AppImage and Debian packages
+        working-directory: apps/desktop
+        run: npm ci && npx tauri build --bundles appimage,deb -- --locked
+      - name: Check both desktop packages without a display
+        run: |
+          mkdir assets
+          built=apps/desktop/target/release/bundle
+          name="assets/TOA-Viewer-$VERSION-linux-x86_64"
+          cp "$built"/deb/*.deb "$name.deb"
+          cp "$built"/appimage/*.AppImage "$name.AppImage"
+          chmod +x "$name.AppImage"
+          test "$(dpkg-deb -f "$name.deb" Version)" = "$VERSION"
+          test "$(dpkg-deb -f "$name.deb" Architecture)" = amd64
+          dpkg-deb -x "$name.deb" "$RUNNER_TEMP/deb"
+          node apps/tests/release-smoke.mjs "$RUNNER_TEMP/deb/usr/bin/toa-viewer" "$VERSION" desktop
+          node apps/tests/release-smoke.mjs "$name.AppImage" "$VERSION" desktop
+          python3 scripts/viewer_release.py sums assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viewer-linux-x86_64
+          path: assets/
+          if-no-files-found: error
+
+  build-local-linux:
+    needs: validate
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Build and test the static local viewer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release --locked -p toa-viewer-local --target x86_64-unknown-linux-musl
+          mkdir assets
+          name="toa-viewer-local-$VERSION-linux-x86_64"
+          mkdir "$name"
+          cp target/x86_64-unknown-linux-musl/release/toa-viewer-local LICENSE "$name/"
+          cp apps/README.md "$name/README.md"
+          file "$name/toa-viewer-local" | grep -E 'statically linked|static-pie linked'
+          node apps/tests/release-smoke.mjs "$name/toa-viewer-local" "$VERSION" local
+          tar -czf "assets/$name.tar.gz" "$name"
+          python3 scripts/viewer_release.py sums assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viewer-local-linux-x86_64
+          path: assets/
+          if-no-files-found: error
+
+  build-macos:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, arch: arm64, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, arch: x86_64, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - run: rustup target add "$TARGET"
+      - name: Build ad hoc signed application and disk image
+        working-directory: apps/desktop
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: npm ci && npx tauri build --target "$TARGET" --bundles app,dmg -- --locked
+      - name: Verify the application installed from the image
+        run: |
+          mkdir assets "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/installed"
+          dmg="assets/TOA-Viewer-$VERSION-macos-$ARCH.dmg"
+          cp apps/desktop/target/"$TARGET"/release/bundle/dmg/*.dmg "$dmg"
+          printf 'Y\n' | hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          trap 'hdiutil detach "$RUNNER_TEMP/dmg"' EXIT
+          app="$RUNNER_TEMP/installed/TOA Viewer.app"
+          ditto "$RUNNER_TEMP/dmg/TOA Viewer.app" "$app"
+          codesign --verify --deep --strict "$app"
+          exe="$app/Contents/MacOS/toa-viewer"
+          lipo "$exe" -verify_arch "$ARCH"
+          node apps/tests/release-smoke.mjs "$exe" "$VERSION" desktop
+          python3 scripts/viewer_release.py sums assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viewer-macos-${{ matrix.arch }}
+          path: assets/
+          if-no-files-found: error
+
+  assets:
+    needs: [validate, build-windows, build-linux, build-local-linux, build-macos]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: viewer-*
+          path: incoming
+      - name: Verify five manifests and the exact public filenames
+        run: |
+          mkdir assets
+          for platform in windows-x64 linux-x86_64 local-linux-x86_64 macos-arm64 macos-x86_64; do
+            dir="incoming/viewer-$platform"
+            (cd "$dir" && sha256sum --check --strict SHA256SUMS.txt)
+            cp "$dir/SHA256SUMS.txt" "$RUNNER_TEMP/$platform.txt"
+            python3 scripts/viewer_release.py sums "$dir"
+            cmp "$RUNNER_TEMP/$platform.txt" "$dir/SHA256SUMS.txt"
+            for file in "$dir"/*; do
+              [[ "$file" != "$dir/SHA256SUMS.txt" ]] || continue
+              test ! -e "assets/${file##*/}"
+              cp "$file" assets/
+            done
+          done
+          prefix="TOA-Viewer-$VERSION"
+          expected=(
+            "$prefix-windows-x64-setup.exe"
+            "$prefix-windows-x64.msi"
+            "$prefix-windows-x64.exe"
+            "$prefix-linux-x86_64.AppImage"
+            "$prefix-linux-x86_64.deb"
+            "toa-viewer-local-$VERSION-linux-x86_64.tar.gz"
+            "$prefix-macos-arm64.dmg"
+            "$prefix-macos-x86_64.dmg"
+          )
+          for file in "${expected[@]}"; do test -s "assets/$file"; done
+          files=(assets/*)
+          test "${#files[@]}" -eq 8
+          python3 scripts/viewer_release.py sums assets
+          cd assets
+          sha256sum --check SHA256SUMS.txt
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: assets/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [validate, assets]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: assets
+      - run: cd assets && sha256sum --check --strict SHA256SUMS.txt
+      - name: Create a draft for manual inspection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "viewer-v$VERSION" assets/* --draft --verify-tag \
+            --title "TOA Viewer $VERSION" --notes-file "apps/desktop/release-notes/$VERSION.md"

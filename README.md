@@ -5,6 +5,7 @@ TOA is a plain-text format standard for circuit design libraries where every des
 - **Website:** <https://true-openaccess.github.io/toa/>
 - **Standard (TOA 0.3):** [HTML & PDF](https://true-openaccess.github.io/toa/en/spec/0.3/) · [English Markdown](spec/0.3/toa-0.3.md) (normative) · [Chinese Markdown](spec/0.3/toa-0.3.zh.md)
 - **Tools reference:** <https://true-openaccess.github.io/toa/en/tools.html> · [Changelog](CHANGELOG.md)
+- **TOA Viewer 0.1.0:** [Open online](https://true-openaccess.github.io/toa/viewer/) · [Download](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.0)
 - **Gazettoa (library browser):** <https://true-openaccess.github.io/gazettoa/>
 
 ## Install

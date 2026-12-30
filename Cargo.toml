@@ -5,6 +5,10 @@ members = [
     "crates/toa-types",
     "crates/toa-repo",
     "crates/toa-cli",
+    "crates/toa-viewer-core",
+    "crates/toa-viewer-serve",
+    "apps/local",
+    "apps/web",
     "tests",
 ]
 

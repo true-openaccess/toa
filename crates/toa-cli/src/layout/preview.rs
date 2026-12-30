@@ -128,23 +128,7 @@ pub(super) fn run(out: &mut Out, p: &Parsed) -> Result<()> {
         "web" | "mixed" | "embed" => {}
         _ => return Err("expected --mode web, mixed or embed".into()),
     }
-    let run = physical(Path::new(dir))?;
-    let (report, _) = json_file(&run.join("toa-run.json"))?;
-    let (mut config, hash) = json_file(&run.join(CONFIG))?;
-    let mut export = Export::new(mode, &report, &hash)?;
-    for (path, hash) in &export.written {
-        export.verified.insert(run.join(path), hash.clone());
-    }
-    let overrides = if let Some(path) = map {
-        let file = physical(Path::new(&path))?;
-        let (value, _) = json_file(&file)?;
-        export.sources.insert(file);
-        value
-    } else {
-        json!({})
-    };
-    export.project(&run, &mut config, &report, object(&overrides)?, dry)?;
-    let envelope = export.envelope(&config)?;
+    let (run, export, envelope) = project(dir, mode, map, dry)?;
     if dry {
         let summary = json!({"mode":export.mode,"files":export.inventory,"workspace_bytes":WORKSPACE-export.remaining});
         out.line("preview", summary.clone(), format!("{summary:#}"));
@@ -164,4 +148,37 @@ pub(super) fn run(out: &mut Out, p: &Parsed) -> Result<()> {
         out.record("embed", json!({"envelope":envelope,"attachments_base64":attachments}));
     }
     Ok(())
+}
+
+fn project(dir: &str, mode: String, map: Option<String>, dry: bool) -> Result<(PathBuf, Export, Value)> {
+    let run = physical(Path::new(dir))?;
+    let (report, _) = json_file(&run.join("toa-run.json"))?;
+    let (mut config, hash) = json_file(&run.join(CONFIG))?;
+    let mut export = Export::new(mode, &report, &hash)?;
+    for (path, hash) in &export.written {
+        export.verified.insert(run.join(path), hash.clone());
+    }
+    let overrides = if let Some(path) = map {
+        let file = physical(Path::new(&path))?;
+        let (value, _) = json_file(&file)?;
+        export.sources.insert(file);
+        value
+    } else {
+        json!({})
+    };
+    export.project(&run, &mut config, &report, object(&overrides)?, dry)?;
+    let envelope = export.envelope(&config)?;
+    Ok((run, export, envelope))
+}
+
+pub(super) fn handoff(dir: &str, mode: &str) -> Result<Value> {
+    if !matches!(mode, "mixed" | "embed" | "web") {
+        return Err("invalid export mode".into());
+    }
+    let (_, export, envelope) = project(dir, mode.to_owned(), None, false)?;
+    if mode != "embed" {
+        return Ok(envelope);
+    }
+    let attachments: BTreeMap<_, _> = export.attachments.into_iter().map(|(id, b)| (id, STANDARD.encode(b))).collect();
+    Ok(json!({"envelope":envelope,"attachments_base64":attachments}))
 }
