@@ -202,6 +202,27 @@ verify a clean checkout, and let the human commit and push:
    publication, put a timestamp proof (such as an OpenTimestamps `.ots` file over the bare object
    name without newline) in `<name>.stamps/`.
 
+## Check external RNL symbol packages
+
+For a named `@USE-PACKAGE` dependency, pass each local package directory
+explicitly. Use the same paths when checking and sealing.
+
+```sh illustrative
+toa ifc check IFC --rnl-path ./pdk_symbols
+toa ckt check CKT --rnl-path ./pdk_symbols --rnl-path ./shared_symbols
+toa seal DRAFT --rnl-path ./pdk_symbols
+toa verify --types LIBRARY --rnl-path ./pdk_symbols
+toa check --types LIBRARY --rnl-path ./pdk_symbols
+```
+
+TOA reads UTF-8 `.rnl` files directly in each real directory and one
+subdirectory deep, skipping hidden names and links. Keep files within
+16 MiB each and 64 MiB total per request. RNL receives virtual files only.
+These packages supply names during checks and stay outside the sealed hash.
+Explicit package paths must still resolve inside the object (`RNL2207`).
+If a name cannot be resolved (`RNL2205`), check the package name, version
+and search directories before sealing.
+
 ## Open a TOA library in RNL Viewer
 
 Run `toa export rnl` from a common parent of the local units and symbol packages. The default
@@ -267,6 +288,10 @@ For a Laylark consumer, choose `toa ckt assemble CKT --relative [--format spice|
      record with `toa evd new`.
    - **Debug run (`kind: "debug"`):** assembling drafts without `-k`. Re-assembling into the same
      debug directory replaces previously written files unless results already exist there.
+   - **SPICE limitation:** `W_TPL_MC_SPICE` warns when a statistical test
+     starts with a SPICE testbench netlist. The plan can be sealed, but
+     `toa tpl assemble` stops for that test. TOA 0.3 Annex D.3 defines
+     Monte Carlo assembly for Spectre only.
    - **Monte Carlo options:** `--mode each|batch` (when the plan omits `statistics.mode`),
      `--sample K` (single sample `K`).
    - **Mixed Spectre/SPICE netlists:** pass `--lang-switch` when Spectre includes SPICE files/models.

@@ -144,6 +144,7 @@
 {"code": "W_EVD_TEST", "level": "warning", "spec": "16.6", "raise": true, "meaning": "the test plan an evidence record names is not on this machine: whether the record has its inputs is not checked"}
 {"code": "W_FILE_UNCHECKED", "level": "warning", "spec": "3.3.1", "raise": true, "meaning": "a file dependency without match or sha256"}
 {"code": "W_FILE_UNJUDGED", "level": "warning", "spec": "3.5", "raise": true, "meaning": "a file the type does not know, kept as it is"}
+{"code": "W_TPL_MC_SPICE", "level": "warning", "spec": "D.3", "raise": true, "meaning": "a Monte Carlo test starts with a SPICE netlist and cannot be assembled"}
 {"code": "W_LAYOUT", "level": "warning", "spec": "20", "raise": true, "meaning": "a layout has an unlocked input or a source or structure that merits attention"}
 {"code": "W_FORMAT_NEWER", "level": "warning", "spec": "3.2.4", "raise": false, "meaning": "toa.yaml is of a newer format than this tool knows"}
 {"code": "W_HOST", "level": "warning", "spec": "11", "raise": false, "meaning": "a host was not connected to"}

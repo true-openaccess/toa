@@ -52,6 +52,8 @@ pub struct Tools {
     pub forward: Vec<OsString>,
     /// External layout roots for check only.
     pub lay_mounts: Vec<OsString>,
+    /// Local package roots for name-based RNL checks only.
+    pub rnl_paths: Vec<PathBuf>,
     /// How long one call may take (`--tool-timeout`); none when the user gives none. A call that
     /// runs over is ended, and the check is incomplete.
     pub timeout: Option<std::time::Duration>,
@@ -125,6 +127,41 @@ fn finished(t: &Path, sub: &str, out: &std::process::Output) -> Result<(), Strin
     Err(format!("{} {sub} did not finish: it {how}", t.display()))
 }
 
+/// RNL 16.2 searches the root and one level of version directories.
+fn add_rnl_packages(request: &mut J, roots: &[PathBuf]) -> std::io::Result<()> {
+    const FILE_LIMIT: u64 = 16 * 1024 * 1024;
+    let mut remaining = 64 * 1024 * 1024;
+    let mut scopes = Vec::new();
+    for (index, root) in roots.iter().enumerate() {
+        let scope = format!("rnl-path-{index}");
+        let mut dirs = vec![(root.clone(), String::new())];
+        while let Some((dir, prefix)) = dirs.pop() {
+            crate::fs::check_real_dir(&dir)?;
+            for entry in std::fs::read_dir(dir)? {
+                let entry = entry?;
+                let Ok(name) = entry.file_name().into_string() else { continue };
+                if name.starts_with('.') || toa_core::tree::rel_path_problem(&name).is_some() {
+                    continue;
+                }
+                let path = entry.path();
+                if prefix.is_empty() && crate::fs::is_real_dir(&path) {
+                    dirs.push((path, format!("{name}/")));
+                } else if name.ends_with(".rnl") && crate::fs::is_real_file(&path) {
+                    let bytes = crate::fs::read_plain(&path, FILE_LIMIT.min(remaining))?;
+                    remaining -= bytes.len() as u64;
+                    let Ok(text) = String::from_utf8(bytes) else { continue };
+                    let key = format!("{scope}/{prefix}{name}");
+                    request["files"][&key] = J::String(text);
+                    request["formats"][&key] = J::String("rnl".into());
+                }
+            }
+        }
+        scopes.push(scope);
+    }
+    request["package_dirs"] = serde_json::json!(scopes);
+    Ok(())
+}
+
 impl Tools {
     /// The places 5.2 allows: the directory of this program, then the absolute entries of `PATH`.
     pub fn from_env() -> Tools {
@@ -147,6 +184,7 @@ impl Tools {
             dirs,
             forward: Vec::new(),
             lay_mounts: Vec::new(),
+            rnl_paths: Vec::new(),
             timeout: None,
             found: RefCell::default(),
             schemas: RefCell::default(),
@@ -345,6 +383,11 @@ impl Tools {
     fn check_batch(&self, t: &Tool, workspaces: &[PathBuf], targets: &[PathBuf]) -> Checked {
         let mut c = self.command(t, "check");
         c.arg("--json");
+        if matches!(t.prefix.as_str(), "ckt" | "ifc") {
+            for dir in &self.rnl_paths {
+                c.arg("--rnl-path").arg(dir);
+            }
+        }
         if t.prefix == "lay" {
             for mount in &self.lay_mounts {
                 c.arg("--mount").arg(mount);
@@ -669,7 +712,7 @@ impl Tools {
     }
 
     /// Read through RNL's read-only in-memory provider (`rnl dump --request`, 0.6.5+).
-    /// Its resolver receives bytes from the checked objects only, so even an absolute package path
+    /// Its resolver receives only virtual files, so even an absolute package path
     /// cannot make it open a host file, and the layout solver is never run.
     pub fn rnl_read(
         &self,
@@ -699,15 +742,28 @@ impl Tools {
         if !texts.contains_key(&entry) {
             return Err(RnlError::Failed(format!("{entry}: RNL needs a readable UTF-8 file")));
         }
-        let request = serde_json::json!({"entry": entry, "files": texts, "formats": formats});
+        let mut request = serde_json::json!({"entry": entry, "files": texts, "formats": formats});
+        if !self.rnl_paths.is_empty() {
+            // Resolve explicit paths without external scopes first. Even a path spelling
+            // the virtual package directory must still fail under 13.4 item 3.
+            let local = self.rnl_dump(&rnl, &request)?;
+            if local.iter().any(|d| d.code == "RNL2207") {
+                return Ok(local);
+            }
+            add_rnl_packages(&mut request, &self.rnl_paths).map_err(|e| RnlError::Failed(e.to_string()))?;
+        }
+        self.rnl_dump(&rnl, &request)
+    }
+
+    fn rnl_dump(&self, rnl: &Path, request: &J) -> Result<Vec<RnlDiag>, RnlError> {
         let temporary =
             crate::tmp::TempDir::new_in(&std::env::temp_dir()).map_err(|e| RnlError::Failed(e.to_string()))?;
         let file = temporary.path().join("request.json");
         std::fs::write(&file, request.to_string()).map_err(|e| RnlError::Failed(e.to_string()))?;
-        let mut c = Command::new(&rnl);
+        let mut c = Command::new(rnl);
         c.arg("dump").arg(&file).arg("--request");
         c.stdin(std::process::Stdio::null());
-        let out = self.output(c, &rnl).map_err(RnlError::Failed)?;
+        let out = self.output(c, rnl).map_err(RnlError::Failed)?;
         let stderr = String::from_utf8_lossy(&out.stderr);
         let first_err = || stderr.lines().next().unwrap_or("").to_string();
         // Check the exit and the output: a failure that writes `{}` is
@@ -857,6 +913,31 @@ mod check_output {
         assert!(incomplete(&format!("{done}\n"), None).is_some());
         assert!(incomplete(r#"{"kind":"diag","level":"error","message":"m"}"#, Some(1)).is_some());
         assert_eq!(incomplete(&format!("{done}\n"), Some(0)), None);
+    }
+
+    #[test]
+    fn rnl_package_scan_is_shallow_and_read_only() {
+        let tmp = crate::tmp::TempDir::new_in(&std::env::temp_dir()).unwrap();
+        let root = tmp.path();
+        for file in ["a.rnl", "1/b.rnl", "1/deep/c.rnl", ".hidden.rnl", ".hidden/c.rnl", "notes.txt"] {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, file).unwrap();
+        }
+        std::fs::write(root.join("bad.rnl"), [0xff]).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("a.rnl", root.join("link.rnl")).unwrap();
+            std::os::unix::fs::symlink("1", root.join("alias")).unwrap();
+        }
+        let mut request = serde_json::json!({"files":{}, "formats":{}});
+        let paths = [root.to_owned()];
+        add_rnl_packages(&mut request, &paths).unwrap();
+        assert_eq!(request["files"], serde_json::json!({"rnl-path-0/a.rnl":"a.rnl","rnl-path-0/1/b.rnl":"1/b.rnl"}));
+        assert_eq!(request["formats"]["rnl-path-0/1/b.rnl"], "rnl");
+        assert_eq!(request["package_dirs"], serde_json::json!(["rnl-path-0"]));
+        std::fs::File::create(root.join("large.rnl")).unwrap().set_len(16 * 1024 * 1024 + 1).unwrap();
+        assert!(add_rnl_packages(&mut request, &paths).is_err());
     }
 
     #[test]

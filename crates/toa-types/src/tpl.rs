@@ -440,6 +440,14 @@ pub(crate) fn check_test(test: &Test, lookup: &dyn Lookup, out: &mut Vec<Problem
         }
     }
     let Some(ty) = tbn_yaml else { return };
+    if test.get("statistics").is_some()
+        && crate::ckt::netlist_files(&ty)
+            .first()
+            .is_some_and(|f| crate::netlist::lang(f) == crate::netlist::Lang::Spice)
+    {
+        out.push(Problem::warning("W_TPL_MC_SPICE", "D.3", &at,
+            "The first testbench netlist is SPICE. TOA 0.3 Annex D.3 defines no SPICE Monte Carlo simulation form, so toa tpl assemble will stop for this test."));
+    }
     check_input_against(&ty, &test.input, &mut |m| out.push(err(m)), false);
 }
 

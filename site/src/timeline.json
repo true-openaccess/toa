@@ -110,6 +110,14 @@
       "text": "<en><code>toa lay check</code> and <code>toa verify --types</code> add repeatable <code>--mount SLOT=LAY|DIR</code> to fill declared external layout slots during a check, and <code>E_NAME_MISMATCH</code> and <code>E_SEAL_CHANGED</code> diagnostics now point out Python bytecode and git-ignored files inside objects. The TOA 0.3 standard is unchanged.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.2",
       "link": "<en>Release v0.3.2</en>"
+    },
+    {
+      "id": "toa-0.3.3",
+      "date": "2026-12-30",
+      "title": "<en><code>toa</code> 0.3.3 adds read-only RNL package roots and SPICE Monte Carlo warnings</en>",
+      "text": "<en>Five check and seal entry points (<code>toa seal</code>, <code>toa verify --types</code>, <code>toa check --types</code>, <code>toa-ifc check</code>, and <code>toa-ckt check</code>) add repeatable <code>--rnl-path DIR</code> for read-only pass-through of external RNL symbol packages, and <code>W_TPL_MC_SPICE</code> emits an early non-blocking warning on SPICE Monte Carlo test plans. The TOA 0.3 standard is unchanged.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.3",
+      "link": "<en>Release v0.3.3</en>"
     }
   ]
 }

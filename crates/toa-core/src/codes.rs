@@ -72,7 +72,13 @@ mod tests {
         for c in all() {
             assert!(seen.insert(c.code.as_str()), "{} is in the table twice", c.code);
             // a section of the standard, but for the codes of the rules tables, which are a platform's
-            let section = c.spec.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+            let section = c
+                .spec
+                .split_once('.')
+                .filter(|(annex, _)| matches!(*annex, "A" | "B" | "C" | "D"))
+                .map_or(c.spec.as_str(), |(_, section)| section)
+                .split('.')
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
             assert!(section || (c.spec.is_empty() && c.code.ends_with("_RULE")), "{}: {}", c.code, c.spec);
         }
         assert!(get("I_EXTERNAL_DEP").is_some_and(|c| c.raise));

@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.3
+
+The TOA 0.3 standard and its test vectors are unchanged.
+
+- Use `--rnl-path DIR` with `toa ckt check`, `toa ifc check`, `toa seal`,
+  `toa verify --types` or `toa check --types`. Repeat the option to search
+  multiple directories for external RNL symbol packages by name. TOA reads
+  these packages without copying them into objects or changing sealed
+  hashes. Explicit package paths outside the object still fail with
+  `RNL2207`.
+- `toa-tpl check` and `toa seal` now warn with `W_TPL_MC_SPICE` when a test
+  specifies `statistics` and its testbench's first netlist is SPICE.
+  The warning allows sealing. `toa tpl assemble` still stops for that test
+  because TOA 0.3 Annex D.3 defines no SPICE Monte Carlo simulation form.
+
 ## v0.3.2
 
 The TOA 0.3 standard and its test vectors are unchanged.

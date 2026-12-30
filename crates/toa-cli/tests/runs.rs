@@ -2006,3 +2006,112 @@ fn a_testbench_here_and_not_used_is_said_so() {
         }
     }
 }
+
+#[test]
+fn package_path_usage() {
+    let lib = library("path-usage");
+    for args in [
+        ["verify", "lib", "--rnl-path", "machine"],
+        ["check", "lib", "--rnl-path", "machine"],
+        ["seal", "lib", "--rnl-path", "absent"],
+        ["seal", "lib", "--rnl-path", "machine/models.scs"],
+    ] {
+        let o = toa(&lib, &args);
+        assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("machine", lib.root.join("link")).unwrap();
+        assert_eq!(toa(&lib, &["seal", "lib", "--rnl-path", "link"]).status.code(), Some(2));
+    }
+}
+
+#[test]
+fn package_paths_across_commands() {
+    if toa_repo::tools::Tools::from_env().rnl_available().is_err() {
+        return;
+    }
+    let lib = library("path-checks");
+    let import = r#"@USE-PACKAGE(name="demo", version="1.0")"#;
+    let header =
+        |use_: &str| format!("// circuit\n// @RNL(type=\"header\") {{ @VERSION(\"0.4\"); {use_} }}\n{CORE_SCS}");
+    let net = lib.lib.join("ckt_draft-core/core.scs");
+    write(&net, &header(import));
+    let symbol = lib.lib.join("ifc_draft-buf/symbol.rnl");
+    write(
+        &symbol,
+        r#"@RNL(type="header") { @VERSION("0.4"); @PACKAGE(name="buf-sym", version="0.4"); @USE-PACKAGE(name="extra", version="1.0") }
+@RNL { $BUF = @DEFINE-SYMBOL {
+(-2,0) @PIN(terminal=1, direction="left");
+(2,0) @PIN(terminal=2, direction="right");
+(0,2) @PIN(terminal=3, direction="up");
+(0,-2) @PIN(terminal=4, direction="down")
+} }
+"#,
+    );
+    let pkg = r#"@RNL(type="header") { @VERSION("0.4"); @PACKAGE(name="demo", version="1.0") }
+@RNL { $SYM = @DEFINE-SYMBOL { (0, 0) @PIN(terminal=1, direction="up") } }
+"#;
+    write(&lib.root.join("first/ext.rnl"), pkg);
+    write(&lib.root.join("second/1.0/extra.rnl"), &pkg.replace("demo", "extra"));
+    let check = ["ckt", "check", "lib/ckt_draft-core"];
+    let o = toa(&lib, &check);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("E_CKT_RNL") && text(&o).contains("RNL2205"), "{}", text(&o));
+    let run = |args: &[&str]| toa(&lib, &[args, &["--json", "--rnl-path", "first", "--rnl-path", "second"]].concat());
+    for path in ["../ext.rnl", "../rnl-path-0/ext.rnl"] {
+        write(&net, &header(&format!(r#"@USE-PACKAGE(name="demo", version="1.0", path="{path}")"#)));
+        let o = run(&check);
+        assert!(o.status.code() == Some(1) && text(&o).contains("RNL2207"), "{}", text(&o));
+    }
+    write(&net, &header(import));
+    let expected = toa_repo::fs::verify_dir(symbol.parent().unwrap()).unwrap().hash.unwrap();
+    for args in [
+        &check[..],
+        &["ifc", "check", "lib/ifc_draft-buf"],
+        &["seal", "lib"],
+        &["verify", "--types", "lib"],
+        &["check", "--types", "lib"],
+    ] {
+        if args[0] == "check" {
+            write(&lib.lib.join(".gitattributes"), "* -text\n");
+            let published = toa(&lib, &["source", "lib", "--publish", "--to", "https://example.org/lib.git"]);
+            assert!(published.status.success(), "{}", text(&published));
+        }
+        let o = run(args);
+        assert!(
+            o.status.success() && !text(&o).contains("E_CKT_RNL") && !text(&o).contains("E_IFC_RNL"),
+            "{args:?}: {}",
+            text(&o)
+        );
+    }
+    assert!(lib.lib.join(format!("ifc_{expected}")).is_dir());
+}
+
+#[test]
+fn spice_mc_warns_but_seals() {
+    let lib = library("mc-warning");
+    let check = || tpl(&lib, &["check", "lib/tpl_draft-plan", "--json"]);
+    let count = |o: Output| {
+        assert!(o.status.success(), "{}", text(&o));
+        records(&o)
+            .iter()
+            .filter(|r| r["code"] == "W_TPL_MC_SPICE")
+            .inspect(|r| {
+                assert_eq!(r["level"], "warning");
+                assert_eq!(r["spec"], "D.3");
+            })
+            .count()
+    };
+    assert_eq!(count(check()), 0);
+    let tb = lib.lib.join("tbn_draft-gain");
+    write(&tb.join("tbn.yaml"), &TBN_YAML.replace("tb.scs", "tb.sp"));
+    std::fs::rename(tb.join("tb.scs"), tb.join("tb.sp")).unwrap();
+    write(&tb.join("tb.sp"), "* gain\nX0 in out vdd 0 dut_block\n");
+    let plan = lib.lib.join("tpl_draft-plan/tpl.yaml");
+    write(&plan, &TPL_YAML.replace("- [gain, tt, mc3]\n", ""));
+    assert_eq!(count(check()), 0);
+    write(&plan, TPL_YAML);
+    assert_eq!(count(check()), 1);
+    assert_eq!(count(toa(&lib, &["seal", "lib", "--json"])), 1);
+}

@@ -39,5 +39,8 @@
   "Release v0.3.1": "v0.3.1 发布页",
   "<code>toa</code> 0.3.2 adds check mounts and clearer seal diagnostics": "<code>toa</code> 0.3.2 支持检查时挂载槽位并改进定稿诊断",
   "<code>toa lay check</code> and <code>toa verify --types</code> add repeatable <code>--mount SLOT=LAY|DIR</code> to fill declared external layout slots during a check, and <code>E_NAME_MISMATCH</code> and <code>E_SEAL_CHANGED</code> diagnostics now point out Python bytecode and git-ignored files inside objects. The TOA 0.3 standard is unchanged.": "<code>toa lay check</code> 与 <code>toa verify --types</code> 新增可重复的 <code>--mount SLOT=LAY|DIR</code>，在检查时填充已声明的外部版图槽位；<code>E_NAME_MISMATCH</code> 与 <code>E_SEAL_CHANGED</code> 诊断现会直接指出对象内的 Python 字节码及 Git 忽略文件。TOA 0.3 标准不变。",
-  "Release v0.3.2": "v0.3.2 发布页"
+  "Release v0.3.2": "v0.3.2 发布页",
+  "<code>toa</code> 0.3.3 adds read-only RNL package roots and SPICE Monte Carlo warnings": "<code>toa</code> 0.3.3 支持只读 RNL 符号包根目录与 SPICE Monte Carlo 提前告警",
+  "Five check and seal entry points (<code>toa seal</code>, <code>toa verify --types</code>, <code>toa check --types</code>, <code>toa-ifc check</code>, and <code>toa-ckt check</code>) add repeatable <code>--rnl-path DIR</code> for read-only pass-through of external RNL symbol packages, and <code>W_TPL_MC_SPICE</code> emits an early non-blocking warning on SPICE Monte Carlo test plans. The TOA 0.3 standard is unchanged.": "五处检查与定稿入口（<code>toa seal</code>、<code>toa verify --types</code>、<code>toa check --types</code>、<code>toa-ifc check</code> 与 <code>toa-ckt check</code>）新增可重复的 <code>--rnl-path DIR</code>，用于只读透传外部 RNL 符号包；<code>W_TPL_MC_SPICE</code> 则对 SPICE Monte Carlo 测试计划提前发出非阻断告警。TOA 0.3 标准不变。",
+  "Release v0.3.3": "v0.3.3 发布页"
 }

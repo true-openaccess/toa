@@ -44,11 +44,17 @@ fn options(cmd: &str) -> Option<&'static [Opt]> {
             O
         }
         "seal" => {
-            const O: &[Opt] = &[flag(Some('k'), "keep"), flag(Some('f'), "force"), flag(Some('n'), "dry-run")];
+            const O: &[Opt] = &[
+                flag(Some('k'), "keep"),
+                flag(Some('f'), "force"),
+                flag(Some('n'), "dry-run"),
+                value(None, "rnl-path"),
+            ];
             O
         }
         "verify" => {
-            const O: &[Opt] = &[flag(None, "types"), flag(None, "sha256"), value(None, "mount")];
+            const O: &[Opt] =
+                &[flag(None, "types"), flag(None, "sha256"), value(None, "mount"), value(None, "rnl-path")];
             O
         }
         "source" => {
@@ -79,7 +85,8 @@ fn options(cmd: &str) -> Option<&'static [Opt]> {
             O
         }
         "check" => {
-            const O: &[Opt] = &[value(None, "base"), flag(None, "types"), value(None, "rules")];
+            const O: &[Opt] =
+                &[value(None, "base"), flag(None, "types"), value(None, "rules"), value(None, "rnl-path")];
             O
         }
         "export" => {
@@ -211,6 +218,9 @@ fn run() -> ExitCode {
     }
     if p.has("version") {
         return version(p.has("json"));
+    }
+    if matches!(cmd.as_str(), "verify" | "check") && p.value("rnl-path").is_some() && !p.has("types") {
+        return usage("--rnl-path requires --types");
     }
     let g = match Global::of(&p) {
         Ok(g) => g,

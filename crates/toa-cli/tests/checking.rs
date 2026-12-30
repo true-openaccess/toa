@@ -843,9 +843,14 @@ fn what_commands_say_keeps_the_table() {
     }
 }
 
-/// A section of the standard as the codes give it: numbers separated by dots, as `3.2.4` or `9`.
+/// A numbered section or annex reference such as `3.2.4`, `9` or `D.3`.
 fn regex_free_section(s: &str) -> bool {
-    !s.is_empty() && s.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    !s.is_empty()
+        && s.split_once('.')
+            .filter(|(annex, _)| matches!(*annex, "A" | "B" | "C" | "D"))
+            .map_or(s, |(_, section)| section)
+            .split('.')
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// `toa-tbn check` of a testbench whose first netlist includes a Verilog-A module that

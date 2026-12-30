@@ -20,9 +20,10 @@ fn tool_name(prefix: &str) -> String {
 
 fn usage_text(prefix: &str) -> String {
     let t = tool_name(prefix);
+    let paths = if matches!(prefix, "ckt" | "ifc") { " [--rnl-path DIR]..." } else { "" };
     format!(
         "usage: {t} COMMAND [OPTION]... [TARGET]...\n\
-         \n  {t} check TARGET...   the type check of chapter {} that needs the type: the hard rules of the text\n\
+         \n  {t} check TARGET...{paths}   the type check of chapter {} that needs the type: the hard rules of the text\n\
          \x20                       and the checks of content (the field definition the core checks itself)\n\
          \x20 {t} label TARGET...   the readable name suggested for each (6.2); a draft's tag is its short name\n\
          \x20 {t} schema           the field definition of {prefix} (JSON Schema), on standard output\n\
@@ -54,6 +55,10 @@ fn options(prefix: &str, sub: &str) -> Option<&'static [Opt]> {
     Some(match sub {
         // B55: the statistics of a Monte Carlo record written into its draft
         "check" if prefix == "evd" => FIX,
+        "check" if matches!(prefix, "ckt" | "ifc") => {
+            const PATHS: &[Opt] = &[args::value(None, "rnl-path")];
+            PATHS
+        }
         "check" if prefix == "lay" => {
             const MOUNT: &[Opt] = &[args::value(None, "mount")];
             MOUNT

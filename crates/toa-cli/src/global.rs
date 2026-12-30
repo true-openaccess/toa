@@ -15,6 +15,7 @@ use crate::args::Parsed;
 #[derive(Debug, Clone, Default)]
 pub struct Global {
     pub json: bool,
+    rnl_paths: Vec<PathBuf>,
     pub offline: bool,
     pub hosts: Vec<String>,
     pub yes: bool,
@@ -58,7 +59,16 @@ impl Global {
             },
             None => None,
         };
+        let mut rnl_paths = Vec::new();
+        for dir in p.values("rnl-path") {
+            let path = PathBuf::from(&dir);
+            if !toa_repo::fs::is_real_dir(&path) {
+                return Err(format!("--rnl-path expects a real directory: {dir}"));
+            }
+            rnl_paths.push(std::path::absolute(path).map_err(|e| format!("--rnl-path {dir}: {e}"))?);
+        }
         Ok(Global {
+            rnl_paths,
             tool_timeout,
             json: p.has("json"),
             offline: p.has("offline"),
@@ -188,6 +198,7 @@ impl Global {
     pub fn tools(&self) -> Rc<Tools> {
         let mut t = Tools::from_env();
         t.forward = self.forward();
+        t.rnl_paths.clone_from(&self.rnl_paths);
         t.timeout = self.tool_timeout;
         Rc::new(t)
     }
