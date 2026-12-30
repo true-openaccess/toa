@@ -37,6 +37,8 @@ test("a single translated menu plan filters the three shells and embed", () => {
       ["File", "View", "Help"],
     )
     assert.deepEqual(menuPlan({ ...ctx, embed: true }), [])
+    assert.equal(items.updates.text, "Check for Updates…")
+    assert.deepEqual(items.help.items.slice(-3).map((e) => e.id || e.kind), ["updates", "separator", "about"])
     assert.equal(!!items.folder, platform !== "local")
     assert.equal(!!items.list, platform === "desktop")
     assert.equal(!!items.example, platform === "web")
@@ -55,6 +57,7 @@ test("a single translated menu plan filters the three shells and embed", () => {
       menuPlan(context("web")).map((m) => m.text),
       ["文件", "查看", "帮助"],
     )
+    assert.equal(map(mac).updates.text, "检查更新…")
     assert.ok(map(mac)["language:zh"].checked)
     assert.equal(map(mac).openRnl.text, "在 RNL Viewer 中打开")
   } finally {

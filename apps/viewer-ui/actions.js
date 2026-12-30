@@ -1,7 +1,5 @@
 import { t, esc, button as btn } from "./lang.js"
 
-// A normal download is also used by the separate RNL online-tab flow,
-// where window.open has already consumed the user activation.
 export function download(data, name) {
   const a = document.createElement("a")
   a.href = URL.createObjectURL(new Blob([jsonText(data)], { type: "application/json" }))

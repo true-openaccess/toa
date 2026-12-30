@@ -1,13 +1,16 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "productName": "TOA Viewer",
   "identifier": "org.true-openaccess.viewer",
   "build": { "frontendDist": "../viewer-ui" },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "TOA Viewer", "width": 1240, "height": 820, "minWidth": 280 }],
+    "windows": [{
+      "label": "main", "title": "TOA Viewer", "dragDropEnabled": true,
+      "width": 1240, "height": 820, "minWidth": 480, "minHeight": 320
+    }],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'",
+      "csp": "default-src 'self'; style-src 'self' 'sha256-WucyvS4R83diEKfoRehhj4LS+m1uOCqptakkb9FqkiQ='; connect-src ipc: http://ipc.localhost https://api.github.com; object-src 'none'; base-uri 'none'",
       "capabilities": [
         { "identifier": "main-window", "windows": ["main"], "permissions": ["core:event:default"] }
       ]

@@ -1,6 +1,6 @@
-# TOA Viewer 0.1.0
+# TOA Viewer 0.1.1
 
-[Open online](https://true-openaccess.github.io/toa/viewer/) · [Download desktop or local builds](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.0)
+[Open online](https://true-openaccess.github.io/toa/viewer/) · [Download desktop or local builds](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.1)
 
 Run these commands from the root of the TOA distribution. Each application uses
 the same HTML, CSS and ES modules in [viewer-ui](viewer-ui/). The user interface
@@ -19,7 +19,11 @@ Ctrl+L. Use the corresponding menu item in that case.
 * **View** controls navigation, tree scope, sorting, theme and language.
   Ctrl+B toggles the sidebar or narrow-screen drawer. Ctrl+F opens it and
   selects the search text. Alt+Left and Alt+Right move through object history.
-* **Help** lists load warnings and shortcuts. **About TOA Viewer** shows the
+  Drag the sidebar edge or focus it and use Left and Right to resize it.
+  Double-click to restore the default. Embedded views keep changes in memory.
+* **Help → Check for Updates** checks the latest 30 GitHub releases only when
+  requested. It compares stable Viewer versions and opens the release page on
+  request. **Help** also lists load warnings and shortcuts. **About TOA Viewer** shows the
   application version, shell, standard and project links.
 
 ## Local browser
@@ -161,12 +165,13 @@ mode. Both platforms report save failures.
 The web shell only contacts a viewer when you choose **Open online**.
 
 * [RNL Viewer](https://rich-netlist.github.io/rnl/viewer/) opens in a new
-  tab. TOA downloads the Format 3 library manifest and shows import help.
-  The RNL message API accepts netlist text or a URL for an external Format 1
-  manifest. It does not take an in-memory Format 3 library. Keep the manifest
-  alongside its source folders and use Open Library Folder in a compatible
-  viewer. If a deployed version only supports Format 2, use a desktop build
-  with Format 3 support. TOA does not send circuit sources to this tab.
+  tab and reuses it for subsequent selections. This shares the Format 3
+  manifest, circuit sources, symbols and package/include search files with
+  that viewer. The worker resolves files from the selected library in memory.
+  TOA verifies the window, origin, token, capabilities and message size
+  before sending the inline manifest. A successful handoff starts no download.
+  If the popup is blocked or the transfer fails, choose **Download Format 3**
+  and save the manifest alongside the source folders.
 * [Laylark Viewer](https://layout-lark.github.io/laylark/viewer/) opens in
   an iframe. This action shares the generated layout workspace and its
   attachments with that online viewer. The parent specifies its origin with

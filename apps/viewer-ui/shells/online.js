@@ -1,5 +1,3 @@
-// Only the web shell imports this module. RNL's external manifest channel
-// expects a URL (Format 1), not the in-place Format 3 library we generate.
 export const rnlViewer = "https://rich-netlist.github.io/rnl/viewer/"
 export const layoutViewer = "https://layout-lark.github.io/laylark/viewer/"
 
@@ -76,4 +74,75 @@ export function mountLayout(dialog, result, t) {
   )
   frame.src = url.href
   status.after(frame)
+}
+
+// Keep only the authenticated popup and its negotiated limits between opens.
+// Opening it must stay in the original click, before any worker or network await.
+export function rnlChannel(host, timeout = 30000) {
+  let session
+  const origin = new URL(rnlViewer).origin
+  return function open(build) {
+    if (!session || session.win.closed) {
+      const token = host.crypto.randomUUID()
+      const url = new URL(rnlViewer)
+      url.search = new URLSearchParams({ api: "1", origin: host.location.origin, token })
+      const win = host.open(url.href, "rnl-viewer")
+      if (!win) throw Error("popupBlocked")
+      session = { win, token }
+    } else session.win.focus()
+    const current = session
+    const { win, token } = current
+    const requestId = host.crypto.randomUUID()
+    return new Promise((resolve, reject) => {
+      let manifest, sent = false, done = false
+      const timer = setTimeout(() => finish("webTimeout"), timeout)
+      function finish(error) {
+        if (done) return
+        done = true
+        host.removeEventListener("message", receive)
+        clearTimeout(timer)
+        if (error && session === current) session = null
+        if (error) reject(error instanceof Error ? error : Error(error))
+        else resolve()
+      }
+      function send() {
+        if (sent || done || !current.ready || !manifest) return
+        const message = { rnl: 1, type: "open", token, requestId, manifest }
+        try {
+          if (new TextEncoder().encode(JSON.stringify(message)).length > current.limit)
+            return finish("rnlTooLarge")
+          sent = true
+          win.postMessage(message, origin)
+        } catch (error) {
+          finish(error)
+        }
+      }
+      function receive(event) {
+        const data = event.data
+        if (event.source !== win || event.origin !== origin || data?.rnl !== 1 || data.token !== token) return
+        if (data.type === "ready" && !sent) {
+          if (
+            !Array.isArray(data.features) ||
+            !data.features.includes("manifestObject") ||
+            !Number.isSafeInteger(data.maxOpenBytes) ||
+            data.maxOpenBytes <= 0
+          )
+            return finish("rnlUnsupported")
+          current.limit = Math.min(64 * 1024 ** 2, data.maxOpenBytes)
+          current.ready = true
+          send()
+        } else if (sent && data.requestId === requestId) {
+          if (data.type === "loaded") finish()
+          if (data.type === "error") finish(data.message || "rnlRejected")
+        }
+      }
+      host.addEventListener("message", receive)
+      Promise.resolve()
+        .then(build)
+        .then((data) => {
+          manifest = data
+          send()
+        }, finish)
+    })
+  }
 }

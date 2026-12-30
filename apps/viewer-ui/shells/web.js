@@ -1,4 +1,6 @@
-export { mountLayout, rnlViewer, layoutViewer } from "./online.js"
+import { rnlChannel } from "./online.js"
+export { mountLayout, layoutViewer } from "./online.js"
+export const openRnl = rnlChannel(window)
 const worker = new Worker(new URL("../worker.js", import.meta.url), { type: "module" })
 let seq = 0
 const pending = new Map()

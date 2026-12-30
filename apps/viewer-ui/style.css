@@ -318,10 +318,59 @@ select:hover {
 aside {
   display: flex;
   flex-direction: column;
-  width: clamp(326px, 28vw, 370px);
+  width: var(--sidebar-width, clamp(326px, 28vw, 370px));
+  container-type: inline-size;
   flex: none;
   border-right: 1px solid var(--v-edge);
   background: var(--v-surface);
+}
+#splitter {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 8px;
+  margin-inline: -4px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+#splitter::before {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 2px;
+  transition: background-color 120ms ease;
+}
+#splitter:hover::before,
+#splitter:focus-visible::before,
+.resizing #splitter::before {
+  background: var(--v-accent);
+  opacity: 0.65;
+}
+#workspace.resizing,
+#workspace.resizing * {
+  cursor: col-resize;
+  user-select: none;
+}
+.sidebar-hidden #splitter {
+  display: none;
+}
+@container (max-width: 310px) {
+  #toolbar {
+    flex-wrap: wrap;
+  }
+  #toolbar .segments {
+    flex-basis: 100%;
+  }
+  #toolbar .segments button {
+    flex: 1;
+    padding-inline: 1px;
+  }
+  #scope .segments {
+    gap: 0;
+  }
+  #scope .segments button {
+    padding-inline: 2px;
+  }
 }
 #toolbar {
   padding: 8px 8px 4px;
@@ -665,6 +714,9 @@ dialog::backdrop {
   }
 }
 @media (max-width: 720px) {
+  #splitter {
+    display: none;
+  }
   aside {
     display: none;
     position: absolute;

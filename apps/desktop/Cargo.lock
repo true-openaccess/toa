@@ -3677,8 +3677,9 @@ dependencies = [
 
 [[package]]
 name = "toa-viewer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
+ "semver",
  "serde",
  "serde_json",
  "tauri",
@@ -3686,6 +3687,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "toa-viewer-serve",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -89,6 +89,7 @@ export function menuPlan({ platform, embed, mac, s, by, graph, theme, sidebar, l
     group("help", t("helpMenu"), [
       item("warnings", t("warnings")),
       item("shortcuts", t("shortcuts")),
+      item("updates", t("updates")),
       sep,
       item("about", t("about")),
     ]),

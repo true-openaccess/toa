@@ -7,23 +7,40 @@
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" sizes="180x180" />
     <title>TOA Viewer</title>
-    <link rel="stylesheet" href="./style.css" />
-    <link rel="stylesheet" href="./menu.css" />
-    <script type="module" src="./app.js"></script>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body.starting { background: #f2f4f7; color: #1a2028; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+      body.starting > #menubar, body.starting > #workspace { visibility: hidden; }
+      .startup { position: fixed; inset: 0; z-index: 15; display: grid; place-content: center; text-align: center; }
+      .startup strong { font-size: 28px; font-weight: 600; line-height: 40px; }
+      .startup small { font-size: 13px; line-height: 22px; color: #4d5866; }
+      #startup-status { position: absolute; top: calc(50% + 40px); width: 100%; }
+      @media (prefers-color-scheme: dark) {
+        body.starting { background: #0d1117; color: #e6ebf0; }
+        .startup small { color: #9aa6b5; }
+      }
+    </style>
+    <script type="module" src="./startup.js"></script>
   </head>
-  <body>
+  <body class="starting" data-theme="system">
+    <div id="startup" class="startup" role="status" aria-label="Loading TOA Viewer">
+      <strong>TOA Viewer</strong>
+      <small id="startup-version">v0.1.1</small>
+      <small id="startup-status"></small>
+    </div>
     <nav id="menubar" class="menubar" role="menubar" hidden></nav>
     <div id="workspace">
-      <aside>
+      <aside id="sidebar">
         <div id="toolbar"></div>
         <div id="find"><input type="search" id="search" /><button data-do="locate">⌖</button></div>
         <div id="scope"></div>
         <div id="detached"></div>
         <nav id="tree"></nav>
       </aside>
+      <div id="splitter" role="separator" aria-orientation="vertical" aria-controls="sidebar" tabindex="0"></div>
       <main>
         <div id="trail"></div>
-        <div id="inspector">Loading…</div>
+        <div id="inspector"></div>
       </main>
     </div>
     <dialog>

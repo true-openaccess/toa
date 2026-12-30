@@ -20,6 +20,9 @@ fn asset(url: &str) -> Option<&'static [u8]> {
         "apple-touch-icon.png",
         "style.css",
         "app.js",
+        "splitter.js",
+        "updates.js",
+        "startup.js",
         "actions.js",
         "commands.js",
         "menubar.js",
@@ -35,7 +38,7 @@ fn asset(url: &str) -> Option<&'static [u8]> {
 fn reply(req: Request, status: u16, mime: &str, data: Vec<u8>) {
     let mut response = Response::from_data(data).with_status_code(status);
     const CSP: &str = concat!(
-        "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; ",
+        "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self' 'sha256-WucyvS4R83diEKfoRehhj4LS+m1uOCqptakkb9FqkiQ='; connect-src 'self' https://api.github.com; ",
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     );
     for (k, v) in [

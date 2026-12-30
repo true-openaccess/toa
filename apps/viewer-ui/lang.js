@@ -29,6 +29,21 @@ const messages = {
   noWarnings: "No loading warnings.|没有加载警告。",
   shortcuts: "Keyboard Shortcuts…|快捷键说明…",
   menuFocus: "Focus the menu bar|聚焦菜单栏",
+  resizeSidebar: "Resize sidebar · Double-click to reset|调整侧边栏宽度 · 双击复位",
+  updates: "Check for Updates…|检查更新…",
+  updateChecking: "Checking GitHub for Viewer releases…|正在查询 GitHub 上的查看器版本…",
+  currentVersion: "Current version|当前版本",
+  latestVersion: "Latest release|最新版本",
+  updateAvailable: "A new version of TOA Viewer is available.|发现新版 TOA Viewer。",
+  updateCurrent: "You’re using the latest version of TOA Viewer.|当前已是最新版本。",
+  updateAhead: "Your version is newer than the latest release.|当前版本高于最新发布版。",
+  updateLimited: "GitHub’s request limit was reached. Try again later.|已达到 GitHub 请求次数上限，请稍后重试。",
+  updateTimeout: "GitHub did not respond within 15 seconds.|GitHub 在 15 秒内未响应，请稍后重试。",
+  updateOffline: "Cannot reach GitHub. Check your network connection.|无法连接 GitHub，请检查网络连接。",
+  updateFailed: "Could not read the release list from GitHub.|无法读取 GitHub 发布列表。",
+  updateMissing: "No stable Viewer release was found in the latest 30 releases.|最近 30 次发布中未找到查看器稳定版。",
+  openRelease: "Open Release Page|打开发布页",
+  allReleases: "View All Releases|查看所有发布版本",
   about: "About TOA Viewer|关于 TOA Viewer",
   standard:
     "Browse and inspect design objects following the TOA 0.3 standard.|浏览和检查遵循 TOA 0.3 标准的设计对象。",
@@ -127,8 +142,11 @@ const messages = {
     "Viewer did not respond. Download the export or retry.|在线查看器未响应，请下载导出文件或重试。",
   webUnsupported:
     "The viewer cannot accept this envelope. Use Download instead.|当前查看器无法接收此封套，请下载导出文件。",
-  rnlImport:
-    "Save library.rnl.json beside the object folders. In a Format 3 viewer, open the library folder. If the online version only reads Format 2, use a compatible desktop viewer.|请把 library.rnl.json 存到各对象目录的同级。在支持 Format 3 的查看器中打开库目录。如果在线版仅支持 Format 2，请使用兼容的桌面版。",
+  popupBlocked: "Allow pop-ups to open RNL Viewer.|请允许弹出窗口以打开 RNL 查看器。",
+  rnlTooLarge: "The library exceeds the online viewer’s message limit.|库大小超过在线查看器的消息上限。",
+  rnlUnsupported: "The viewer cannot receive an inline Format 3 library.|查看器不支持内联 Format 3 清单。",
+  rnlRejected: "RNL Viewer could not load the library.|RNL 查看器无法加载此库。",
+  downloadRnl: "Download Format 3|下载 Format 3",
   sendLayout:
     "Send the layout and its attachments to the embedded Laylark viewer at layout-lark.github.io.|将版图及附件交给来自 layout-lark.github.io 的内嵌 Laylark 查看器。",
 
@@ -146,6 +164,7 @@ const messages = {
   truncated: "Preview truncated|已截断预览",
   save: "Save beside the object folders|请存放在对象目录的同级路径",
   handoff: "Handoff path|交接路径",
+  loadingLibrary: "Loading library…|正在加载设计库…",
   loading: "Loading…|加载中…",
   roles: "Roles|语义角色",
   versions: "Versions|版本",

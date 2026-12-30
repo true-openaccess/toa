@@ -55,7 +55,13 @@ fn scan(root: &Path, paths: &mut BTreeMap<String, PathBuf>) -> io::Result<()> {
 // Read commit times in one pass, without spawning Git per object.
 fn commits(root: &Path) -> BTreeMap<String, u64> {
     let mut times = BTreeMap::new();
-    let Ok(log) = Command::new("git")
+    let mut git = Command::new("git");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        git.creation_flags(0x0800_0000); // CREATE_NO_WINDOW in the GUI shell.
+    }
+    let Ok(log) = git
         .current_dir(root)
         .args([
             "--no-pager",

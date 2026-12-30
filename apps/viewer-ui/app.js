@@ -1,17 +1,20 @@
 import { menuPlan, entries, shortcut, keyLabel, sortKeys } from "./commands.js"
+import { initSplitter } from "./splitter.js"
+import { checkUpdates, homepage, repository, updateContent } from "./updates.js"
 import { menubar } from "./menubar.js"
 import { platform, shell } from "./shell.js"
-import { download, saveExport, launchFeedback } from "./actions.js"
+import { saveExport, launchFeedback } from "./actions.js"
 import { lang, language, t, esc, button as btn } from "./lang.js"
 import { initial, index, lenses, select, switchView, toggle } from "./model.js"
 import { renderTree } from "./tree.js"
 import { details } from "./details.js"
 
-const VIEWER_VERSION = "0.1.0"
+const VIEWER_VERSION = "0.1.1"
 const $ = (s) => document.querySelector(s),
   body = document.body
 const embed = new URLSearchParams(location.search).get("embed") === "1"
 body.classList.toggle("embed", embed)
+initSplitter($("#splitter"), embed)
 const narrow = matchMedia("(max-width: 720px)")
 const dialog = $("dialog")
 let s = initial(),
@@ -38,6 +41,15 @@ function syncMenu() {
   pageMenu?.(plan)
   shell.updateMenu?.(plan, document.title).catch(error)
 }
+let checking
+async function updates() {
+  popup('<div class="updates" aria-live="polite"></div>')
+  const panel = $("dialog .updates")
+  panel.innerHTML = updateContent(VIEWER_VERSION, { status: "updateChecking" })
+  checking ??= checkUpdates(VIEWER_VERSION).finally(() => { checking = null })
+  const result = await checking
+  if (dialog.open && panel.isConnected) panel.innerHTML = updateContent(VIEWER_VERSION, result)
+}
 function about() {
   popup(
     '<div class="about"><div class="mark" role="img" aria-label="TOA"></div>' +
@@ -48,8 +60,8 @@ function about() {
       " · " +
       t(platform) +
       "</p>" +
-      '<a href="https://true-openaccess.org" target="_blank" rel="noopener noreferrer">true-openaccess.org</a>' +
-      '<a href="https://github.com/true-openaccess/toa" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>',
+      '<a href="' + homepage + '" target="_blank" rel="noopener noreferrer">true-openaccess.github.io/toa</a>' +
+      '<a href="' + repository + '" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>',
   )
 }
 function command(id) {
@@ -61,6 +73,8 @@ function command(id) {
     case "appAbout":
     case "about":
       return about()
+    case "updates":
+      return updates().catch(error)
     case "warnings":
       return popup(
         "<h3>" + t("warnings") + "</h3><pre>" + esc(warnings.join("\n") || t("noWarnings")) + "</pre>",
@@ -129,6 +143,8 @@ function options(values, current) {
 function render() {
   document.documentElement.lang = lang
   body.dataset.theme = theme
+  $("#splitter").title = t("resizeSidebar")
+  $("#splitter").setAttribute("aria-label", t("resizeSidebar"))
   const n = by.get(s.focus)
   document.title = n?.title ? n.title + " — TOA Viewer" : "TOA Viewer"
   syncMenu()
@@ -338,7 +354,7 @@ $("#search").oninput = (e) => {
   nav()
 }
 document.addEventListener("click", (e) => {
-  const link = e.target.closest(".about a")
+  const link = e.target.closest(".about a, .updates a")
   if (link && platform === "desktop") {
     e.preventDefault()
     shell.request({ action: "link", url: link.getAttribute("href") }).catch(error)
@@ -389,17 +405,17 @@ async function perform(a, v = "", b) {
     const query = { action: a, id: s.focus, file: v, mode, entry: $("#entry")?.value }
     if (a === "online" && platform === "web") {
       if (mode === "rnl") {
-        window.open(shell.rnlViewer, "_blank", "noopener,noreferrer")
-        const r = await shell.request({ ...query, action: "export" })
-        download(r.data, r.name)
-        popup(
-          "<h3>RNL Format 3</h3><p>" +
-            t("rnlImport") +
-            '</p><a href="' +
-            shell.rnlViewer +
-            '" target="_blank" rel="noopener noreferrer">RNL Viewer ↗</a> ' +
-            btn("export", t("download")),
-        )
+        try {
+          await shell.openRnl(() => shell.request({ ...query, action: "inlineRnl" }))
+        } catch (e) {
+          if (s.focus === query.id)
+            popup(
+              "<h3>RNL Format 3</h3><p>" +
+                esc(t(e.message || "rnlRejected")) +
+                "</p>" +
+                btn("export", t("downloadRnl")),
+            )
+        }
       } else {
         const r = await shell.request({ ...query, action: "export", mode: "embed" })
         popup(
@@ -445,4 +461,5 @@ narrow.addEventListener("change", () => {
 })
 pick = await shell.init?.(reload, command)
 syncMenu()
+$("#startup-status").textContent = t("loadingLibrary")
 await reload()

@@ -120,6 +120,33 @@
 .about a {
   margin: 0 8px;
 }
+dialog:has(.updates) {
+  width: min(400px, 90vw);
+  padding: 20px;
+}
+.updates h3 {
+  margin: 0 0 12px;
+}
+.updates dl {
+  grid-template-columns: 1fr auto;
+  color: var(--v-muted);
+}
+.updates dd {
+  color: var(--v-ink);
+  font-variant-numeric: tabular-nums;
+}
+.updates a {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 6px 12px;
+  background: var(--v-accent-soft);
+  border: 1px solid var(--v-accent);
+  border-radius: 5px;
+  text-decoration: none;
+}
+.updates a:hover {
+  text-decoration: underline;
+}
 .shortcut-list {
   display: grid;
   grid-template-columns: 1fr auto;

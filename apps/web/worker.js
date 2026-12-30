@@ -1,4 +1,4 @@
-import { project } from "./runtime.js"
+import { inlineFormat3, project } from "./runtime.js"
 const modules = new Map()
 async function load(name) {
   if (!modules.has(name))
@@ -45,7 +45,10 @@ async function run(q) {
       } catch {}
     return { text, truncated }
   }
-  const data = await project(await load("export"), files, { path, mode: q.mode, entry: q.entry })
+  const library = files,
+    directories = paths
+  const data = await project(await load("export"), library, { path, mode: q.mode, entry: q.entry })
+  if (q.action === "inlineRnl") return inlineFormat3(data, library, directories)
   return { data, name: q.mode === "rnl" ? "library.rnl.json" : "workspace-envelope.json" }
 }
 self.onmessage = async ({ data: { id, q } }) => {

@@ -1,5 +1,6 @@
 import { entries } from "../commands.js"
 const { core, event } = window.__TAURI__
+export const finishStartup = () => core.invoke("finish_startup")
 export const request = (q) => core.invoke("request", { q })
 
 let lastShape,
