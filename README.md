@@ -5,7 +5,7 @@ TOA is a plain-text format standard for circuit design libraries where every des
 - **Website:** <https://true-openaccess.github.io/toa/>
 - **Standard (TOA 0.3):** [HTML & PDF](https://true-openaccess.github.io/toa/en/spec/0.3/) · [English Markdown](spec/0.3/toa-0.3.md) (normative) · [Chinese Markdown](spec/0.3/toa-0.3.zh.md)
 - **Tools reference:** <https://true-openaccess.github.io/toa/en/tools.html> · [Changelog](CHANGELOG.md)
-- **TOA Viewer 0.1.2:** [Open online](https://true-openaccess.github.io/toa/viewer/) · [Download](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.2)
+- **TOA Viewer 0.1.3:** [Open online](https://true-openaccess.github.io/toa/viewer/) · [Download](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.3)
 - **Gazettoa (library browser):** <https://true-openaccess.github.io/gazettoa/>
 
 ## Install
@@ -14,15 +14,15 @@ TOA is a plain-text format standard for circuit design libraries where every des
 
 ### Prebuilt binaries
 
-Download the archive for your platform from [GitHub Releases (`v0.3.3`)](https://github.com/true-openaccess/toa/releases/tag/v0.3.3) and verify it against `SHA256SUMS`:
+Download the archive for your platform from [GitHub Releases (`v0.3.4`)](https://github.com/true-openaccess/toa/releases/tag/v0.3.4) and verify it against `SHA256SUMS`:
 
 | Platform | Archive |
 | --- | --- |
-| Linux (x86_64, static musl) | `toa-v0.3.3-x86_64-unknown-linux-musl.tar.gz` |
-| Linux (aarch64, static musl) | `toa-v0.3.3-aarch64-unknown-linux-musl.tar.gz` |
-| Windows (x86_64, static MSVC) | `toa-v0.3.3-x86_64-pc-windows-msvc.zip` |
-| macOS (Apple Silicon) | `toa-v0.3.3-aarch64-apple-darwin.tar.gz` |
-| macOS (Intel) | `toa-v0.3.3-x86_64-apple-darwin.tar.gz` |
+| Linux (x86_64, static musl) | `toa-v0.3.4-x86_64-unknown-linux-musl.tar.gz` |
+| Linux (aarch64, static musl) | `toa-v0.3.4-aarch64-unknown-linux-musl.tar.gz` |
+| Windows (x86_64, static MSVC) | `toa-v0.3.4-x86_64-pc-windows-msvc.zip` |
+| macOS (Apple Silicon) | `toa-v0.3.4-aarch64-apple-darwin.tar.gz` |
+| macOS (Intel) | `toa-v0.3.4-x86_64-apple-darwin.tar.gz` |
 
 ### Build from source
 

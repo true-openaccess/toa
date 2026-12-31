@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { childEnv, checksum, compare, main, parse, readSession, saveSession } from '../../skills/toa/scripts/viewer.mjs'
@@ -42,6 +44,27 @@ async function scratch(t) {
   t.after(() => rm(root, { recursive:true, force:true }))
   return root
 }
+
+test('a linked skill runs the helper directly but stays silent on import', async t => {
+  const root = await scratch(t)
+  const link = join(root, 'linked skill')
+  const source = fileURLToPath(new URL('../../skills/toa/', import.meta.url))
+  await symlink(source, link, process.platform === 'win32' ? 'junction' : 'dir')
+  const script = join(link, 'scripts', 'viewer.mjs')
+  const file = join(root, 'session.json')
+  const options = { encoding: 'utf8', env: { ...process.env, TOA_AGENT_KEY: 'offline-test' } }
+  const output = execFileSync(process.execPath, [
+    script, 'session', 'save', '--session-file', file, '--port', '4567'
+  ], options)
+  const result = JSON.parse(output)
+  assert.equal(result.ok, true)
+  assert.equal(result.port, 4567)
+  assert.equal((await readSession(file)).kind, 'agent')
+  assert.equal(execFileSync(process.execPath, [
+    '--input-type=module', '-e', "import { pathToFileURL } from 'node:url'; await import(pathToFileURL(process.argv[2]))",
+    "importer.mjs", script
+  ], options), '')
+})
 
 test('private session round trip and replacement', async t => {
   const file = join(await scratch(t),'session.json')

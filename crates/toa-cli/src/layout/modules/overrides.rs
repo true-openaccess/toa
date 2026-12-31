@@ -233,6 +233,7 @@ impl Graph<'_, '_> {
                         Source::Defined(identity) => {
                             self.target(file, path, symbol, Phase::Original)
                                 .ok()
+                                .flatten()
                                 .filter(|target| self.module(&target.file).is_ok_and(|m| m.exported(&target.name)))
                                 .and_then(|target| self.identity(&target))
                                 .as_ref()

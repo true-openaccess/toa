@@ -1,4 +1,4 @@
-import { lenses } from "./model.js"
+import { layoutActions, lenses } from "./model.js"
 import { lang, t } from "./lang.js"
 
 export function sortKeys(platform, embed, by) {
@@ -32,7 +32,7 @@ export function menuPlan({ platform, embed, mac, s, by, graph, theme, sidebar, l
   const n = by.get(s.focus),
     present = !!n && !n.absent
   const rnl = present && ["ckt", "tbn", "tpl"].includes(n.kind),
-    lay = present && n.kind === "lay"
+    lay = layoutActions(n, platform)
   const plan = [
     group("file", t("fileMenu"), [
       item("folder", t("openFolderMenu"), true, "Ctrl+O"),
@@ -43,8 +43,8 @@ export function menuPlan({ platform, embed, mac, s, by, graph, theme, sidebar, l
       sep,
       item("openRnl", t(web ? "onlineRnl" : "openRnl"), rnl),
       item("saveRnl", t("saveRnl"), rnl),
-      item("openLay", t(web ? "onlineLay" : "openLay"), lay),
-      item("saveLay", t("saveLay"), lay),
+      item("openLay", t(web ? "onlineLay" : "openLay"), lay.open),
+      item("saveLay", t("saveLay"), lay.save),
       desktop && sep,
       desktop && item("connect-agent", t("connectAgent")),
       desktop && item("exit", t("exit")),

@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use serde_json::{json, Value};
 
+use super::Assembly;
 use overrides::{Rules, Source};
 use source::{Binding, Expr, Module};
 
@@ -90,6 +91,7 @@ struct Root {
 type PrivateFile<'a> = dyn FnMut(&str, &str) -> Result<PathBuf, String> + 'a;
 
 struct Graph<'a, 'p> {
+    assembly: Assembly,
     data: &'a BTreeMap<String, Value>,
     private: &'a mut PrivateFile<'p>,
     roots: BTreeMap<String, Root>,
@@ -118,11 +120,13 @@ fn config_file(root: &str, path: &str) -> Result<File, String> {
 
 impl<'a, 'p> Graph<'a, 'p> {
     fn new(
+        assembly: Assembly,
         config: &Value,
         data: &'a BTreeMap<String, Value>,
         private: &'a mut PrivateFile<'p>,
     ) -> Result<Self, String> {
         let mut graph = Self {
+            assembly,
             data,
             private,
             roots: BTreeMap::new(),
@@ -257,27 +261,33 @@ impl<'a, 'p> Graph<'a, 'p> {
         Ok(Some(root))
     }
 
-    fn target(&mut self, caller: &File, path: &str, symbol: &str, phase: Phase) -> Result<Symbol, String> {
+    fn target(&mut self, caller: &File, path: &str, symbol: &str, phase: Phase) -> Result<Option<Symbol>, String> {
         if phase == Phase::Final {
             if let Some(target) = self.rules.lookup(caller, path, symbol) {
-                return Ok(target.clone());
+                return Ok(Some(target.clone()));
             }
         }
         if let Some(rest) = path.strip_prefix('@') {
             let (slot, rel) = rest.split_once('/').expect("canonical slot request");
-            let target = self.mount(&caller.root, slot, phase)?.ok_or_else(|| {
-                format!("E4-9: {} requests {path}:{symbol}; mount slot {slot:?} with --mount", caller.at())
-            })?;
+            let target = self.mount(&caller.root, slot, phase)?;
+            let deferred = self.assembly == Assembly::Viewer
+                && self.data.get(&caller.root).is_some_and(|d| d["uses"][slot] == "external");
+            if target.is_none() && !deferred {
+                return Err(format!(
+                    "E4-9: {} requests {path}:{symbol}; mount slot {slot:?} with --mount",
+                    caller.at()
+                ));
+            }
             if paths::private_path(rel) {
                 return Err(format!("E4-2: {} requests private module {path}", caller.at()));
             }
-            Ok(Symbol::new(&target, rel, symbol))
+            Ok(target.map(|root| Symbol::new(&root, rel, symbol)))
         } else {
-            Ok(Symbol::new(&caller.root, path.strip_prefix("./").expect("canonical local request"), symbol))
+            Ok(Some(Symbol::new(&caller.root, path.strip_prefix("./").expect("canonical local request"), symbol)))
         }
     }
 
-    fn import_target(&mut self, file: &File, import: &source::Import, phase: Phase) -> Result<Symbol, String> {
+    fn import_target(&mut self, file: &File, import: &source::Import, phase: Phase) -> Result<Option<Symbol>, String> {
         let path = paths::request(&import.path, Some(&file.path))
             .ok_or_else(|| format!("E4-1: {}: invalid load path {:?}", file.at(), import.path))?;
         self.target(file, &path, &import.symbol, phase)
@@ -286,7 +296,7 @@ impl<'a, 'p> Graph<'a, 'p> {
     fn dynamic_waivers(&mut self, file: &File) -> Result<(), String> {
         if let Some(uses) = self.data.get(&file.root).and_then(|v| v["uses"].as_object()) {
             for (slot, source) in uses {
-                if (source == "external" || source.get("file").is_some())
+                if ((source == "external" && self.assembly == Assembly::Strict) || source.get("file").is_some())
                     && self.mount(&file.root, slot, Phase::Final)?.is_none()
                 {
                     return Err(format!("E4-9: {} uses a dynamic waiver; bind slot {slot:?} with --mount", file.at()));
@@ -317,7 +327,7 @@ impl<'a, 'p> Graph<'a, 'p> {
                         .iter()
                         .map(|import| self.import_target(&caller, import, Phase::Final))
                         .collect::<Result<Vec<_>, _>>()?;
-                    for target in targets.into_iter().rev() {
+                    for target in targets.into_iter().rev().flatten() {
                         let file = target.file.clone();
                         pending.push(Event::CheckExport(caller.clone(), target));
                         pending.push(Event::Enter(file));
@@ -405,7 +415,9 @@ impl<'a, 'p> Graph<'a, 'p> {
                     expr = value.clone();
                 }
                 Binding::Import(import) => {
-                    let Ok(target) = self.import_target(&file, import, phase) else { return StaticValue::Unknown };
+                    let Ok(Some(target)) = self.import_target(&file, import, phase) else {
+                        return StaticValue::Unknown;
+                    };
                     if !self.module(&target.file).is_ok_and(|m| m.exported(&target.name)) {
                         return StaticValue::Unknown;
                     }
@@ -445,7 +457,7 @@ impl<'a, 'p> Graph<'a, 'p> {
             }
             for import in module.imports.iter().flatten() {
                 self.check_private_tech(file, import)?;
-                let target = self.import_target(file, import, Phase::Final)?;
+                let Some(target) = self.import_target(file, import, Phase::Final)? else { continue };
                 callers.entry(target.file.clone()).or_default().push(file.clone());
                 aliases.entry(file.symbol(&import.local)).or_default().insert(target);
             }
@@ -561,7 +573,7 @@ impl<'a, 'p> Graph<'a, 'p> {
         }
         let Some(data) = self.data.get(&file.root) else { return Ok(()) };
         let Some(dep) = data["uses"][slot]["file"].as_str() else { return Ok(()) };
-        let actual = self.import_target(file, import, Phase::Final)?;
+        let Some(actual) = self.import_target(file, import, Phase::Final)? else { return Ok(()) };
         let identity = |graph: &mut Self, s: &Symbol| match graph.value(
             &s.file,
             &Expr::Name(s.name.clone()),
@@ -738,13 +750,14 @@ impl<'a, 'p> Graph<'a, 'p> {
 }
 
 pub(super) fn resolve(
+    assembly: Assembly,
     config: &mut Value,
     spec: &Value,
     entry_root: &str,
     data: &BTreeMap<String, Value>,
     private: &mut dyn FnMut(&str, &str) -> Result<PathBuf, String>,
 ) -> Result<Vec<Loaded>, String> {
-    let mut graph = Graph::new(config, data, private)?;
+    let mut graph = Graph::new(assembly, config, data, private)?;
     graph.root(entry_root)?;
     graph.compile_rules(spec, entry_root)?;
     let mut seen = BTreeSet::new();

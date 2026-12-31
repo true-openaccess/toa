@@ -1,13 +1,21 @@
-# TOA Viewer 0.1.2
+# TOA Viewer 0.1.3
 
-[Open online](https://true-openaccess.github.io/toa/viewer/) · [Download desktop builds](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.2)
+[Open online](https://true-openaccess.github.io/toa/viewer/) · [Download desktop builds](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.3)
 
 The desktop application, offline panel and agent bridge use the same
 `toa-viewer` executable on Windows, Linux and macOS.
 
 Run these commands from the root of the TOA distribution. Each application uses
 the same HTML, CSS and ES modules in [viewer-ui](viewer-ui/). The user interface
-starts in English. Select **View → 🌐 Language → 中文** for Chinese.
+defaults to English. Select **View → 🌐 Language → 中文** for Chinese. The
+viewer remembers language and theme on this device. Explicit panel options
+override the saved choice for that push. Embedded pages use in-memory settings.
+
+For an extracted circuit, **Open source schematic** opens the matching source
+circuit in RNL Viewer without drawing extracted parasitics. The viewer checks
+direct references first, then referenced layout cells and tops with the same
+interface. If several sources match, select a circuit link to inspect it.
+The original extracted netlist stays in the file list.
 
 ## Application menus
 
@@ -117,7 +125,7 @@ toa-viewer --agent-exec --port P list-objects --arg type=ckt --json limit=10
 toa-viewer --agent-exec --port P select --arg id=OBJECT_ID
 toa-viewer --agent-exec --port P open-file --arg id=OBJECT_ID --arg path=toa.yaml
 toa-viewer --agent-exec --port P open-rnl --arg id=CIRCUIT_ID
-toa-viewer --agent-exec --port P open-laylark --arg id=LAYOUT_ID --arg mode=mixed
+toa-viewer --agent-exec --port P open-laylark --arg id=LAYOUT_ID
 toa-viewer --agent-exec --port P export --arg id=CIRCUIT_ID --arg format=rnl --arg out=/path/to/library.rnl.json
 ```
 
@@ -161,8 +169,12 @@ function. The web demo does not expose this API.
   registered member. `reveal` shows an object folder. `open-rnl` and
   `open-laylark` report the launch result and handoff path. `export` writes
   directly to the requested JSON path outside the objects, replacing an
-  existing file. Use `format=rnl` or `format=laylark`. Layout commands accept
-  `entry` and `mode` (mixed, embed or web). Panel sessions have no disk access.
+  existing file. Use `format=rnl` or `format=laylark`. Select a Laylark
+  entry with `entry`. Desktop `open-laylark` always uses `mode=config` for
+  Laylark sources and opens GDS files directly. It accepts the older
+  `mixed`, `embed` and `web` mode arguments for compatibility. Only
+  `export` uses those modes to select an envelope format (default `mixed`).
+  Panel sessions have no disk access.
   Native pickers and bridge management remain interactive.
 
 ## Static site
@@ -247,21 +259,29 @@ mode. Both platforms report save failures.
   `library.rnl.json` and its referenced files in their relative locations.
   Native **Open** stages the declared sources and manifest in a temporary
   directory. For paths outside the library root use Download.
-* **Laylark** runs the reference layout assembler and export projection.
-  Select an entry if several are available. The web mode includes text.
-  Binary inputs requiring an HTTPS map need the CLI or embed mode. Embed
-  returns the envelope plus its base64 attachments. Native Open uses mixed
-  mode when embed is selected so the application receives an envelope file.
-  Mixed mode uses local paths and is available only in native shells.
-  Inputs needing additional assembly options such as private mounts
-  require the CLI.
+* **Laylark** opens the assembled `eval-config.json` directly on desktop.
+  This bypasses the envelope limits of 8 MiB and 512 files. Select an entry
+  when several are available. A cell library without an `@entry` can be
+  browsed but has no standalone preview.
+* **Download** still produces a Laylark 0.1 envelope. Mixed mode uses local
+  paths on desktop. Web mode includes text. Binary inputs requiring an HTTPS
+  map need the CLI or embed mode. Embed returns the envelope and its base64
+  attachments.
+* **Mode B** supports partial previews on desktop and web. An unbound
+  `uses.<slot>: external` stays unmounted. Unmapped external netlists are
+  omitted while available circuit netlists are included. Bind private
+  inputs with the CLI when a complete evaluation requires them.
+* **GDS** opens directly from the original file on desktop. For an external
+  file, load a workspace with a matching file row in `workspace.source.jsonl`.
+  The viewer checks file matches and any declared SHA-256 before opening.
+  GDS objects have no envelope download or online launch action.
 * Native **Open** looks for an executable in this order. An explicit
   `TOA_RNL_VIEWER` or `TOA_LAYLARK_VIEWER` setting takes priority. Next
   comes the default application for .rnl or .lyk (Windows association,
   macOS LaunchServices or Linux XDG MIME registration and desktop entry).
   Finally the viewer checks PATH for `rnl-viewer` or `laylark-viewer` and
   common per-user Windows installation folders. The selected application
-  receives the generated JSON path directly. The default .json handler is
+  receives the JSON or GDS path directly. The default .json handler is
   never used. Successful launches are silent. If no program starts, the
   dialog shows the reason, handoff path and **Open containing folder**.
   Remove retained `toa-viewer-*` temporary directories only after use.
@@ -306,7 +326,7 @@ cargo test --manifest-path apps/desktop/Cargo.toml
 cargo build --manifest-path apps/desktop/Cargo.toml
 node apps/web/build.mjs
 node --test apps/tests/*.test.mjs
-node apps/tests/release-smoke.mjs apps/desktop/target/debug/toa-viewer 0.1.2
+node apps/tests/release-smoke.mjs apps/desktop/target/debug/toa-viewer 0.1.3
 ```
 
 The optional `apps/tests/panel-browser.mjs BINARY [chrome|msedge]` test needs

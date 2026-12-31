@@ -1,3 +1,4 @@
+import { applyPreferences, preferences } from "./preferences.js"
 import { menuPlan, entries, shortcut, keyLabel, sortKeys } from "./commands.js"
 import { initSplitter } from "./splitter.js"
 import { checkUpdates, homepage, repository, updateContent } from "./updates.js"
@@ -5,12 +6,13 @@ import { menubar } from "./menubar.js"
 import { platform, shell } from "./shell.js"
 import { saveExport, launchFeedback } from "./actions.js"
 import { lang, language, t, esc, button as btn } from "./lang.js"
-import { initial, index, lenses, select, switchView, toggle } from "./model.js"
+import { initial, index, lenses, select, switchView, toggle, typeCounts, types } from "./model.js"
 import { renderTree } from "./tree.js"
+import { mountSymbol } from "./symbol.js"
 import { details } from "./details.js"
 
 const panel = platform === "panel"
-const VIEWER_VERSION = "0.1.2"
+const VIEWER_VERSION = "0.1.3"
 const $ = (s) => document.querySelector(s),
   body = document.body
 const embed = new URLSearchParams(location.search).get("embed") === "1"
@@ -18,6 +20,10 @@ body.classList.toggle("embed", embed)
 initSplitter($("#splitter"), embed)
 const narrow = matchMedia("(max-width: 720px)")
 const dialog = $("dialog")
+const typeFilter = $("#type-filter")
+const filterIcon =
+  '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.5" stroke-linejoin="round"><path d="M2 2.5h12L9.5 8v4.25l-3 1.5V8Z"/></svg>'
 let s = initial(),
   by = new Map(),
   warnings = [],
@@ -25,7 +31,10 @@ let s = initial(),
   graph = false,
   pick,
   epoch = 0
-let theme = "system",
+const prefs = preferences(window, embed)
+const initialPrefs = prefs.resolve()
+language(initialPrefs.lang)
+let theme = initialPrefs.theme,
   plan = [],
   loaded = false
 const mac = /Mac/.test(navigator.platform)
@@ -160,6 +169,11 @@ function command(id) {
   }
 }
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !typeFilter.hidden) {
+    closeFilter()
+    $('#scope [data-do="filter"]')?.focus()
+    return
+  }
   if (dialog.open || nativeKeys) return
   const id = shortcut(plan, e, mac)
   if (id) {
@@ -179,9 +193,9 @@ function options(values, current) {
     .map((k) => '<option value="' + k + '" ' + (current === k ? "selected" : "") + ">" + t(k) + "</option>")
     .join("")
 }
+let disposeSymbol
 function render() {
-  document.documentElement.lang = lang
-  body.dataset.theme = theme
+  applyPreferences(document, { lang, theme })
   status()
   $("#splitter").title = t("resizeSidebar")
   $("#splitter").setAttribute("aria-label", t("resizeSidebar"))
@@ -244,8 +258,41 @@ function render() {
   $("#search").value = s.query
   $("#find button").title = t("locate")
   nav()
+  disposeSymbol?.()
   $("#inspector").innerHTML = details(by, n, platform, graph)
+  const symbol = $("#inspector .symbol-card")
+  disposeSymbol = symbol && mountSymbol(symbol, n, shell.request)
 }
+function closeFilter() {
+  typeFilter.hidden = true
+  $('#scope [data-do="filter"]')?.setAttribute("aria-expanded", "false")
+}
+
+function toggleFilter(button) {
+  if (!typeFilter.hidden) return closeFilter()
+  const rows = [...typeCounts(by)].map(([kind, count]) =>
+    '<label><input type="checkbox" value="' + esc(kind) + '"' +
+    (s.hiddenTypes.has(kind) ? "" : " checked") + '><code class="type-tag t-' +
+    esc(kind) + '">' + esc(kind) + '</code><span>' +
+    esc(types.includes(kind) ? t(kind) : kind) + "</span><small>" + count + "</small></label>",
+  )
+  typeFilter.setAttribute("aria-label", t("typeFilter"))
+  typeFilter.innerHTML =
+    "<div>" + btn("filter-all", t("selectAll")) + btn("filter-none", t("selectNone")) + "</div>" +
+    rows.join("")
+  typeFilter.hidden = false
+  button.setAttribute("aria-expanded", "true")
+}
+
+function applyFilter() {
+  s.hiddenTypes = new Set([...typeFilter.querySelectorAll("input:not(:checked)")].map((el) => el.value))
+  nav()
+}
+
+document.addEventListener("pointerdown", (e) => {
+  if (!typeFilter.hidden && !e.target.closest('#type-filter, [data-do="filter"]')) closeFilter()
+})
+
 function nav() {
   changed()
   tree = renderTree(by, s)
@@ -261,18 +308,26 @@ function nav() {
   $("#scope").innerHTML =
     scope +
     "<small>" +
-    (root
+    (root && tree.count
       ? btn("select", "⌖ " + esc(root.title), root.id, "pin", t("pinnedRoot"))
       : tree.count + " " + (scope ? t("top") : "")) +
     "</small>" +
-    btn("collapse", "⊟", "", "", t("collapse"))
+    btn("collapse", "⊟", "", "", t("collapse")) +
+    (scope ? btn("filter", filterIcon, "", s.hiddenTypes.size ? "active" : "", t("typeFilter")) : "")
+  if (scope) {
+    const button = $('#scope [data-do="filter"]')
+    button.setAttribute("aria-label", button.title)
+    button.setAttribute("aria-controls", "type-filter")
+    button.setAttribute("aria-expanded", String(!typeFilter.hidden))
+  } else closeFilter()
   $("#detached").innerHTML =
     s.focus && !tree.visible.has(s.focus)
       ? btn("locate", t("out") + " · " + esc(by.get(s.focus).title) + " ⌖")
       : ""
-  $("#tree").innerHTML = tree.html || "<p>" + t("empty") + "</p>"
+  $("#tree").innerHTML = tree.html || (scope && s.hiddenTypes.size ? "" : "<p>" + t("empty") + "</p>")
 }
 function locate(id) {
+  if (s.lens === "hierarchy") s.hiddenTypes.delete(by.get(id)?.kind)
   s.only = false
   s.query = ""
   s.occurrence = null
@@ -338,6 +393,8 @@ async function reload(action = "snapshot", files, remote = false) {
     const snap = await shell.request(action === "load_path" ? { action, path: files } : { action, files })
     if (!snap || current !== epoch) return
     by = index(snap)
+    closeFilter()
+    s.hiddenTypes.clear()
     // The first render does not wait for an optional repository history scan.
     if (platform === "desktop" && action === "snapshot" && snap.loaded) {
       const library = by
@@ -350,9 +407,9 @@ async function reload(action = "snapshot", files, remote = false) {
     warnings = snap.warnings
     loaded = panel ? !!shell.revision() : platform !== "desktop" || !!snap.loaded
     if (panel) {
-      const prefs = shell.preferences()
-      if (prefs.theme) theme = prefs.theme
-      if (prefs.lang) language(prefs.lang)
+      const current = prefs.resolve(shell.preferences())
+      theme = current.theme
+      language(current.lang)
     }
     if ((action === "reload" || panel) && by.has(s.focus)) {
       s.cursor = s.history.slice(0, s.cursor + 1).filter((id) => by.has(id)).length - 1
@@ -388,13 +445,23 @@ async function reload(action = "snapshot", files, remote = false) {
   }
 }
 document.addEventListener("change", (e) => {
+  if (typeFilter.contains(e.target)) return applyFilter()
   const { id, value, checked, type } = e.target
   applyOption(id, type === "checkbox" ? checked : value)
 })
+function choose(key, value) {
+  prefs.save(key, value)
+  if (key === "lang") language(value)
+  else {
+    theme = value
+    if (platform === "desktop") shell.startupTheme(theme).catch(() => {})
+  }
+  if (panel) shell.clearOverride(key)
+}
 function applyOption(id, value) {
-  if (id === "language") language(value)
+  if (id === "language") choose("lang", value)
   else if (id === "mode") switchView(s, value)
-  else if (id === "theme") theme = value
+  else if (id === "theme") choose("theme", value)
   else if (id === "sort") {
     s.sort = value
     s.frozen = s.recent.slice()
@@ -430,6 +497,11 @@ async function perform(a, v = "", b) {
   if (a === "connect-agent") return bridge()
   if (a === "panel-lang") return applyOption("language", lang === "en" ? "zh" : "en")
   if (a === "panel-theme") return applyOption("theme", theme === "dark" ? "light" : "dark")
+  if (a === "filter") return toggleFilter(b)
+  if (a === "filter-all" || a === "filter-none") {
+    for (const input of typeFilter.querySelectorAll("input")) input.checked = a === "filter-all"
+    return applyFilter()
+  }
   if (a === "options") return menu()
   if (a === "folder" && pick) return pick()
   if (["folder", "list", "example", "reload"].includes(a)) return reload(a)
@@ -460,19 +532,25 @@ async function perform(a, v = "", b) {
       select(s, s.history[i], null, false)
     }
   } else {
-    const mode = $("#format")?.value || "rnl"
-    const query = { action: a, id: s.focus, file: v, mode, entry: $("#entry")?.value }
+    // A source handoff and its download fallback target the same circuit.
+    // Keep the extracted circuit selected and its own file actions unchanged.
+    const focus = s.focus
+    const source = a === "source-rnl" || a === "source-download"
+    if (source) a = a === "source-download" ? "export" : platform === "web" ? "online" : "open"
+    const openLayout = a === "open" && !source && by.get(focus)?.kind === "lay"
+    const mode = openLayout ? "config" : source ? "rnl" : $("#format")?.value || "rnl"
+    const query = { action: a, id: source ? v : focus, file: source ? "" : v, mode, entry: $("#entry")?.value }
     if (a === "online" && platform === "web") {
       if (mode === "rnl") {
         try {
           await shell.openRnl(() => shell.request({ ...query, action: "inlineRnl" }))
         } catch (e) {
-          if (s.focus === query.id)
+          if (s.focus === focus)
             popup(
               "<h3>RNL Format 3</h3><p>" +
                 esc(t(e.message || "rnlRejected")) +
                 "</p>" +
-                btn("export", t("downloadRnl")),
+                btn(source ? "source-download" : "export", t("downloadRnl"), query.id),
             )
         }
       } else {
@@ -531,9 +609,9 @@ if (agentModule) {
     get s() { return s },
     get by() { return by },
     get theme() { return theme },
-    set theme(value) { theme = value },
+    set theme(value) { choose("theme", value) },
     get lang() { return lang },
-    set lang(value) { language(value) },
+    set lang(value) { choose("lang", value) },
     get graph() { return graph },
     set graph(value) { graph = value },
     revision: () => shell.revision?.() ?? epoch,

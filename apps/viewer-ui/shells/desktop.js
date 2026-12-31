@@ -1,6 +1,7 @@
 import { entries } from "../commands.js"
 const { core, event } = window.__TAURI__
 export const finishStartup = () => core.invoke("finish_startup")
+export const startupTheme = (theme) => core.invoke("startup_theme", { theme })
 export let nativeBusy = false
 let report
 export async function request(q) {

@@ -142,6 +142,22 @@
       "text": "<en>TOA Viewer 0.1.2 unifies into a smaller, faster cross-platform desktop executable and removes the long-running loopback server and standalone Linux local archive; it adds offline sidebar panels (<code>--panel-push</code> and <code>--panel-exec</code> with Service Worker and IndexedDB persistence), an opt-in desktop agent bridge (<code>File → Connect to Agent…</code>, <code>--agent-bridge</code>, <code>--agent-exec</code>), and the frozen <code>window.toaViewer</code> v1 API. The TOA 0.3 standard and <code>toa</code> 0.3.3 CLI are unchanged.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.2",
       "link": "<en>Release viewer-v0.1.2</en>"
+    },
+    {
+      "id": "toa-0.3.4",
+      "date": "2026-12-31",
+      "title": "<en><code>toa</code> 0.3.4 bundles TOA Viewer guidance in the Agent Skill</en>",
+      "text": "<en>The <code>toa</code> 0.3.4 Agent Skill release packages now include the TOA Viewer guide (<code>references/viewer.md</code>) and zero-dependency <code>scripts/viewer.mjs</code> (fixing silent exits when invoked through Windows symlinks or junctions), and <code>references/workflows.md</code> clarifies using <code>toa export rnl</code> with <code>rnl check --manifest</code> for cross-object <code>tbn</code> RNL validation. The TOA 0.3 standard is unchanged.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/v0.3.4",
+      "link": "<en>Release v0.3.4</en>"
+    },
+    {
+      "id": "toa-viewer-0.1.3",
+      "date": "2026-12-31",
+      "title": "<en>TOA Viewer 0.1.3 adds offline symbol preview, extracted-circuit links, and direct Laylark handoff</en>",
+      "text": "<en>TOA Viewer 0.1.3 adds offline <code>ifc</code> symbol preview in the inspector (parsing RNL 0.4 <code>symbol.rnl</code> with pan/zoom, frame/origin/pin/label overlay toggles, and multi-symbol switching, or drawing a default port block when <code>symbol.rnl</code> is absent), adds a one-click button on <code>form: extracted</code> post-layout circuits to open their linked source schematic while keeping <code>toa export rnl</code> faithful to the actual netlist, passes assembled <code>eval-config.json</code> directly to desktop Laylark Viewer (bypassing the 8 MiB and 512-file envelope limits) alongside direct <code>kind: gds</code> file open, supports Mode B (<code>uses.&lt;slot&gt;: external</code>) partial-preview handoff on desktop and web, fixes language and theme preference persistence, and corrects dark-theme scrollbar backgrounds. The TOA 0.3 standard is unchanged.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.3",
+      "link": "<en>Release viewer-v0.1.3</en>"
     }
   ]
 }

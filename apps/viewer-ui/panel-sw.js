@@ -4,11 +4,14 @@ const assets = [
   "/style.css",
   "/menu.css",
   "/startup.js",
+  "/preferences.js",
   "/app.js",
   "/commands.js",
   "/model.js",
   "/tree.js",
   "/details.js",
+  "/symbol.js",
+  "/symbol-model.js",
   "/lang.js",
   "/shell.js",
   "/shells/panel.js",
@@ -23,7 +26,7 @@ const assets = [
   "/favicon-32.png",
   "/apple-touch-icon.png",
 ]
-const cacheName = "toa-panel-v1"
+const cacheName = "toa-panel-0.1.3-filter-icon"
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches

@@ -223,6 +223,15 @@ Explicit package paths must still resolve inside the object (`RNL2207`).
 If a name cannot be resolved (`RNL2205`), check the package name, version
 and search directories before sealing.
 
+### Check testbench schematics across objects
+
+For netlists, TOA 0.3 §14.4 applies the hygiene rules in §13.4 item 3.
+`toa-tbn check` does not validate `@RNL` records. Only `toa-ckt` and
+`toa-ifc` use `--rnl-path` during type checks. To check a testbench with
+its interface and optional DUT, run `toa export rnl` from their common
+parent to generate a Format 3 manifest, then run
+`rnl check --manifest library.rnl.json --offline` with RNL 0.7.0 or later.
+
 ## Open a TOA library in RNL Viewer
 
 Run `toa export rnl` from a common parent of the local units and symbol packages. The default

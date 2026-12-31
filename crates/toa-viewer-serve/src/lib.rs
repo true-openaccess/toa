@@ -3,6 +3,7 @@ mod bridge;
 mod cli;
 mod http;
 mod launch;
+mod layout;
 pub use bridge::Bridge;
 pub use cli::run_cli;
 use serde::Deserialize;
@@ -226,19 +227,7 @@ impl Viewer {
             return Ok(Value::Null);
         }
         if matches!(q.action.as_str(), "file" | "open_file") {
-            if !obj.files.contains_key(&q.file) || toa_core::tree::rel_path_problem(&q.file).is_some() {
-                return Err("unknown member".into());
-            }
-            let mut src = path.to_owned();
-            for part in q.file.split('/') {
-                fs::check_real_dir(&src).map_err(err)?;
-                src.push(part);
-            }
-            if !fs::is_real_file(&src)
-                || !src.canonicalize().map_err(err)?.starts_with(path.canonicalize().map_err(err)?)
-            {
-                return Err("invalid member".into());
-            }
+            let src = member_path(path, obj, &q.file)?;
             if q.action == "open_file" {
                 launch::open(&src).map_err(err)?;
                 return Ok(Value::Null);
@@ -251,6 +240,10 @@ impl Viewer {
                 .read_to_end(&mut bytes)
                 .map_err(err)?;
             return Ok(json!(preview(&bytes)));
+        }
+        if q.action == "open" && obj.kind == "lay" {
+            let file = self.layout_path(path, obj, &q)?;
+            return Ok(self.launch(false, &file));
         }
         self.project(&q, None)
     }
@@ -283,7 +276,7 @@ impl Viewer {
         let kind = toa_core::name::prefix_of(&q.id).ok_or("unknown object")?;
         if !matches!(q.action.as_str(), "open" | "export")
             || !(rnl && matches!(kind, "ckt" | "tbn" | "tpl")
-                || kind == "lay" && matches!(q.mode.as_str(), "mixed" | "embed" | "web"))
+                || q.action == "export" && kind == "lay" && matches!(q.mode.as_str(), "mixed" | "embed" | "web"))
         {
             return Err("invalid request".into());
         }
@@ -291,10 +284,7 @@ impl Viewer {
         let run = tmp.path().join("run");
         let base = self.root.canonicalize().map_err(err)?;
         let dest = if rnl { save_dir.unwrap_or(&base) } else { &run };
-        // Embed is a transport wrapper with separate attachments. Native
-        // viewers accept a workspace envelope file, so use local directories.
-        let mode = if q.action == "open" && q.mode == "embed" { "mixed" } else { &q.mode };
-        let data = toa_cli::handoff(path, dest, self.list.as_deref(), mode, q.entry.as_deref())?;
+        let data = toa_cli::handoff(path, dest, self.list.as_deref(), &q.mode, q.entry.as_deref())?;
         // Format 3 uses relative src paths. Stage just the declared sources,
         // even when the OS temporary directory lives on another volume.
         if rnl && q.action == "open" {
@@ -322,11 +312,30 @@ impl Viewer {
         let file = tmp.path().join(name);
         std::fs::write(&file, data.to_string()).map_err(err)?;
         let _ = tmp.keep();
-        let result = launch::handoff(rnl, &file);
+        Ok(self.launch(true, &file))
+    }
+
+    fn launch(&self, rnl: bool, file: &Path) -> Value {
+        let result = launch::handoff(rnl, file);
         self.handoffs.lock().unwrap().insert(file.to_string_lossy().into_owned(), file.parent().unwrap().to_owned());
-        Ok(result)
+        result
     }
 }
+fn member_path(path: &Path, obj: &toa_viewer_core::Object, member: &str) -> Result<PathBuf, String> {
+    if !obj.files.contains_key(member) || toa_core::tree::rel_path_problem(member).is_some() {
+        return Err("unknown member".into());
+    }
+    let mut src = path.to_owned();
+    for part in member.split('/') {
+        fs::check_real_dir(&src).map_err(err)?;
+        src.push(part);
+    }
+    if !fs::is_real_file(&src) || !src.canonicalize().map_err(err)?.starts_with(path.canonicalize().map_err(err)?) {
+        return Err("invalid member".into());
+    }
+    Ok(src)
+}
+
 fn err(e: io::Error) -> String {
     e.to_string()
 }

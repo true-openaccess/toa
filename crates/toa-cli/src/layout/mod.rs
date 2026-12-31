@@ -55,7 +55,7 @@ pub(crate) fn run(out: &mut Out, sub: &str, p: &Parsed, g: &Global) -> Option<Ex
     let result = match sub {
         "sanitize" => sanitize::run(out, p, g),
         "export" => preview::run(out, p),
-        _ => assemble(out, p, g),
+        _ => assemble(out, p, g, Assembly::Strict),
     };
     if let Err(e) = result {
         out.problem(&Problem::error("E_LAYOUT", "20", sub, e))
@@ -63,7 +63,14 @@ pub(crate) fn run(out: &mut Out, sub: &str, p: &Parsed, g: &Global) -> Option<Ex
     None
 }
 type Data = BTreeMap<String, Value>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Assembly {
+    Strict,
+    Viewer,
+}
+
 struct Plan {
+    assembly: Assembly,
     copy_netlists: bool,
     dir: PathBuf,
     config: Value,
@@ -194,7 +201,7 @@ fn choose(plan: &mut Plan, entry: &str, d: &Value, spec: &Value) -> Result<Value
     plan.config["entry_name"] = json!(func);
     Ok(selected["netlists"].clone())
 }
-fn assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), String> {
+fn assemble(out: &mut Out, p: &Parsed, g: &Global, assembly: Assembly) -> Result<(), String> {
     let [lay] = p.pos.as_slice() else { return Err("assemble takes one lay object or draft".into()) };
     let mut spec = spec::parse(p)?;
     let (mut db, entry) = Registry::load(g, lay, &mut spec)?;
@@ -203,6 +210,7 @@ fn assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), String> {
         p.value("out").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("toa-runs").join(format!("layout-{entry}")));
     let prepared = rundir::prepare(&target, "layout")?;
     let mut plan = Plan {
+        assembly,
         dir: destination(&target)?,
         copy_netlists: p.has("copy-netlists"),
         files: vec![],
@@ -216,7 +224,8 @@ fn assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), String> {
         return Err("cannot read workspace".into());
     }
     netlists::prepare(&mut plan, &entry, &original, &spec["netlists"], &p.values("netlist"), &mut db, &mut inputs)?;
-    let loaded = modules::resolve(&mut plan.config, &spec, &entry, &data, &mut |n, dep| inputs.private(n, dep))?;
+    let loaded =
+        modules::resolve(assembly, &mut plan.config, &spec, &entry, &data, &mut |n, dep| inputs.private(n, dep))?;
     for (id, names) in pairs(&spec["gds_names"]) {
         if plan.config["roots"].get(id).is_none() {
             return Err(format!("unknown GDS naming root {id}"));
@@ -290,9 +299,18 @@ fn assemble(out: &mut Out, p: &Parsed, g: &Global) -> Result<(), String> {
         // IDs or inter-process locks for the native atomic writer.
         #[cfg(target_os = "wasi")]
         {
+            // The in-memory host accepts a deep mkdir even when its parents
+            // are absent. Materialize each component for later read_member checks.
+            std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
             for (rel, b) in &plan.files {
-                let file = target.join(rel);
-                std::fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
+                let mut file = target.clone();
+                let mut parts = rel.split('/').peekable();
+                while let Some(part) = parts.next() {
+                    file.push(part);
+                    if parts.peek().is_some() {
+                        std::fs::create_dir_all(&file).map_err(|e| e.to_string())?;
+                    }
+                }
                 std::fs::write(file, b).map_err(|e| e.to_string())?;
             }
             std::fs::write(target.join("toa-run.json"), plan.report.to_string()).map_err(|e| e.to_string())?;
@@ -339,6 +357,10 @@ pub(crate) fn handoff(
     }
     let p = crate::args::parse("assemble", &args, spec::OPTIONS)?;
     let mut out = Out::new(false);
-    assemble(&mut out, &p, g)?;
+    assemble(&mut out, &p, g, Assembly::Viewer)?;
+    if mode == "config" {
+        let dir = std::path::absolute(&run).map_err(|e| e.to_string())?;
+        return Ok(json!({"eval_config": json_path(&dir.join("eval-config.json"))?, "run_dir": json_path(&dir)?}));
+    }
     preview::handoff(&run, mode)
 }

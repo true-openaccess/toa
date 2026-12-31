@@ -16,7 +16,7 @@ function context(platform) {
     graph: false,
     by: new Map([
       ["c", { kind: "ckt", mtime: 123 }],
-      ["l", { kind: "lay", git: 456 }],
+      ["l", { kind: "lay", git: 456, definition: { kind: "laylark", entries: { main: {} } } }],
       ["u", { kind: "tbn", absent: true }],
     ]),
   }
@@ -162,5 +162,19 @@ test("native changes update handles, rebuilding only for language or structure c
   } finally {
     delete globalThis.window
     language("en")
+  }
+})
+
+test("layout menu distinguishes direct GDS opens from entry-based exports", () => {
+  for (const platform of ["desktop", "web"]) {
+    const ctx = context(platform)
+    select(ctx.s, "l")
+    const layout = ctx.by.get("l")
+    layout.definition = { kind: "gds" }
+    assert.equal(map(ctx).openLay.enabled, platform === "desktop")
+    assert.equal(map(ctx).saveLay.enabled, false)
+    layout.definition = { kind: "laylark" }
+    assert.equal(map(ctx).openLay.enabled, false)
+    assert.equal(map(ctx).saveLay.enabled, false)
   }
 })

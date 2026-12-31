@@ -23,6 +23,7 @@ fn asset(url: &str) -> Option<&'static [u8]> {
         "splitter.js",
         "updates.js",
         "startup.js",
+        "preferences.js",
         "actions.js",
         "commands.js",
         "menubar.js",
@@ -34,13 +35,15 @@ fn asset(url: &str) -> Option<&'static [u8]> {
         "model.js",
         "tree.js",
         "details.js",
+        "symbol.js",
+        "symbol-model.js",
         "lang.js"
     )
 }
 pub(crate) fn reply(req: Request, status: u16, mime: &str, data: Vec<u8>) {
     let mut response = Response::from_data(data).with_status_code(status).with_chunked_threshold(usize::MAX);
     const CSP: &str = concat!(
-        "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self' 'sha256-WucyvS4R83diEKfoRehhj4LS+m1uOCqptakkb9FqkiQ='; connect-src 'self'; worker-src 'self'; ",
+        "default-src 'none'; img-src 'self'; script-src 'self' 'sha256-C082laze56pUI7BT9s3f7d/eFTqNaurfbiz/g/qYwyg='; style-src 'self' 'sha256-V0yFgCB55SZbdNtR2WgGkHb7WB1RbTj9exXcqwCmbW0='; connect-src 'self'; worker-src 'self'; ",
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     );
     for (k, v) in [

@@ -1,3 +1,4 @@
+import { layoutActions } from "./model.js"
 import { esc, t, button as btn } from "./lang.js"
 function card(title, body, cls = "") {
   return body ? '<article class="' + cls + '"><h3>' + esc(title) + "</h3>" + body + "</article>" : ""
@@ -16,6 +17,39 @@ function chip(by, id) {
 }
 function links(by, ids) {
   return ids.map((id) => chip(by, id)).join(" ")
+}
+export function sourceSchematics(by, n) {
+  const ifc = n.definition?.ifc
+  if (n.kind !== "ckt" || n.definition?.form !== "extracted" || !ifc) return []
+  const candidates = new Set()
+  function add(id) {
+    const source = by.get(id)
+    if (source?.kind === "ckt" && !source.absent &&
+        source.definition?.ifc === ifc && source.definition.form !== "extracted")
+      candidates.add(id)
+  }
+  for (const id of n.references) add(id)
+  if (!candidates.size) {
+    for (const id of n.references) {
+      const layout = by.get(id)
+      if (layout?.kind !== "lay" || layout.absent) continue
+      for (const group of [layout.definition?.cells, layout.definition?.tops])
+        for (const member of Object.values(group || {})) add(member?.ckt)
+    }
+  }
+  return [...candidates].sort()
+}
+
+function extractedNotice(by, n, platform) {
+  if (n.kind !== "ckt" || n.definition?.form !== "extracted") return ""
+  const ids = sourceSchematics(by, n)
+  const launch = ids.length === 1 && platform !== "panel"
+    ? btn("source-rnl", t("sourceSchematic"), ids[0])
+    : ""
+  return (
+    '<div class="extracted"><span>' + t("extractedNote") + "</span>" +
+    launch + (ids.length > 1 ? t("sourceCandidates") : "") + links(by, ids) + "</div>"
+  )
 }
 function fields(by, value, level = 0) {
   if (value == null) return "—"
@@ -139,13 +173,14 @@ export function details(by, n, platform, graph) {
     entries.length > 1
       ? '<select id="entry">' + entries.map((k) => "<option>" + esc(k) + "</option>").join("") + "</select>"
       : ""
+  const layout = layoutActions(n, platform)
   const format = rnl
     ? ""
     : '<select id="format">' +
       (native ? "<option>mixed</option>" : "") +
       "<option>web</option><option>embed</option></select>"
-  const exports =
-    platform !== "panel" && (rnl || n.kind === "lay")
+  const download =
+    (rnl && platform !== "panel") || layout.save
       ? entry +
         format +
         btn(
@@ -154,8 +189,11 @@ export function details(by, n, platform, graph) {
           "",
           "primary",
           rnl && platform !== "desktop" ? t("save") : "",
-        ) +
-        btn(
+        )
+      : ""
+  const open =
+    (rnl && platform !== "panel") || layout.open
+      ? btn(
           native ? "open" : "online",
           t(native ? "launch" : "online") + " " + (rnl ? "RNL Viewer" : "Laylark"),
           "",
@@ -174,12 +212,17 @@ export function details(by, n, platform, graph) {
     checks +
     "</div><p>" +
     esc(n.manifest?.description) +
-    '</p><div class="actions">' +
-    exports +
+    "</p>" +
+    extractedNotice(by, n, platform) +
+    '<div class="actions">' +
+    download +
+    open +
+    (layout.noEntry ? "<small>" + t("noEntry") + "</small>" : "") +
     (platform === "desktop" ? btn("reveal", t("reveal")) : "") +
     "</div><small>" +
     esc(times) +
     '</small><div class="cards">' +
+    (n.kind === "ifc" ? '<article class="wide symbol-card"></article>' : "") +
     diagram +
     card(
       t(n.kind) + " · " + (n.definition ? n.kind : "toa") + ".yaml",

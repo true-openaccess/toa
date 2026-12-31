@@ -34,6 +34,7 @@ if (!process.argv.includes("--skip-build"))
       env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f") },
     },
   )
+// Include the complete shared module graph, including symbol.js and symbol-model.js.
 cpSync("../viewer-ui", "dist", { recursive: true })
 for (const file of ["runtime.js", "wasi.js", "worker.js"]) copyFileSync(file, "dist/" + file)
 for (const [target, name] of Object.entries(targets)) {

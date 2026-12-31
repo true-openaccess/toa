@@ -919,3 +919,150 @@ fn external_mount_is_for_both_checkers_and_only_for_layouts() {
     put(design.join("lay.yaml"), format!("{header}{private}"));
     check_with_mounts(&r, &["lay", "check", NAME, "-w", "workspace.source.jsonl", "--mount", "tech=kit"], 0);
 }
+
+fn sealed_mini(r: &Path) -> String {
+    let seal = |prefix: &str| {
+        let dir = r.join(format!("{prefix}_draft-mini"));
+        let id = format!("{prefix}_{}", toa_repo::fs::verify_dir(&dir).unwrap().hash.unwrap());
+        fs::rename(dir, r.join(&id)).unwrap();
+        id
+    };
+    put(r.join("ifc_draft-mini/toa.yaml"), "toa: 1\ntype: ifc\nlicense: MIT\ntitle: Mini\n");
+    put(
+        r.join("ifc_draft-mini/ifc.yaml"),
+        "module: mini\npins:\n- {name: a, direction: in}\n- {name: b, direction: out}\n",
+    );
+    let ifc = seal("ifc");
+    let ckt = r.join("ckt_draft-mini");
+    put(ckt.join("toa.yaml"), format!("toa: 1\ntype: ckt\nlicense: MIT\ntitle: Mini\ndependencies:\n  toa: [{ifc}]\n"));
+    put(ckt.join("ckt.yaml"), format!("ifc: {ifc}\nsubckt: mini\nform: ideal\nfiles:\n  netlist: [mini.sp]\n"));
+    put(ckt.join("mini.sp"), "* mini\n.subckt mini a b\nr1 a b 1k\n.ends mini\n");
+    seal("ckt")
+}
+
+#[test]
+fn viewer_keeps_the_circuit_when_a_slot_or_file_is_unavailable() {
+    for slot in [true, false] {
+        let r = fixture("", "", "");
+        let ckt = sealed_mini(&r);
+        let d = r.join(NAME);
+        let data = "* external\n";
+        let lock = toa_repo::rundir::sha256(data.as_bytes());
+        let (extra, uses, source, import, ext) = if slot {
+            (String::new(), "uses: {pdk: external}\n", "slot: pdk, path: tech.lyk", "@pdk/tech.lyk", "")
+        } else {
+            (
+                format!("  file: [{{file: ext.sp, sha256: '{lock}'}}]\n"),
+                "",
+                "self: tech.lyk",
+                "./tech.lyk",
+                ", aux: {file: ext.sp, format: spice}",
+            )
+        };
+        put(
+            d.join("toa.yaml"),
+            format!("toa: 1\ntype: lay\ntitle: Design\nlicense: MIT\ndependencies:\n  toa: [{ckt}]\n{extra}"),
+        );
+        put(
+            d.join("lay.yaml"),
+            format!(
+                "kind: laylark
+language: laylark_0_2
+{uses}techmap:
+  Tech: {{abstract: false, source: {{{source}}}, bases: [BaseTech]}}
+entries:
+  main.lyk:main: {{tech: Tech, netlists: {{sch: {ckt}{ext}}}}}
+"
+            ),
+        );
+        put(
+            d.join("src/main.lyk"),
+            format!(
+                "{START}load('{import}', 'Tech')
+@entry(tech=Tech, dbu=0.001, grid=0.005, netlists={{'sch':'input.sp','aux':'extra.sp'}})
+def main():
+    pass
+"
+            ),
+        );
+        run(&r, &[], if slot { "E4-9" } else { "no file line" });
+        let id = seal_fixture(&r, NAME);
+        let target = r.join(&id);
+        let handoff = |mode: &str, dir: &str, workspace: Option<&Path>| {
+            toa_cli::handoff(&target, &r.join(dir), workspace, mode, None)
+        };
+        let result = handoff("config", "run", None).unwrap();
+        assert_eq!(Path::new(result["run_dir"].as_str().unwrap()), r.join("run"));
+        assert_eq!(Path::new(result["eval_config"].as_str().unwrap()), r.join("run/eval-config.json"));
+        let cfg = json_file(&r, "eval-config.json");
+        assert!(r.join("run/toa-run.json").is_file());
+        assert!(cfg["roots"][&id]["mounts"].get("pdk").is_none());
+        assert_eq!(cfg["netlist_map"]["sch"]["roots"], json!(["./netlists/nl-0001"]));
+        assert!(cfg["netlist_map"].get("aux").is_none());
+        let bytes = fs::read_to_string(r.join("run/netlists/nl-0001/input.sp")).unwrap();
+        let include = bytes.split('"').nth(1).unwrap();
+        let child = fs::read_to_string(r.join("run/netlists/nl-0001").join(include)).unwrap();
+        assert!(child.contains("r1 a b 1k"));
+        for mode in ["embed", "web", "mixed"] {
+            let result = handoff(mode, mode, None).unwrap();
+            let e = if mode == "embed" { &result["envelope"] } else { &result };
+            assert_eq!(e["schema"], "laylark.workspace_envelope");
+            assert_eq!(e["schema_version"], "0.1");
+            let config: Value = serde_json::from_str(e["eval_config"].as_str().unwrap()).unwrap();
+            assert!(config["roots"][&id]["mounts"].get("pdk").is_none());
+            assert!(config["netlist_map"].get("aux").is_none());
+            let dir = |key: &Value| &e["directories"][key.as_str().unwrap()];
+            let root = dir(&config["roots"][&id]["path"]);
+            let net = dir(&config["netlist_map"]["sch"]["roots"][0]);
+            if mode == "mixed" {
+                assert!(net["allow"]["input.sp"].is_object());
+            } else {
+                assert!(root["files"]["main.lyk"]["text"].as_str().unwrap().contains(import));
+                assert_eq!(net["files"]["input.sp"]["text"], bytes);
+                assert_eq!(net["files"][include]["text"], child);
+            }
+        }
+        if !slot {
+            let workspace = r.join("workspace.source.jsonl");
+            put(&workspace, "{\"toa\":\"source/2\"}\n{\"file\":\"ext.sp\",\"path\":\"\"}\n");
+            let empty = handoff("embed", "empty", Some(&workspace)).unwrap();
+            let cfg: Value = serde_json::from_str(empty["envelope"]["eval_config"].as_str().unwrap()).unwrap();
+            assert!(cfg["netlist_map"].get("aux").is_none());
+            assert!(cfg["netlist_map"]["sch"].is_object());
+            lines(&r, &[("ext.sp", "private/ext.sp")]);
+            put(r.join("private/ext.sp"), "* wrong\n");
+            for mode in ["config", "embed"] {
+                let err = handoff(mode, &format!("wrong-{mode}"), Some(&workspace)).unwrap_err();
+                assert!(err.contains("SHA-256"), "{err}");
+            }
+            put(r.join("private/ext.sp"), data);
+            handoff("config", "mapped", Some(&workspace)).unwrap();
+            let cfg: Value = serde_json::from_slice(&fs::read(r.join("mapped/eval-config.json")).unwrap()).unwrap();
+            assert_eq!(cfg["netlist_map"]["aux"]["path"], "ext.sp");
+        }
+    }
+}
+
+#[test]
+fn viewer_rejects_undeclared_slots() {
+    let r = fixture("uses: {pdk: external}\n", "", "load('@undeclared/x.lyk','X')");
+    for mode in ["config", "embed"] {
+        let err = toa_cli::handoff(&r.join(NAME), &r.join(mode), None, mode, None).unwrap_err();
+        assert!(err.contains("E4-9") && err.contains("undeclared"), "{err}");
+    }
+}
+
+#[test]
+fn viewer_config_skips_envelope_limits_but_cli_export_does_not() {
+    let r = fixture("", "", "");
+    put(r.join(NAME).join("src/large.gds"), vec![0; 8 * 1024 * 1024 + 1]);
+    toa_cli::handoff(&r.join(NAME), &r.join("run"), None, "config", None).unwrap();
+    assert!(r.join("run/eval-config.json").is_file());
+    let o = Command::new(env!("CARGO_BIN_EXE_toa-lay"))
+        .current_dir(&r)
+        .args(["export", "run", "--mode", "embed", "--json"])
+        .output()
+        .unwrap();
+    let msg = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    assert!(!o.status.success() && msg.contains("large.gds") && msg.contains("at most"), "{msg}");
+}

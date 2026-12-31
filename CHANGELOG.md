@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.4
+
+The TOA 0.3 standard and its test vectors are unchanged.
+
+- The Agent Skill adds `references/viewer.md` and the optional Node 18+
+  helper `scripts/viewer.mjs` for TOA Viewer 0.1.2+ offline panels and
+  desktop Agent connections.
+- The helper now runs when invoked through a symbolic link or Windows
+  directory junction. Importing it as a module still runs no commands.
+- The Skill explains how to check testbench schematics across objects
+  with `toa export rnl` and `rnl check --manifest library.rnl.json`.
+  The scope of `toa-tbn check` is unchanged.
+
 ## v0.3.3
 
 The TOA 0.3 standard and its test vectors are unchanged.

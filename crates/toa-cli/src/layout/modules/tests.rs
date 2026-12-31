@@ -38,7 +38,7 @@ impl Fixture {
     }
 
     fn run(&mut self, spec: Value) -> Result<Vec<Loaded>, String> {
-        resolve(&mut self.config, &spec, "design", &self.data, &mut |owner, dep| {
+        resolve(Assembly::Strict, &mut self.config, &spec, "design", &self.data, &mut |owner, dep| {
             panic!("unexpected private file {owner}:{dep}")
         })
     }
@@ -192,11 +192,11 @@ fn unmounted_techmap_slot_shorthand_and_dynamic_waivers() {
         })
     };
     let original = f.config.clone();
-    let err = resolve(&mut f.config, &spec, "design", &f.data, &mut private).unwrap_err();
+    let err = resolve(Assembly::Strict, &mut f.config, &spec, "design", &f.data, &mut private).unwrap_err();
     assert!(err.contains("dynamic waiver") && err.contains("pdk"));
     assert_eq!(f.config, original);
     f.config["roots"]["design"]["mounts"]["pdk"] = "replacement".into();
-    let loaded = resolve(&mut f.config, &json!({}), "design", &f.data, &mut private).unwrap();
+    let loaded = resolve(Assembly::Strict, &mut f.config, &json!({}), "design", &f.data, &mut private).unwrap();
     assert_eq!(loaded.len(), 1);
     assert_eq!(verified, BTreeSet::from(["a.lyk".to_owned(), "b.lyk".to_owned(), "z.lyk".to_owned()]));
     let mounts = &f.config["roots"]["design"]["mounts"];
@@ -293,13 +293,15 @@ fn symlink_keeps_requested_filename_and_rejects_escaping_links() {
     symlink("physical.lyk", f.dir.join("private/load.lyk")).unwrap();
     f.write("design/main.lyk", &format!("load('@p/load.lyk', 'I')\n{BASE}"));
     let mut private = |_: &str, _: &str| Ok(actual.clone());
-    let edges = resolve(&mut f.config, &json!({}), "design", &f.data, &mut private).unwrap();
+    let edges = resolve(Assembly::Strict, &mut f.config, &json!({}), "design", &f.data, &mut private).unwrap();
     assert!(edges.iter().any(|l| l.file == "load.lyk"));
     f.config["roots"]["design"]["mounts"] = json!({});
     let other = f.write("outside/elsewhere.lyk", INTERFACE);
     symlink(other, f.dir.join("private/escape.lyk")).unwrap();
     f.write("design/main.lyk", &format!("load('@p/escape.lyk', 'I')\n{BASE}"));
-    assert!(resolve(&mut f.config, &json!({}), "design", &f.data, &mut private).unwrap_err().contains("E4-1"));
+    assert!(resolve(Assembly::Strict, &mut f.config, &json!({}), "design", &f.data, &mut private)
+        .unwrap_err()
+        .contains("E4-1"));
 }
 
 #[test]
@@ -320,7 +322,7 @@ fn private_identity_matches_different_representatives_without_a_final_mount() {
     f.write("design/main.lyk", &format!("load('@right/iface.lyk', Renamed='I')\n{BASE}"));
     f.write("design/unused.lyk", "load('@unused/no-file.lyk', 'Helper')\n");
     let spec = json!({"overrides":[{"tech_key":"I","target":"replacement","file":"r.lyk","class":"I"}]});
-    let loaded = resolve(&mut f.config, &spec, "design", &f.data, &mut |_, dep| match dep {
+    let loaded = resolve(Assembly::Strict, &mut f.config, &spec, "design", &f.data, &mut |_, dep| match dep {
         "left.lyk" => Ok(left.clone()),
         "right.lyk" => Ok(right.clone()),
         _ => Err("missing workspace file row".into()),

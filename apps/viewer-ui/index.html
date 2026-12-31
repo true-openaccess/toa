@@ -9,23 +9,39 @@
     <title>TOA Viewer</title>
     <style>
       html, body { height: 100%; margin: 0; }
+      [data-theme="light"] { color-scheme: light; }
+      [data-theme="dark"] { color-scheme: dark; }
+      [data-theme="system"] { color-scheme: light dark; }
       body.starting { background: #f2f4f7; color: #1a2028; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
       body.starting > #menubar, body.starting > #workspace { visibility: hidden; }
       .startup { position: fixed; inset: 0; z-index: 15; display: grid; place-content: center; text-align: center; }
       .startup strong { font-size: 28px; font-weight: 600; line-height: 40px; }
       .startup small { font-size: 13px; line-height: 22px; color: #4d5866; }
       #startup-status { position: absolute; top: calc(50% + 40px); width: 100%; }
+      body.starting[data-theme="dark"] { background: #0d1117; color: #e6ebf0; }
+      [data-theme="dark"] .startup small { color: #9aa6b5; }
       @media (prefers-color-scheme: dark) {
-        body.starting { background: #0d1117; color: #e6ebf0; }
-        .startup small { color: #9aa6b5; }
+        [data-theme="system"] { color-scheme: dark; }
+        body.starting[data-theme="system"] { background: #0d1117; color: #e6ebf0; }
+        [data-theme="system"] .startup small { color: #9aa6b5; }
       }
     </style>
     <script type="module" src="./startup.js"></script>
   </head>
   <body class="starting" data-theme="system">
+    <script>
+      // Set the palette before the first paint, even while modules are loading.
+      try {
+        const theme = new URLSearchParams(location.search).get("embed") !== "1" && localStorage.getItem("toa.theme")
+        document.documentElement.dataset.theme = document.body.dataset.theme =
+          theme === "dark" || theme === "light" ? theme : "system"
+      } catch {
+        document.documentElement.dataset.theme = "system"
+      }
+    </script>
     <div id="startup" class="startup" role="status" aria-label="Loading TOA Viewer">
       <strong>TOA Viewer</strong>
-      <small id="startup-version">v0.1.2</small>
+      <small id="startup-version">v0.1.3</small>
       <small id="startup-status"></small>
     </div>
     <nav id="menubar" class="menubar" role="menubar" hidden></nav>
@@ -34,6 +50,7 @@
         <div id="toolbar"></div>
         <div id="find"><input type="search" id="search" /><button data-do="locate">⌖</button></div>
         <div id="scope"></div>
+        <div class="filter-anchor"><div id="type-filter" role="group" hidden></div></div>
         <div id="detached"></div>
         <nav id="tree"></nav>
       </aside>

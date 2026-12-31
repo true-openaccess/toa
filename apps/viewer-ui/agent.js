@@ -1,4 +1,4 @@
-import { lenses, lineage, select, switchView, types } from "./model.js"
+import { layoutActions, lenses, lineage, select, switchView, types } from "./model.js"
 import { sortKeys } from "./commands.js"
 
 const tabs = { hierarchy: "hierarchy", interface: "interfaces", list: "catalog" }
@@ -121,7 +121,18 @@ export function createAgent(view) {
           const rnl = format === "rnl"
           requireArg(rnl ? ["ckt", "tbn", "tpl"].includes(n.kind) : n.kind === "lay", "Incompatible object type")
           if (saving) requireArg(typeof args.out === "string" && args.out.length, "Expected an output path")
-          const mode = rnl ? "rnl" : choice(args.mode ?? "mixed", ["mixed", "embed", "web"], "mode")
+          let mode = "rnl"
+          if (!rnl) {
+            const layout = layoutActions(n, view.platform)
+            requireArg(saving ? layout.save : layout.open, layout.noEntry ? "No @entry in lay.yaml" : "Unsupported layout action")
+            const formats = ["mixed", "embed", "web"]
+            if (saving) mode = choice(args.mode ?? "mixed", formats, "mode")
+            else {
+              // Accept older clients' envelope preferences, but always open the native input.
+              choice(args.mode ?? "config", ["config", ...formats], "mode")
+              mode = "config"
+            }
+          }
           const result = await view.request({
             action: saving ? "save_path" : "open",
             id: n.id, mode, entry: rnl ? undefined : args.entry, out: saving ? args.out : undefined,

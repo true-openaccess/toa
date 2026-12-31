@@ -298,7 +298,7 @@ pub(super) fn prepare(
                 inputs.coverage.add("netlist", &p, &b, Origin::Unlocked("cli_file"), json!({"logical":logical}))?;
                 (p, b)
             } else {
-                let (p, b) = inputs.mapped(owner, dep)?;
+                let Some((p, b)) = inputs.lookup_file(owner, dep, plan.assembly)? else { continue };
                 let lock = inputs.reverse(owner, Path::new(dep), &p, &b, false)?;
                 inputs.coverage.add(
                     "netlist",

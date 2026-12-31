@@ -6,10 +6,26 @@ use tauri::WebviewWindow;
 
 pub struct Startup;
 
+// WebView storage is unavailable when the first native surface is painted.
+// Mirror only the palette choice alongside the Windows WebView profile.
+#[tauri::command]
+pub fn startup_theme(theme: String) {
+    #[cfg(windows)]
+    if matches!(theme.as_str(), "light" | "dark" | "system") {
+        if let Some(path) = windows::THEME_PATH.get() {
+            let _ = std::fs::write(path, theme);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = theme;
+}
+
 impl Startup {
-    pub fn new() -> Self {
+    pub fn new(identifier: &str) -> Self {
         #[cfg(windows)]
-        windows::install();
+        windows::install(identifier);
+        #[cfg(not(windows))]
+        let _ = identifier;
         Self
     }
 
@@ -31,8 +47,9 @@ impl Drop for Startup {
 
 #[cfg(windows)]
 mod windows {
+    use std::path::PathBuf;
     use std::ptr::{null, null_mut};
-    use std::sync::Mutex;
+    use std::sync::{Mutex, OnceLock};
     use windows_sys::core::w;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::*;
@@ -43,7 +60,10 @@ mod windows {
 
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 
-    // COLORREF uses BGR. Match the page's system theme before the WebView exists.
+    pub(super) static THEME_PATH: OnceLock<PathBuf> = OnceLock::new();
+    static DARK: OnceLock<bool> = OnceLock::new();
+
+    // COLORREF uses BGR. Fall back to the system palette on first launch.
     unsafe fn palette() -> (u32, u32, u32) {
         let mut light = 1u32;
         let mut size = 4;
@@ -56,7 +76,7 @@ mod windows {
             (&raw mut light).cast(),
             &mut size,
         );
-        if light == 0 {
+        if DARK.get().copied().unwrap_or(light == 0) {
             (0x17110d, 0xf0ebe6, 0xb5a69a)
         } else {
             (0xf7f4f2, 0x28201a, 0x66584d)
@@ -75,7 +95,19 @@ mod windows {
     }
     static SURFACE: Mutex<Surface> = Mutex::new(Surface { root: 0, child: 0, hook: 0, finished: false });
 
-    pub fn install() {
+    pub fn install(identifier: &str) {
+        let profile = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join(identifier)));
+        if let Some(dir) = profile {
+            let path = dir.join("startup-theme");
+            if let Ok(theme) = std::fs::read_to_string(&path) {
+                if matches!(theme.as_str(), "light" | "dark") {
+                    let _ = DARK.set(theme == "dark");
+                }
+            }
+            let _ = THEME_PATH.set(path);
+        }
         // Register only a child-control class; no additional top-level window is created.
         unsafe {
             let class = WNDCLASSW {

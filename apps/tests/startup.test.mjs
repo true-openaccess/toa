@@ -6,10 +6,12 @@ import { start } from "../viewer-ui/startup.js"
 
 test("the first frame has inline styling allowed by both native CSPs", () => {
   const html = readFileSync("apps/viewer-ui/index.html", "utf8")
-  const style = html.match(/<style>([\s\S]*?)<\/style>/)[1]
-  const hash = "sha256-" + createHash("sha256").update(style).digest("base64")
-  for (const path of ["apps/desktop/tauri.conf.json", "crates/toa-viewer-serve/src/http.rs"])
-    assert.ok(readFileSync(path, "utf8").includes(hash))
+  for (const tag of ["style", "script"]) {
+    const content = html.split("<" + tag + ">")[1].split("</" + tag + ">")[0]
+    const hash = "sha256-" + createHash("sha256").update(content).digest("base64")
+    for (const path of ["apps/desktop/tauri.conf.json", "crates/toa-viewer-serve/src/http.rs"])
+      assert.ok(readFileSync(path, "utf8").includes(hash))
+  }
   const config = JSON.parse(readFileSync("apps/desktop/tauri.conf.json", "utf8"))
   assert.ok(html.includes('id="startup-version">v' + config.version + "</small>"))
   assert.doesNotMatch(html, /rel="stylesheet"/)

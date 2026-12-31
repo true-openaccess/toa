@@ -33,3 +33,27 @@ test("file and viewer actions follow the platform and escape object member names
   assert.match(render("web"), /data-do="online"/)
   assert.doesNotMatch(render("web"), /data-do="open_file"/)
 })
+
+test("GDS is desktop-only and cell libraries never offer entry actions", () => {
+  const id = "lay_draft-demo"
+  function render(platform, definition) {
+    const by = index({ catalog: {}, objects: [{ id, definition, files: {}, checks: {}, diagnostics: [], reference_files: [] }] })
+    return details(by, by.get(id), platform, false)
+  }
+  for (const gds of [{ kind: "gds", path: "top.gds" }, { kind: "gds", file: "external.gds" }]) {
+    const desktop = render("desktop", gds)
+    assert.match(desktop, /data-do="open"/)
+    assert.doesNotMatch(desktop, /id="format"|data-do="export"/)
+    assert.doesNotMatch(render("web", gds), /id="format"|data-do="(online|export|open)"/)
+  }
+  for (const platform of ["desktop", "web"]) {
+    const cells = render(platform, { kind: "laylark", entries: {} })
+    assert.match(cells, /No @entry in lay.yaml/)
+    assert.doesNotMatch(cells, /id="format"|data-do="(online|export|open)"/)
+    const layout = render(platform, { kind: "laylark", entries: { a: {}, b: {} } })
+    assert.match(layout, /id="entry"/)
+    assert.match(layout, /id="format"/)
+    assert.match(layout, /data-do="export"/)
+    assert.match(layout, platform === "desktop" ? /data-do="open"/ : /data-do="online"/)
+  }
+})

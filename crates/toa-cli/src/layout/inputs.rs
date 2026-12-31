@@ -131,12 +131,24 @@ impl Inputs {
         self.manifests.get(owner).is_some_and(|m| dependencies(m).file.iter().any(|i| i.file == dep))
     }
     pub fn mapped(&mut self, n: &str, dep: &str) -> Result<(PathBuf, Vec<u8>), String> {
+        self.lookup_file(n, dep, Assembly::Strict)?.ok_or_else(|| format!("missing mapping for {dep}"))
+    }
+    pub fn lookup_file(
+        &mut self,
+        n: &str,
+        dep: &str,
+        assembly: Assembly,
+    ) -> Result<Option<(PathBuf, Vec<u8>)>, String> {
         let i = item(self.manifests.get(n).ok_or("missing file owner")?, dep)?;
-        let f = match_file(&self.map, n, &i, &mut Hashes::new()).map_err(|e| e.to_string())?;
+        let f = match match_file(&self.map, n, &i, &mut Hashes::new()) {
+            Ok(f) => f,
+            Err(Unmatched::NoLine(_) | Unmatched::Empty(_)) if assembly == Assembly::Viewer => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
         let p = physical(&f.path)?;
         let b = read(&p)?;
         self.record(n, &i, &p, &b)?;
-        Ok((p, b))
+        Ok(Some((p, b)))
     }
     pub fn declared_origin(&self, owner: &str, dep: &str) -> Result<Origin, String> {
         let i = item(&self.manifests[owner], dep)?;

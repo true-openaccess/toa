@@ -2436,7 +2436,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "toa-cli"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64",
  "libc",
@@ -2452,7 +2452,7 @@ dependencies = [
 
 [[package]]
 name = "toa-conformance"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "regex",
  "serde_json",
@@ -2463,7 +2463,7 @@ dependencies = [
 
 [[package]]
 name = "toa-core"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "num-bigint",
  "regex",
@@ -2475,7 +2475,7 @@ dependencies = [
 
 [[package]]
 name = "toa-repo"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "gix",
  "libc",
@@ -2491,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "toa-types"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "md5",
  "serde_json",
@@ -2500,7 +2500,7 @@ dependencies = [
 
 [[package]]
 name = "toa-viewer-core"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -2510,7 +2510,7 @@ dependencies = [
 
 [[package]]
 name = "toa-viewer-serve"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "getrandom 0.3.4",
  "hmac",
@@ -2530,7 +2530,7 @@ dependencies = [
 
 [[package]]
 name = "toa-viewer-wasm"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "serde",
  "serde_json",

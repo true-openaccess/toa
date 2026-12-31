@@ -143,17 +143,28 @@ test("desktop commands work through an open HTML dialog and navigation dismisses
   const out = "library.rnl.json"
   assert.equal((await run("export", { id, format: "rnl", out })).out, out)
   assert.equal(view.last.action, "save_path")
-  const lay = { id: "lay_one", kind: "lay" }
+  const lay = { id: "lay_one", kind: "lay", definition: { kind: "laylark", entries: { top: {} } } }
   view.by.set(lay.id, lay)
   assert.equal((await run("open-rnl", lay)).ok, false)
+  for (const mode of [undefined, "config"]) {
+    assert.ok((await run("open-laylark", { id: lay.id, mode })).launched)
+    assert.equal(view.last.mode, "config")
+  }
+  assert.equal((await run("export", { id: lay.id, format: "laylark", mode: "config", out })).ok, false)
   for (const mode of ["mixed", "embed", "web"]) {
     const options = { id: lay.id, mode, entry: "top" }
     assert.ok((await run("open-laylark", options)).launched)
     assert.equal(view.last.entry, "top")
-    assert.equal(view.last.mode, mode)
+    assert.equal(view.last.mode, "config")
     assert.ok((await run("export", { ...options, format: "laylark", out: "layout.json" })).ok)
     assert.equal(view.last.mode, mode)
   }
+  lay.definition = { kind: "gds", path: "sample.gds" }
+  assert.ok((await run("open-laylark", { id: lay.id })).launched)
+  assert.equal(view.last.mode, "config")
+  assert.equal((await run("export", { id: lay.id, format: "laylark", out })).ok, false)
+  lay.definition = { kind: "laylark", entries: {} }
+  assert.match((await run("open-laylark", { id: lay.id })).error, /@entry/)
   view.request = async () => ({ launched: false, path: "temp.json", error: "failed" })
   assert.deepEqual(await run("open-rnl", { id }), {
     ok: false,

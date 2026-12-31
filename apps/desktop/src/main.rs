@@ -222,8 +222,8 @@ fn main() -> Result<(), String> {
             Ok((path, viewer))
         })
     });
-    let startup = startup::Startup::new();
     let context = tauri::generate_context!();
+    let startup = startup::Startup::new(&context.config().identifier);
     #[cfg(windows)]
     let context = {
         let mut context = context;
@@ -249,6 +249,7 @@ fn main() -> Result<(), String> {
             agent_result,
             agent_status,
             finish_startup,
+            startup::startup_theme,
             menu::set_menu,
             menu::set_check,
             menu::set_enabled,

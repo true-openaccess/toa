@@ -1,3 +1,4 @@
+import { applyPreferences, preferences } from "./preferences.js"
 // Keep the first paint independent of both the stylesheets and the app module graph.
 function stylesheet(path) {
   return new Promise((resolve, reject) => {
@@ -41,6 +42,8 @@ if (typeof document !== "undefined") {
     history.replaceState(null, "", location.pathname + location.search)
     if (secret) sessionStorage.setItem("toa.panel", secret)
   }
+  const embed = new URLSearchParams(location.search).get("embed") === "1"
+  applyPreferences(document, preferences(window, embed).resolve())
   start(document, painted, async () => {
     await Promise.all([stylesheet("./style.css"), stylesheet("./menu.css")])
     await import("./app.js")

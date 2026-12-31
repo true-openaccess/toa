@@ -1,13 +1,47 @@
 import { t, esc, button as btn } from "./lang.js"
-import { ordered, forest, open, lineage, types } from "./model.js"
+import { ordered, forest, open, lineage, types, typeCounts } from "./model.js"
 
 const unique = (a) => [...new Set(a)]
+// A collapsed band is still reachable. Follow expandable edges, but only
+// count ordinary related rows as leaves, just as the renderer does.
+function promoteRoots(start, candidates, edges, related) {
+  const covered = new Set()
+  const expanded = new Set()
+  function cover(root) {
+    const queue = [root]
+    for (const id of queue) {
+      if (expanded.has(id)) continue
+      expanded.add(id)
+      covered.add(id)
+      for (const x of edges(id)) queue.push(x)
+      for (const x of related(id)) covered.add(x)
+    }
+  }
+  for (const id of start) cover(id)
+  const missing = candidates.filter((id) => !covered.has(id))
+  const children = new Set(missing.flatMap(edges))
+  function promote(id) {
+    if (covered.has(id)) return
+    start.push(id)
+    cover(id)
+  }
+  // Prefer structural parents even when their children sort first.
+  for (const id of missing) if (!children.has(id)) promote(id)
+  // A disconnected cycle has no parentless member.
+  for (const id of missing) promote(id)
+}
+
 export function renderTree(by, s) {
   const sorted = ordered(by, s),
     visible = new Set(),
     homes = new Map()
   const query = s.query.toLowerCase().trim()
-  const show = (n) => !s.only || n.work
+  const filtering = s.lens === "hierarchy" && !s.query && s.hiddenTypes.size > 0
+  const kinds = filtering ? typeCounts(by) : null
+  if (filtering && ![...kinds.keys()].some((kind) => !s.hiddenTypes.has(kind)))
+    return { html: "", visible, homes, count: 0 }
+  const typeShown = (n) => !filtering || (kinds.has(n.kind) && !s.hiddenTypes.has(n.kind))
+  const show = (n) => typeShown(n) && (!s.only || n.work)
   const eligible = (n) => show(n) && (!s.fold || !n.next.length || n.parents.length || n.meta.latest)
   const items = sorted.filter(eligible)
   const ids = (ns) => ns.map((n) => n.id)
@@ -33,7 +67,7 @@ export function renderTree(by, s) {
   function row(n, key, { has = false, stub = false, expanded = false, inline = false, tag = "" } = {}) {
     visible.add(n.id)
     const on = open(s, key, expanded)
-    const versions = s.fold && n.base ? lineage(by, n) : []
+    const versions = s.fold && n.base ? lineage(by, n).filter((id) => typeShown(node(id))) : []
     const stack = key + ":versions",
       assoc = key + ":links"
     const focus = n.id === s.focus
@@ -181,11 +215,11 @@ export function renderTree(by, s) {
       const prefix = s.mode + ":" + s.scope + ":" + direction + ":"
       const subs = (n) =>
         unique(design ? n.children : direction === "up" ? n.parents : n.dependencies).filter(
-          (id) => !s.only || node(id).work,
+          (id) => show(node(id)),
         )
       const links = (n) => {
         const childSet = new Set(subs(n))
-        const a = n.related.filter((id) => !childSet.has(id) && (!s.only || node(id).work))
+        const a = n.related.filter((id) => !childSet.has(id) && show(node(id)))
         return a.filter(
           (id) =>
             !(
@@ -208,7 +242,10 @@ export function renderTree(by, s) {
           ...(s.scope === "sub" ? [] : links(n).filter((x) => mount(n, node(x)))),
         ]
       }
-      const bound = (n) => n.roles.some((r) => node(r.target)?.kind === "ckt" && mount(node(r.target), n))
+      const bound = (n) => n.roles.some((r) => {
+        const parent = node(r.target)
+        return parent?.kind === "ckt" && typeShown(parent) && mount(parent, n)
+      })
       const roots = items.filter((n) => {
         if (s.mode === "release") return n.kind === "lib"
         if (!design) return !n.parents.some((p) => allowed.has(p))
@@ -219,6 +256,8 @@ export function renderTree(by, s) {
       })
       const fixed = ["impact", "pinned"].includes(s.mode)
       const start = fixed ? [s.root].filter((id) => by.has(id)) : ids(roots)
+      if (filtering && !fixed)
+        promoteRoots(start, ids(items), edges, (id) => s.scope === "sub" ? [] : links(node(id)))
       count += start.length
       const home = forest(start, edges)
       // Prefer the circuit's related section to an incidental layout call.
@@ -232,63 +271,38 @@ export function renderTree(by, s) {
         }
       const keyOf = (id) => prefix + id
       for (const [id, parent] of home) homes.set(id, { key: keyOf(id), parent: parent && keyOf(parent) })
-      // Index visible rows breadth first. A sibling may be rendered after
-      // its entire preceding subtree, but still owns a shallower occurrence.
-      // Hidden sections do not reserve rows. A visible, expandable DAG home
-      // takes precedence over a shortcut to the same object.
-      const first = new Map()
-      const rows = new Map()
-      const queue = []
-      for (const id of start) {
-        const kind = node(id).kind
-        if (s.mode === "impact" && !open(s, prefix, true)) continue
-        if (s.mode === "entries" && !open(s, prefix + kind, kind !== "evd")) continue
-        if (design && kind === "lay" && !open(s, prefix + "lay", true)) continue
-        first.set(id, null)
-        queue.push({ id, depth: 0, relation: false })
-      }
-      for (const { id, depth, relation } of queue) {
+      function branch(id, depth, relation, ancestors, seenAbove) {
         const n = node(id)
         const key = keyOf(id)
         const expanded = (depth === 0 && start[0] === id) || (depth === 1 && !relation && n.kind === "ckt")
-        const children = s.scope === "links" ? [] : subs(n)
-        const related = s.scope === "sub" ? [] : links(n)
-        rows.set(id, { expanded, children, related })
-        if (!open(s, key, expanded)) continue
-        function visit(xs, relatedRow) {
-          for (const target of xs) {
-            const main = home.get(target) === id
-            if (main || !first.has(target)) first.set(target, id)
-            if (main) queue.push({ id: target, depth: depth + 1, relation: relatedRow })
-          }
-        }
-        if (s.scope !== "all" || open(s, key + ":sub", true)) visit(children, false)
-        if (s.scope !== "all" || open(s, key + ":links", depth === 0)) visit(related, true)
-      }
-      function branch(id, parent, depth, relation = false) {
-        const n = node(id),
-          key = keyOf(id)
-        if (home.get(id) !== parent) {
-          // A repeated related leaf (e.g. the release) has no structural
-          // home. Its arrow points to the first visible row instead.
-          if (!home.has(id) && first.get(id) !== parent) {
-            const owner = keyOf(first.get(id))
-            homes.set(id, { key: owner + ":" + id, parent: owner })
-          }
-          return row(n, keyOf(parent) + ":" + id, {
-            stub: home.has(id) || first.get(id) !== parent,
-            tag: relation ? t(n.kind) : "",
-          })
-        }
-        const planned = rows.get(id)
-        const keep = (target) => s.showDuplicates || !first.has(target) || first.get(target) === id
-        const children = planned.children.filter(keep)
-        const related = planned.related.filter(keep)
-        const expanded = planned.expanded
+        const children = s.scope === "links" ? [] : subs(n).filter((x) => s.showDuplicates || !ancestors.has(x))
+        const related = s.scope === "sub" ? [] : links(n).filter((x) => s.showDuplicates || !seenAbove.has(x))
         const has = children.length + related.length > 0
         let out = row(n, key, { expanded, has, tag: relation ? t(n.kind) : "" })
         if (!has || !open(s, key, expanded)) return out
-        const contents = (xs, rel) => xs.map((x) => branch(x, id, depth + 1, rel)).join("")
+
+        // A child sees the open bands of its ancestors, never another child's subtree.
+        const nextSeen = new Set(seenAbove)
+        if (s.scope !== "all" || open(s, key + ":sub", true))
+          for (const x of children) nextSeen.add(x)
+        if (s.scope !== "all" || open(s, key + ":links", depth === 0)) {
+          for (const x of related) {
+            nextSeen.add(x)
+            // A repeated leaf can jump to an upper row even if it has no structural home.
+            if (s.showDuplicates && !home.has(x) && !seenAbove.has(x) && !homes.has(x))
+              homes.set(x, { key: key + ":" + x, parent: key })
+          }
+        }
+        const contents = (xs, rel) =>
+          xs.map((x) => {
+            if (home.get(x) === id)
+              return branch(x, depth + 1, rel, new Set(ancestors).add(x), nextSeen)
+            const target = node(x)
+            return row(target, key + ":" + x, {
+              stub: home.has(x) || seenAbove.has(x),
+              tag: rel ? t(target.kind) : "",
+            })
+          }).join("")
         // A single section uses the node's disclosure directly. Preserve
         // the independent section states for the next visit to All.
         if (s.scope === "sub") return out + '<div class="rail sub">' + contents(children, false) + "</div>"
@@ -312,7 +326,7 @@ export function renderTree(by, s) {
         )
         return out
       }
-      const render = (xs) => xs.map((id) => branch(id, null, 0)).join("")
+      const render = (xs) => xs.map((id) => branch(id, 0, false, new Set([id]), new Set([id]))).join("")
       if (s.mode === "impact")
         html += heading(prefix, direction === "up" ? "↑ " + t("up") : "↓ " + t("down"), home.size, () =>
           render(start),
@@ -323,16 +337,16 @@ export function renderTree(by, s) {
           render(start.filter((id) => node(id).kind !== "lay")) +
           heading(prefix + "lay", t("alone"), layouts.length, () => render(layouts))
       } else if (s.mode === "entries") {
-        for (const k of types) {
+        for (const k of kinds?.keys() ?? types) {
           const xs = start.filter((id) => node(id).kind === k)
-          html += heading(prefix + k, t(k), xs.length, () => render(xs), k !== "evd")
+          html += heading(prefix + k, t(k), xs.length, () => render(xs), filtering || k !== "evd")
         }
       } else html += render(start)
-      if (!fixed && s.scope === "all")
+      if (!fixed && !filtering && s.scope === "all")
         html += group(
           "other",
           t("other"),
-          items.filter((n) => !home.has(n.id) && (s.showDuplicates || !first.has(n.id))),
+          items.filter((n) => !home.has(n.id) && !visible.has(n.id)),
           !start.length,
         )
     }

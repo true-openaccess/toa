@@ -44,9 +44,20 @@ export async function init() {
     open.onerror = () => reject(open.error)
   })
   pack = await store()
+  for (const key of ["theme", "lang"]) {
+    if (pack && sessionStorage.getItem("toa.panel.manual." + key) === slot + ":" + pack.rev)
+      delete pack[key]
+  }
 }
 export const revision = () => pack?.rev || 0
 export const preferences = () => ({ lang: pack?.lang, theme: pack?.theme })
+// A manual choice supersedes this push's override, including on offline reload.
+export function clearOverride(key) {
+  if (pack?.[key] == null) return
+  delete pack[key]
+  // A full IndexedDB rewrite can lose the race with an immediate page reload.
+  sessionStorage.setItem("toa.panel.manual." + key, slot + ":" + pack.rev)
+}
 export function request(q) {
   if (q.action === "snapshot") return pack?.snapshot || { objects: [], catalog: {}, warnings: [] }
   if (q.action !== "file") throw Error(t("panelOnly"))
@@ -89,8 +100,6 @@ export function listen(api, refresh) {
         let result
         if (data.snapshot) {
           try {
-            data.lang ??= pack?.lang
-            data.theme ??= pack?.theme
             await store(data)
             pack = data
             await refresh()

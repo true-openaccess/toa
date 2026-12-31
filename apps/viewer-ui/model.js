@@ -5,6 +5,15 @@ export const lenses = {
   catalog: ["type", "work", "flat"],
 }
 export const types = ["lib", "ifc", "ckt", "lay", "tbn", "tpl", "evd", "adp", "doc"]
+export function typeCounts(by) {
+  const counts = new Map()
+  for (const n of by.values()) {
+    if (!n.absent) counts.set(n.kind, (counts.get(n.kind) || 0) + 1)
+  }
+  const custom = [...counts.keys()].filter((kind) => !types.includes(kind)).sort()
+  return new Map([...types, ...custom].filter((kind) => counts.has(kind)).map((kind) => [kind, counts.get(kind)]))
+}
+
 export function initial() {
   return {
     mode: "design",
@@ -15,6 +24,7 @@ export function initial() {
     fold: true,
     only: false,
     showDuplicates: false,
+    hiddenTypes: new Set(),
     query: "",
     focus: null,
     occurrence: null,
@@ -160,3 +170,12 @@ export function toggle(s, key, fallback) {
   s.toggles.set(key, !(s.toggles.get(key) ?? (!s.collapsed && fallback)))
 }
 export const open = (s, key, fallback) => s.toggles.get(key) ?? (!s.collapsed && fallback)
+
+// The desktop app can pass a GDS path directly. Only entry points can be assembled.
+export function layoutActions(n, platform) {
+  const def = n?.kind === "lay" && !n.absent ? n.definition : null
+  const laylark = def?.kind === "laylark"
+  const noEntry = laylark && !Object.keys(def.entries || {}).length
+  const save = laylark && !noEntry && platform !== "panel"
+  return { open: save || (platform === "desktop" && def?.kind === "gds"), save, noEntry }
+}

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream, existsSync, realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve, isAbsolute } from 'node:path'
@@ -326,7 +326,15 @@ export async function main(argv, binary) {
   return execute(found.path, connection(kind, port, key), input, pairs, o.timeout)
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node can resolve a linked module URL while leaving argv[1] under the link.
+function entryPath(path) {
+  let actual
+  try { actual = realpathSync.native(path) }
+  catch { actual = resolve(path) }
+  return win ? actual.toLowerCase() : actual
+}
+
+if (process.argv[1] && entryPath(process.argv[1]) === entryPath(fileURLToPath(import.meta.url))) {
   try { console.log(JSON.stringify(await main(process.argv.slice(2)))) }
   catch (e) {
     console.error(JSON.stringify({ ok: false, error: e.message }))
