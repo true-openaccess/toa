@@ -158,6 +158,14 @@
       "text": "<en>TOA Viewer 0.1.3 adds offline <code>ifc</code> symbol preview in the inspector (parsing RNL 0.4 <code>symbol.rnl</code> with pan/zoom, frame/origin/pin/label overlay toggles, and multi-symbol switching, or drawing a default port block when <code>symbol.rnl</code> is absent), adds a one-click button on <code>form: extracted</code> post-layout circuits to open their linked source schematic while keeping <code>toa export rnl</code> faithful to the actual netlist, passes assembled <code>eval-config.json</code> directly to desktop Laylark Viewer (bypassing the 8 MiB and 512-file envelope limits) alongside direct <code>kind: gds</code> file open, supports Mode B (<code>uses.&lt;slot&gt;: external</code>) partial-preview handoff on desktop and web, fixes language and theme preference persistence, and corrects dark-theme scrollbar backgrounds. The TOA 0.3 standard is unchanged.</en>",
       "url": "https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.3",
       "link": "<en>Release viewer-v0.1.3</en>"
+    },
+    {
+      "id": "toa-viewer-0.1.4",
+      "date": "2027-01-01",
+      "title": "<en>TOA Viewer 0.1.4 adds offline PlainAnalog inclusion cards in About and a panel/embed About entry</en>",
+      "text": "<en>TOA Viewer 0.1.4 bundles local offline PlainAnalog inclusion cards inside the About dialog across desktop, web, offline sidebar panel, and embed modes (switching automatically with English/Chinese locale and light/dark theme, with zero runtime external requests and unchanged CSP), adds an About entry to the <code>⋯</code> menu in offline panel and embed views, and allowlists the English and Chinese PlainAnalog homepages for external opening in the desktop app. The TOA 0.3 standard and <code>toa</code> 0.3.4 CLI are unchanged.</en>",
+      "url": "https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.4",
+      "link": "<en>Release viewer-v0.1.4</en>"
     }
   ]
 }

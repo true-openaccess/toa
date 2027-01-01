@@ -161,6 +161,26 @@ footer{border-top:1px solid var(--edge);background:var(--surface);color:var(--mu
 footer .wrap{padding-top:22px;padding-bottom:28px;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
 footer nav{display:flex;gap:6px 18px;flex-wrap:wrap}
 footer .foot-note{margin-top:4px;font-size:var(--fs-1);color:var(--faint)}
+footer .foot-eco{margin-top:12px}
+
+/* PlainAnalog ecosystem inclusion badges */
+.eco-badge{display:inline-block;border-radius:8px;text-decoration:none;transition:opacity .15s,transform .15s}
+.eco-badge:hover{text-decoration:none;opacity:.88;transform:translateY(-1px)}
+.eco-badge:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
+.eco-badge img{display:block;max-width:100%;height:auto}
+.eco-badge .eco-badge-dark{display:none}
+:root[data-theme="dark"] .eco-badge .eco-badge-light{display:none}
+:root[data-theme="dark"] .eco-badge .eco-badge-dark{display:block}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .eco-badge .eco-badge-light{display:none}
+  :root:not([data-theme="light"]) .eco-badge .eco-badge-dark{display:block}
+}
+.top .eco-badge-pill{border-radius:6px;flex:none}
+.top .eco-badge-pill:focus-visible{border-radius:6px}
+.plate .plate-eco dt{display:flex;align-items:center}
+.plate .plate-eco dd{display:flex;align-items:center;padding-block:8px}
+@media (max-width:1240px){ .top .eco-badge-pill{display:none} }
+@media (prefers-reduced-motion:reduce){ .eco-badge{transition:none} .eco-badge:hover{transform:none} }
 
 /* ---------- the standard's page ---------- */
 .doc{display:grid;grid-template-columns:280px minmax(0,1fr);gap:32px;align-items:start;padding-top:24px}

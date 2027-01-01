@@ -1,5 +1,18 @@
 import { t, esc, button as btn } from "./lang.js"
 
+export function inclusionCard(lang) {
+  const zh = lang === "zh"
+  const href = zh ? "https://plain-analog.github.io/zh/" : "https://plain-analog.github.io/"
+  const alt = zh ? "PlainAnalog 已收录" : "Included in PlainAnalog Design Flow"
+  const base = "./plain-analog/card-included-" + (zh ? "zh-" : "")
+  const image = (theme) =>
+    `<img class="${theme}" src="${base}${theme}.svg" width="${zh ? 227 : 236}" height="40" alt="${alt}">`
+  return (
+    `<a class="inclusion" href="${href}" target="_blank" rel="noopener noreferrer">` +
+    image("light") + image("dark") + "</a>"
+  )
+}
+
 export function download(data, name) {
   const a = document.createElement("a")
   a.href = URL.createObjectURL(new Blob([jsonText(data)], { type: "application/json" }))

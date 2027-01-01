@@ -15,6 +15,10 @@ fn asset(url: &str) -> Option<&'static [u8]> {
         "index.html",
         "toa-logo.svg",
         "toa-logo-dark.svg",
+        "plain-analog/card-included-light.svg",
+        "plain-analog/card-included-dark.svg",
+        "plain-analog/card-included-zh-light.svg",
+        "plain-analog/card-included-zh-dark.svg",
         "favicon.svg",
         "favicon-32.png",
         "apple-touch-icon.png",
@@ -241,5 +245,32 @@ impl Panel {
             }
         }
         Err("Timed out waiting for an authenticated panel".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{io::Write, net::TcpStream};
+
+    #[test]
+    fn inclusion_cards_are_local_svg_responses() {
+        let server = Server::http(("127.0.0.1", 0)).unwrap();
+        let addr = server.server_addr().to_ip().unwrap();
+        for suffix in ["light", "dark", "zh-light", "zh-dark"] {
+            let path = format!("/plain-analog/card-included-{suffix}.svg");
+            let mut client = TcpStream::connect(addr).unwrap();
+            client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            write!(client, "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").unwrap();
+            let request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+            static_file(request);
+            let mut response = String::new();
+            client.read_to_string(&mut response).unwrap();
+            let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+            assert!(headers.starts_with("HTTP/1.1 200 "));
+            assert!(headers.lines().any(|line| line.eq_ignore_ascii_case("Content-Type: image/svg+xml")));
+            assert!(body.starts_with("<svg "));
+            assert_eq!(body.as_bytes(), asset(&path).unwrap());
+        }
     }
 }

@@ -120,6 +120,34 @@
 .about a {
   margin: 0 8px;
 }
+.about .inclusion {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 16px auto 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--v-line);
+}
+.inclusion img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.inclusion .dark,
+body[data-theme="dark"] .inclusion .light {
+  display: none;
+}
+body[data-theme="dark"] .inclusion .dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  body[data-theme="system"] .inclusion .light {
+    display: none;
+  }
+  body[data-theme="system"] .inclusion .dark {
+    display: block;
+  }
+}
 dialog:has(.updates) {
   width: min(400px, 90vw);
   padding: 20px;

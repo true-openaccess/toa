@@ -22,11 +22,15 @@ const assets = [
   "/agent.js",
   "/toa-logo.svg",
   "/toa-logo-dark.svg",
+  "/plain-analog/card-included-light.svg",
+  "/plain-analog/card-included-dark.svg",
+  "/plain-analog/card-included-zh-light.svg",
+  "/plain-analog/card-included-zh-dark.svg",
   "/favicon.svg",
   "/favicon-32.png",
   "/apple-touch-icon.png",
 ]
-const cacheName = "toa-panel-0.1.3-filter-icon"
+const cacheName = "toa-panel-0.1.4"
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches

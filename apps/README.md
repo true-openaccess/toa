@@ -1,6 +1,6 @@
-# TOA Viewer 0.1.3
+# TOA Viewer 0.1.4
 
-[Open online](https://true-openaccess.github.io/toa/viewer/) · [Download desktop builds](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.3)
+[Open online](https://true-openaccess.github.io/toa/viewer/) · [Download desktop builds](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.4)
 
 The desktop application, offline panel and agent bridge use the same
 `toa-viewer` executable on Windows, Linux and macOS.
@@ -326,7 +326,7 @@ cargo test --manifest-path apps/desktop/Cargo.toml
 cargo build --manifest-path apps/desktop/Cargo.toml
 node apps/web/build.mjs
 node --test apps/tests/*.test.mjs
-node apps/tests/release-smoke.mjs apps/desktop/target/debug/toa-viewer 0.1.3
+node apps/tests/release-smoke.mjs apps/desktop/target/debug/toa-viewer 0.1.4
 ```
 
 The optional `apps/tests/panel-browser.mjs BINARY [chrome|msedge]` test needs

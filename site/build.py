@@ -26,7 +26,10 @@ them:
   timeline_all (every event, on the timeline page), made from site/src/timeline.json, whose texts are
   groups too, translated in i18n/<lang>/site/timeline.json.json and counted with the page that shows
   them; analytics, the tag of Cloudflare Web Analytics, written once, in ANALYTICS below, and
-  analytics_foot, the message analytics_note in the footer that says so; both empty with --no-analytics.
+  analytics_foot, the message analytics_note in the footer that says so; both empty with
+  --no-analytics; plainanalog_pill, plainanalog_foot, plainanalog_hero and plainanalog_dt, the
+  PlainAnalog ecosystem inclusion badges and status-plate label, expanded in Simplified Chinese on
+  zh and in English on all other languages.
 
 The standard's pages are made by scripts/spec/build.py --site DIR from the template
 site/src/spec-page.html, which fills the standard's parts; site/build.py --out DIR, run after it on the
@@ -89,7 +92,13 @@ FIELD_RE = re.compile(r"\{\{([a-z0-9_]+)\}\}")
 MESSAGE_FIELD_RE = re.compile(r"\{([a-z_]+)\}")
 CJK_RE = re.compile(r"[　-〿㐀-䶿一-鿿＀-￯]")
 BUILT = {"html_lang", "fonts", "lang_menu", "preview_bar", "href_spec", "home", "analytics", "analytics_foot",
-         "status_langs", "glossary_head", "glossary_rows", "spec_versions", "spec_notice"}
+         "status_langs", "glossary_head", "glossary_rows", "spec_versions", "spec_notice",
+         "plainanalog_pill", "plainanalog_foot", "plainanalog_hero", "plainanalog_dt"}
+PLAIN_ANALOG_BASE = "https://plain-analog.github.io/"
+PLAIN_ANALOG_PILL = "{{plainanalog_pill}}"
+PLAIN_ANALOG_FOOT = "{{plainanalog_foot}}"
+PLAIN_ANALOG_HERO = "{{plainanalog_hero}}"
+PLAIN_ANALOG_DT = "{{plainanalog_dt}}"
 # The timeline: its data, the parts of the pages that show it, and how many the home page shows.
 TIMELINE = SRC / "timeline.json"
 TIMELINE_FIELDS = {"timeline": 3, "timeline_all": None}
@@ -123,6 +132,64 @@ def read_json(path):
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
+
+
+def plainanalog_card(code, lazy=True):
+    """40px PlainAnalog ecosystem inclusion card: Simplified Chinese on zh, English on all other locales."""
+    if code == "zh":
+        href, light, dark, width, alt = (
+            PLAIN_ANALOG_BASE + "zh/",
+            PLAIN_ANALOG_BASE + "badges/v1/card-included-zh-light.svg",
+            PLAIN_ANALOG_BASE + "badges/v1/card-included-zh-dark.svg",
+            227,
+            "PlainAnalog 已收录",
+        )
+    else:
+        href, light, dark, width, alt = (
+            PLAIN_ANALOG_BASE,
+            PLAIN_ANALOG_BASE + "badges/v1/card-included-light.svg",
+            PLAIN_ANALOG_BASE + "badges/v1/card-included-dark.svg",
+            236,
+            "Included in PlainAnalog Design Flow",
+        )
+    loading = ' loading="lazy"' if lazy else ""
+    return (
+        f'<a class="eco-badge" href="{href}" rel="noopener">'
+        f'<img class="eco-badge-light" src="{light}" width="{width}" height="40"{loading} decoding="async" alt="{alt}">'
+        f'<img class="eco-badge-dark" src="{dark}" width="{width}" height="40"{loading} decoding="async" alt="{alt}">'
+        f'</a>'
+    )
+
+
+def plainanalog_pill(code):
+    """24px PlainAnalog ecosystem inclusion pill for the top navigation bar."""
+    if code == "zh":
+        href, light, dark, width, alt = (
+            PLAIN_ANALOG_BASE + "zh/",
+            PLAIN_ANALOG_BASE + "badges/v1/included-zh-light.svg",
+            PLAIN_ANALOG_BASE + "badges/v1/included-zh-dark.svg",
+            146,
+            "PlainAnalog 收录",
+        )
+    else:
+        href, light, dark, width, alt = (
+            PLAIN_ANALOG_BASE,
+            PLAIN_ANALOG_BASE + "badges/v1/included-light.svg",
+            PLAIN_ANALOG_BASE + "badges/v1/included-dark.svg",
+            170,
+            "PlainAnalog Included",
+        )
+    return (
+        f'<a class="eco-badge eco-badge-pill" href="{href}" rel="noopener">'
+        f'<img class="eco-badge-light" src="{light}" width="{width}" height="24" decoding="async" alt="{alt}">'
+        f'<img class="eco-badge-dark" src="{dark}" width="{width}" height="24" decoding="async" alt="{alt}">'
+        f'</a>'
+    )
+
+
+def plainanalog_dt(code):
+    """Label for the PlainAnalog row in the homepage status plate."""
+    return "生态" if code == "zh" else "Ecosystem"
 
 
 class Site:
@@ -323,6 +390,10 @@ class Site:
             "analytics": ANALYTICS if self.analytics else "",
             "analytics_foot": (f'<p class="foot-note">{html.escape(msg["analytics_note"])}</p>'
                                if self.analytics else ""),
+            "plainanalog_pill": plainanalog_pill(lang["code"]),
+            "plainanalog_foot": f'<div class="foot-eco">{plainanalog_card(lang["code"], lazy=True)}</div>',
+            "plainanalog_hero": plainanalog_card(lang["code"], lazy=False),
+            "plainanalog_dt": plainanalog_dt(lang["code"]),
         }
         if page == "translation.html":
             built.update(self.progress(msg))
@@ -515,6 +586,14 @@ class Site:
         pages = {}
         for page in PAGES:
             text = (SRC / page).read_bytes().decode("utf-8")
+            if text.count(PLAIN_ANALOG_PILL) != 1:
+                self.problems.append(f"{page}: needs exactly one {PLAIN_ANALOG_PILL} marker in its top bar")
+            if text.count(PLAIN_ANALOG_FOOT) != 1:
+                self.problems.append(f"{page}: needs exactly one {PLAIN_ANALOG_FOOT} marker in its footer")
+            if page == "index.html" and (text.count(PLAIN_ANALOG_DT) != 1 or text.count(PLAIN_ANALOG_HERO) != 1):
+                self.problems.append(
+                    f"{page}: needs exactly one {PLAIN_ANALOG_DT} and {PLAIN_ANALOG_HERO} marker in its status plate"
+                )
             for lang in self.languages:
                 html_text, done, total = self.render(page, text, lang)
                 pages[(lang["code"], page)] = html_text
@@ -522,6 +601,10 @@ class Site:
                               else f"{lang['code']}/{page}: {total} texts")
         # The template of the standard's pages: checked, and counted as a page.
         template = (SRC / SPEC_PAGE).read_bytes().decode("utf-8")
+        if template.count(PLAIN_ANALOG_PILL) != 1:
+            self.problems.append(f"{SPEC_PAGE}: needs exactly one {PLAIN_ANALOG_PILL} marker in its top bar")
+        if template.count(PLAIN_ANALOG_FOOT) != 1:
+            self.problems.append(f"{SPEC_PAGE}: needs exactly one {PLAIN_ANALOG_FOOT} marker in its footer")
         for lang in self.languages:
             spec = {k: "" for k in SPEC_FIELDS | {"spec_versions", "spec_notice"}}
             _, done, total = self.render(SPEC_PAGE, template, lang, spec, SPEC_FIELDS)

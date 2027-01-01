@@ -19,6 +19,11 @@ async function cli(...args) {
 const browser = await chromium.launch({ channel: process.argv[3] || "chrome", headless: true })
 const page = await browser.newPage()
 const violations = []
+const external = []
+page.on("request", (request) => {
+  if (/^https?:/.test(request.url()) && new URL(request.url()).hostname !== "localhost")
+    external.push(new URL(request.url()).origin)
+})
 page.on("console", (message) => {
   if (/content security policy/i.test(message.text())) violations.push(message.text())
 })
@@ -147,6 +152,25 @@ try {
   assert.equal(await page.locator(".symbol-card img").count(), 0)
   assert.match(await page.locator(".symbol-labels").textContent(), /<img src=/)
   assert.ok(await page.locator(".symbol-warning").isVisible())
+  // No server is running. Switch language and theme without closing About.
+  await page.locator('[data-do="options"]').click()
+  await page.locator('dialog [data-do="about"]').click()
+  const card = page.locator("dialog[open] .about .inclusion")
+  for (const lang of ["en", "zh"]) {
+    await page.evaluate((lang) => window.toaViewer.run("set-lang", { lang }), lang)
+    const base = "https://plain-analog.github.io/"
+    assert.equal(await card.getAttribute("href"), lang === "zh" ? base + "zh/" : base)
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((theme) => window.toaViewer.run("set-theme", { theme }), theme)
+      const image = card.locator("img:visible")
+      assert.equal(await image.count(), 1)
+      assert.equal(await image.getAttribute("class"), theme)
+      await image.evaluate((el) => el.decode())
+      assert.equal(await image.evaluate((el) => el.naturalHeight), 40)
+      assert.ok(await page.locator("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth))
+    }
+  }
+  assert.deepEqual(external, [])
   assert.deepEqual(violations, [])
   console.log("Panel persisted across offline reload, commands, hot refresh and CSP-safe symbol preview")
 } finally {

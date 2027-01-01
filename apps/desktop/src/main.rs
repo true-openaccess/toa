@@ -25,6 +25,8 @@ fn allowed_link(url: &str) -> bool {
     matches!(
         url,
         "https://true-openaccess.github.io/toa/"
+            | "https://plain-analog.github.io/"
+            | "https://plain-analog.github.io/zh/"
             | "https://github.com/true-openaccess/toa"
             | "https://github.com/true-openaccess/toa/releases"
     ) || url
@@ -271,6 +273,23 @@ fn main() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::allowed_link;
+
+    #[test]
+    fn only_the_two_plain_analog_landing_pages_are_allowed() {
+        assert!(allowed_link("https://plain-analog.github.io/"));
+        assert!(allowed_link("https://plain-analog.github.io/zh/"));
+        for url in [
+            "http://plain-analog.github.io/",
+            "https://plain-analog.github.io",
+            "https://plain-analog.github.io/zh",
+            "https://plain-analog.github.io/zh/extra",
+            "https://plain-analog.github.io/?redirect=other",
+            "https://plain-analog.github.io/zh/#fragment",
+            "https://plain-analog.github.io.invalid/",
+        ] {
+            assert!(!allowed_link(url), "{url}");
+        }
+    }
 
     #[test]
     fn only_project_pages_and_exact_viewer_tags_can_leave_the_webview() {

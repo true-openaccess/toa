@@ -1,11 +1,19 @@
 # TOA (True-OpenAccess)
 
+<a href="https://plain-analog.github.io/" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://plain-analog.github.io/badges/v1/included-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://plain-analog.github.io/badges/v1/included-light.svg">
+    <img alt="PlainAnalog Included" src="https://plain-analog.github.io/badges/v1/included.svg" height="24">
+  </picture>
+</a>
+
 TOA is a plain-text format standard for circuit design libraries where every design object is a directory named by the content hash of its files, making designs self-organizing, tamper-evident, and agent-native.
 
 - **Website:** <https://true-openaccess.github.io/toa/>
 - **Standard (TOA 0.3):** [HTML & PDF](https://true-openaccess.github.io/toa/en/spec/0.3/) · [English Markdown](spec/0.3/toa-0.3.md) (normative) · [Chinese Markdown](spec/0.3/toa-0.3.zh.md)
 - **Tools reference:** <https://true-openaccess.github.io/toa/en/tools.html> · [Changelog](CHANGELOG.md)
-- **TOA Viewer 0.1.3:** [Open online](https://true-openaccess.github.io/toa/viewer/) · [Download](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.3)
+- **TOA Viewer 0.1.4:** [Open online](https://true-openaccess.github.io/toa/viewer/) · [Download](https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.4)
 - **Gazettoa (library browser):** <https://true-openaccess.github.io/gazettoa/>
 
 ## Install

@@ -4,7 +4,7 @@ import { initSplitter } from "./splitter.js"
 import { checkUpdates, homepage, repository, updateContent } from "./updates.js"
 import { menubar } from "./menubar.js"
 import { platform, shell } from "./shell.js"
-import { saveExport, launchFeedback } from "./actions.js"
+import { saveExport, launchFeedback, inclusionCard } from "./actions.js"
 import { lang, language, t, esc, button as btn } from "./lang.js"
 import { initial, index, lenses, select, switchView, toggle, typeCounts, types } from "./model.js"
 import { renderTree } from "./tree.js"
@@ -12,7 +12,7 @@ import { mountSymbol } from "./symbol.js"
 import { details } from "./details.js"
 
 const panel = platform === "panel"
-const VIEWER_VERSION = "0.1.3"
+const VIEWER_VERSION = "0.1.4"
 const $ = (s) => document.querySelector(s),
   body = document.body
 const embed = new URLSearchParams(location.search).get("embed") === "1"
@@ -107,14 +107,16 @@ function about() {
       t(platform) +
       "</p>" +
       '<a href="' + homepage + '" target="_blank" rel="noopener noreferrer">true-openaccess.github.io/toa</a>' +
-      '<a href="' + repository + '" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>',
+      '<a href="' + repository + '" target="_blank" rel="noopener noreferrer">GitHub ↗</a>' +
+      inclusionCard(lang) + "</div>",
   )
 }
 function command(id) {
   const entry = entries(plan).find((x) => x.id === id)
   if (!entry?.enabled || entry.kind !== "item") return
-  if (dialog.open) dialog.close()
   const [action, value] = id.split(":")
+  const keepAbout = (action === "theme" || action === "language") && $("dialog .about")
+  if (dialog.open && !keepAbout) dialog.close()
   switch (action) {
     case "connect-agent":
       return bridge().catch(error)
@@ -195,6 +197,7 @@ function options(values, current) {
 }
 let disposeSymbol
 function render() {
+  if (dialog.open && $("dialog .about") && document.documentElement.lang !== lang) about()
   applyPreferences(document, { lang, theme })
   status()
   $("#splitter").title = t("resizeSidebar")
@@ -381,6 +384,7 @@ function menu() {
         )
         .join("") +
       btn("collapse", t("collapse")) +
+      (panel || embed ? btn("about", t("about")) : "") +
       "<pre>" +
       esc(warnings.join("\n")) +
       "</pre>",
@@ -503,6 +507,7 @@ async function perform(a, v = "", b) {
     return applyFilter()
   }
   if (a === "options") return menu()
+  if (a === "about") return about()
   if (a === "folder" && pick) return pick()
   if (["folder", "list", "example", "reload"].includes(a)) return reload(a)
   if (a === "select" || a === "jump") {

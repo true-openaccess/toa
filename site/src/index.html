@@ -46,6 +46,7 @@
       <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><path fill="var(--accent)" d="M4 4H24V10H40V18H24V24H18V40H10V24H4Z"/><path fill="currentColor" d="M4 40H24V46H40V40H46V24H54V40H60V60H40V54H24V60H4Z"/><path fill="var(--hash)" fill-rule="evenodd" d="M40 4H60V24H40ZM44 8V20H56V8Z"/></svg>
       TOA <small>{{full_name}}</small>
     </a>
+    {{plainanalog_pill}}
     <nav class="nav" aria-label="<en>Pages</en>">
       <a class="on" href="index.html" aria-current="page">{{intro}}</a>
       <a href="{{href_spec}}">{{spec}}</a>
@@ -85,9 +86,10 @@
           <div class="main"><dt><en ctx=plate>Project</en></dt><dd>TOA <small>{{full_name}}</small></dd></div>
           <div><dt><en ctx=plate>Summary</en></dt><dd><en>Circuit design object standard</en></dd></div>
           <div><dt><en ctx=plate>Standard</en></dt><dd>TOA 0.3 <span class="pill ok"><en ctx=plate>released</en></span></dd></div>
-          <div><dt><en ctx=plate>Tools</en></dt><dd><code>toa</code> 0.3.4 · <a href="../viewer/" target="_blank" rel="noopener">TOA Viewer 0.1.3</a></dd></div>
-          <div><dt><en ctx=plate>Releases</en></dt><dd><a href="https://github.com/true-openaccess/toa/releases/tag/v0.3.4">v0.3.4</a> · <a href="https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.3">viewer-v0.1.3</a></dd></div>
+          <div><dt><en ctx=plate>Tools</en></dt><dd><code>toa</code> 0.3.4 · <a href="../viewer/" target="_blank" rel="noopener">TOA Viewer 0.1.4</a></dd></div>
+          <div><dt><en ctx=plate>Releases</en></dt><dd><a href="https://github.com/true-openaccess/toa/releases/tag/v0.3.4">v0.3.4</a> · <a href="https://github.com/true-openaccess/toa/releases/tag/viewer-v0.1.4">viewer-v0.1.4</a></dd></div>
           <div><dt><en ctx=plate>License</en></dt><dd><en>Code MIT · text CC-BY-4.0 · data CC0-1.0</en></dd></div>
+          <div class="plate-eco"><dt>{{plainanalog_dt}}</dt><dd>{{plainanalog_hero}}</dd></div>
         </dl>
       </div>
     </div>
@@ -915,7 +917,7 @@
       <header class="sec-head">
         <span class="no" aria-hidden="true">05</span>
         <span class="kick"><en>Status</en></span>
-        <h2><en>TOA 0.3, <code>toa</code> 0.3.4, and TOA Viewer 0.1.3</en></h2>
+        <h2><en>TOA 0.3, <code>toa</code> 0.3.4, and TOA Viewer 0.1.4</en></h2>
       </header>
       <div class="status-grid">
         <div class="table-wrap">
@@ -923,7 +925,7 @@
             <thead><tr><th><en>Component</en></th><th><en>Status</en></th><th><en>Link</en></th></tr></thead>
             <tbody>
               <tr><td><en>TOA 0.3 standard</en></td><td><span class="pill ok">0.3</span></td><td><a href="{{href_spec}}"><en>Read standard</en></a></td></tr>
-              <tr><td><en>TOA Viewer 0.1.3 (web, desktop)</en></td><td><span class="pill ok">0.1.3</span></td><td><a href="../viewer/" target="_blank" rel="noopener"><en>Open online</en></a> · <a href="tools.html#viewer-downloads"><en>Download</en></a></td></tr>
+              <tr><td><en>TOA Viewer 0.1.4 (web, desktop)</en></td><td><span class="pill ok">0.1.4</span></td><td><a href="../viewer/" target="_blank" rel="noopener"><en>Open online</en></a> · <a href="tools.html#viewer-downloads"><en>Download</en></a></td></tr>
               <tr><td><en><code>toa</code> 0.3.4 CLI (Windows, Linux, macOS)</en></td><td><span class="pill ok">0.3.4</span></td><td><a href="tools.html#install"><en>Download &amp; commands</en></a></td></tr>
               <tr><td><en><code>toa-virtuoso</code> 0.1.1 (Cadence Virtuoso export)</en></td><td><span class="pill ok">0.1.1</span></td><td><a href="tools.html#virtuoso"><en>Download &amp; commands</en></a></td></tr>
               <tr><td><en>Test vectors and conformance tests</en></td><td><span class="pill ok">0.3</span></td><td><a href="https://github.com/true-openaccess/toa"><en>Repository</en></a></td></tr>
@@ -954,7 +956,7 @@
       </header>
       <div class="grid c4">
         <a class="card" href="{{href_spec}}"><div class="card-head"><h3><en>Standard</en></h3></div><div class="card-body"><p><en>TOA 0.3 chapters, type specifications, and annexes.</en></p><span class="go"><en>Read →</en></span></div></a>
-        <a class="card" href="tools.html"><div class="card-head"><h3>{{tools}}</h3></div><div class="card-body"><p><en>TOA Viewer 0.1.3, <code>toa</code> 0.3.4, and <code>toa-virtuoso</code> 0.1.1 downloads, commands, and build guide.</en></p><span class="go"><en>Open →</en></span></div></a>
+        <a class="card" href="tools.html"><div class="card-head"><h3>{{tools}}</h3></div><div class="card-body"><p><en>TOA Viewer 0.1.4, <code>toa</code> 0.3.4, and <code>toa-virtuoso</code> 0.1.1 downloads, commands, and build guide.</en></p><span class="go"><en>Open →</en></span></div></a>
         <a class="card" href="agents.html"><div class="card-head"><h3><en>For agents</en></h3></div><div class="card-body"><p><en>Agent workflow, rules, and <code>llms.txt</code>.</en></p><span class="go"><en>Open →</en></span></div></a>
         <a class="card" href="https://github.com/true-openaccess/toa"><div class="card-head"><h3><en>Source</en></h3></div><div class="card-body"><p><en>Standard, CLI, and site source.</en></p><span class="go">{{github}} →</span></div></a>
       </div>
@@ -964,7 +966,7 @@
 
 <footer>
   <div class="wrap">
-    <div>{{foot}}{{analytics_foot}}</div>
+    <div>{{foot}}{{analytics_foot}}{{plainanalog_foot}}</div>
     <nav aria-label="<en>Footer</en>">
       <a href="{{href_spec}}">{{spec}}</a>
       <a href="tools.html">{{tools}}</a>

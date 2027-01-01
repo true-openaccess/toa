@@ -44,3 +44,14 @@ SPDX-License-Identifier = "CC-BY-4.0"
 path = ["skills/toa/examples/**", "skills/toa/LICENSES/**"]
 SPDX-FileCopyrightText = "2026 many-question"
 SPDX-License-Identifier = "CC0-1.0"
+
+# PlainAnalog inclusion cards, distributed unchanged with the offline viewer.
+[[annotations]]
+path = [
+  "apps/viewer-ui/plain-analog/card-included-light.svg",
+  "apps/viewer-ui/plain-analog/card-included-dark.svg",
+  "apps/viewer-ui/plain-analog/card-included-zh-light.svg",
+  "apps/viewer-ui/plain-analog/card-included-zh-dark.svg",
+]
+SPDX-FileCopyrightText = "2026 PlainAnalog Contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
